@@ -49,20 +49,37 @@ jobs:
             throw "Published PPS executable not found: $exePath"
           }
 
-          $process = Start-Process -FilePath $exePath -PassThru
-          Start-Sleep -Seconds 6
-          $process.Refresh()
+          $logPath = Join-Path $env:LOCALAPPDATA "PPS\\Logs\\startup.log"
+          if (Test-Path $logPath) {
+            Remove-Item $logPath -Force
+          }
 
-          if ($process.HasExited) {
-            $logPath = Join-Path $env:LOCALAPPDATA "PPS\\Logs\\startup.log"
+          $process = Start-Process -FilePath $exePath -ArgumentList "--smoke-test" -PassThru
+          if (-not $process.WaitForExit(15000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
             if (Test-Path $logPath) {
               Get-Content $logPath
             }
-            throw "PPS exited during the Windows startup smoke test (exit code: $($process.ExitCode))."
+            throw "PPS did not complete the main-window startup test within 15 seconds."
           }
 
-          Stop-Process -Id $process.Id -Force
-          Write-Host "PPS remained running for the startup smoke-test window."
+          if ($process.ExitCode -ne 0) {
+            if (Test-Path $logPath) {
+              Get-Content $logPath
+            }
+            throw "PPS main-window startup test failed with exit code $($process.ExitCode)."
+          }
+
+          if (-not (Test-Path $logPath) -or
+              -not (Select-String -Path $logPath -Pattern "SMOKE TEST PASSED: MainWindow reached Loaded." -Quiet)) {
+            if (Test-Path $logPath) {
+              Get-Content $logPath
+            }
+            throw "PPS exited without confirming that the main window loaded."
+          }
+
+          Get-Content $logPath
+          Write-Host "PPS main window loaded successfully and exited cleanly in smoke-test mode."
 
       - name: Upload PPS Windows application
         uses: actions/upload-artifact@v4
