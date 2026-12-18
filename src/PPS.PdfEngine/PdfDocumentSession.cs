@@ -12,8 +12,8 @@ namespace PPS.PdfEngine;
 /// </summary>
 public sealed class PdfDocumentSession : IDisposable
 {
-    public const double MinimumZoom = 0.50;
-    public const double MaximumZoom = 3.00;
+    public const double MinimumZoom = 0.25;
+    public const double MaximumZoom = 4.00;
     private const double BaseDpi = 96.0;
 
     private readonly object _sync = new();
