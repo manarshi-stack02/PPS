@@ -239,7 +239,7 @@ public partial class MainWindow : Window
 
     private void SetNavigationState(string page)
     {
-        var activeStyle = (Style)FindResource("PrimaryButtonStyle");
+        var activeStyle = (Style)FindResource("NavigationActiveButtonStyle");
         var normalStyle = (Style)FindResource("NavigationButtonStyle");
 
         HomeNavButton.Style = page == "Home" ? activeStyle : normalStyle;
