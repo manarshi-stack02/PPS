@@ -101,6 +101,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     public event EventHandler? DirtyChanged;
     public event EventHandler? FilePathChanged;
+    public event EventHandler? DocumentReady;
     public event Action<string>? BookmarkRequested;
 
     public PdfDocumentView(string filePath)
@@ -143,6 +144,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
             var page = await Task.Run(() => _session.RenderPage(_currentPage));
             DisplayPage(page);
             SetBusy(false, "PDF opened · Offline");
+            DocumentReady?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
         {
