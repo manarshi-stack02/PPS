@@ -14,6 +14,8 @@ namespace PPS.App;
 
 public partial class MainWindow : Window
 {
+    public event Action<string>? ExternalPdfReady;
+
     private readonly ObservableCollection<WorkspaceDocumentEntry> _recentDocuments = [];
     private readonly ObservableCollection<WorkspaceDocumentEntry> _bookmarks = [];
     private string _activeWorkspacePage = "Home";
@@ -337,6 +339,58 @@ public partial class MainWindow : Window
 
         if (dialog.ShowDialog(this) == true)
             OpenPdfInTab(dialog.FileName);
+    }
+
+    /// <summary>
+    /// Opens PDFs supplied by Windows (file association, Open with, or another PPS instance)
+    /// directly in document tabs and brings the reader window to the foreground.
+    /// </summary>
+    public void HandleExternalOpenRequest(IEnumerable<string> filePaths)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => HandleExternalOpenRequest(filePaths)));
+            return;
+        }
+
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+
+        if (!IsVisible)
+            Show();
+
+        Activate();
+
+        var requestedPaths = filePaths
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(path => Path.GetFullPath(path.Trim().Trim('"')))
+            .Where(path => string.Equals(
+                Path.GetExtension(path),
+                ".pdf",
+                StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        foreach (var path in requestedPaths)
+        {
+            if (!File.Exists(path))
+            {
+                DocumentStatusText.Text = $"PDF file not found: {Path.GetFileName(path)}";
+                continue;
+            }
+
+            OpenPdfInTab(path);
+
+            // Attach before WPF raises the newly-created reader's Loaded event.
+            if (ActiveDocumentView is { } openedView)
+            {
+                var view = openedView;
+                view.DocumentReady += (_, _) => ExternalPdfReady?.Invoke(view.FilePath);
+            }
+        }
+
+        if (requestedPaths.Length == 0)
+            DocumentStatusText.Text = "PPS is ready · Open a PDF to begin";
     }
 
     private void OpenPdfInTab(string filePath)
