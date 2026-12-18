@@ -17,6 +17,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Resource Include="Assets\pps-mark.png" />
     <Resource Include="Assets\pps-logo-horizontal.png" />
     <Resource Include="Assets\pps-logo-master.png" />
     <Resource Include="Assets\pps-app-icon.png" />
