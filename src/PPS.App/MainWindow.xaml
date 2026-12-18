@@ -3,7 +3,6 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="PPS - Personal PDF Studio"
-        Icon="pack://application:,,,/PPS.App;component/Assets/pps-app.ico"
         Width="1440"
         Height="900"
         MinWidth="1100"
