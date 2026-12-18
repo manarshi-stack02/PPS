@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\PPS.Core\PPS.Core.csproj" />
@@ -23,6 +23,8 @@
     <Resource Include="Assets\pps-app-icon.png" />
     <Resource Include="Assets\pps-app.ico" />
     <Resource Include="Assets\pps-splash.png" />
+    <Resource Include="Assets\pps-logo-light-horizontal.png" />
+    <Resource Include="Assets\pps-logo-dark-horizontal.png" />
   </ItemGroup>
 
 </Project>
