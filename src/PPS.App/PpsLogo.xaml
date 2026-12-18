@@ -15,49 +15,30 @@
                 Padding="10">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="82"/>
+                    <ColumnDefinition Width="76"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- Vector PPS page emblem: sharp at any display size. -->
-                <Grid Grid.Column="0"
-                      Width="68"
-                      Height="68"
-                      HorizontalAlignment="Center"
-                      VerticalAlignment="Center">
-                    <Border CornerRadius="12"
-                            BorderBrush="#D8D8DA"
-                            BorderThickness="2.5"
-                            Background="#0C0908"/>
-
+                <!-- Simple monogram tile: a single white P on solid PPS red. -->
+                <Border Grid.Column="0"
+                        Width="64"
+                        Height="64"
+                        CornerRadius="9"
+                        Background="#A91B0D"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Center">
                     <TextBlock Text="P"
                                FontFamily="Segoe UI"
-                               FontSize="61"
+                               FontSize="52"
                                FontWeight="Black"
-                               Foreground="#F4F4F4"
+                               Foreground="#FFFFFF"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center"
-                               Margin="-1,-10,0,0"/>
-
-                    <!-- Red ribbon crossing the silver P. -->
-                    <Path Fill="#A91B0D"
-                          Data="M 3,43 C 15,29 31,29 61,29 C 57,40 46,45 31,46 C 18,47 10,55 5,65 Z"
-                          Stretch="Fill"
-                          HorizontalAlignment="Stretch"
-                          VerticalAlignment="Stretch"
-                          Margin="0"/>
-
-                    <!-- Folded red document corner. -->
-                    <Path Fill="#A91B0D"
-                          Data="M 49,0 L 68,0 L 68,19 Z"
-                          Stretch="Fill"
-                          HorizontalAlignment="Stretch"
-                          VerticalAlignment="Stretch"
-                          Margin="0"/>
-                </Grid>
+                               Margin="0,-6,0,0"/>
+                </Border>
 
                 <Grid Grid.Column="1"
-                      Margin="5,0,1,0"
+                      Margin="8,0,1,0"
                       VerticalAlignment="Center">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*"/>
