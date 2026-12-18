@@ -39,11 +39,9 @@
 
                 <!-- PPS BRAND -->
                 <Border Grid.Row="0"
-                        Background="#0C0908"
-                        BorderBrush="{DynamicResource AccentBrush}"
-                        BorderThickness="1"
-                        CornerRadius="10"
-                        Padding="4"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Padding="0"
                         Margin="12,18,12,26">
                     <local:PpsLogo Width="218"
                                    Height="76"
