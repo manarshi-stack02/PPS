@@ -6,6 +6,9 @@
         Title="PPS - Personal PDF Studio"
         Icon="pack://application:,,,/PPS.App;component/Assets/pps-app-icon.png"
         PreviewKeyDown="MainWindow_PreviewKeyDown"
+        AllowDrop="True"
+        PreviewDragOver="MainWindow_PreviewDragOver"
+        PreviewDrop="MainWindow_PreviewDrop"
         Width="1440"
         Height="800"
         MinWidth="1100"
@@ -19,9 +22,86 @@
         FontFamily="Segoe UI"
         UseLayoutRounding="True">
 
+    <Window.Resources>
+        <DataTemplate x:Key="RecentDocumentCardTemplate" DataType="{x:Type local:WorkspaceDocumentEntry}">
+            <Border Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="9"
+                    Padding="11,9"
+                    Margin="0,0,0,7"
+                    ToolTip="{Binding FilePath}">
+                <Border.Style>
+                    <Style TargetType="{x:Type Border}">
+                        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource AccentCoralBrush}"/>
+                                <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="42"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Width="34" Height="38" CornerRadius="6"
+                            Background="{DynamicResource AccentSoftBrush}"
+                            VerticalAlignment="Center">
+                        <Path Data="{StaticResource IconFilePdf}" Width="20" Height="20"
+                              Stretch="Uniform" Stroke="{DynamicResource AccentBrush}"
+                              StrokeThickness="1.65" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent" HorizontalAlignment="Center"
+                              VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="3,0,12,0">
+                        <TextBlock Text="{Binding DisplayName}" FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding MetadataLine}" FontSize="10.5"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Margin="0,4,0,0"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding FolderPath}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                VerticalAlignment="Center">
+                        <Button Style="{StaticResource IconButtonStyle}" Width="28" Height="28"
+                                Tag="{Binding}" Click="RecentOpen_Click" ToolTip="Open PDF">
+                            <Path Data="{StaticResource IconOpen}" Width="16" Height="16"
+                                  Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.6" StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+                        </Button>
+                        <Button Style="{StaticResource IconButtonStyle}" Width="28" Height="28"
+                                Tag="{Binding}" Click="RecentBookmark_Click" ToolTip="Pin / bookmark PDF">
+                            <Path Data="{StaticResource IconStar}" Width="16" Height="16"
+                                  Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.6" StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+                        </Button>
+                        <Button Style="{StaticResource IconButtonStyle}" Width="28" Height="28"
+                                Tag="{Binding}" Click="RecentRemove_Click" ToolTip="Remove from recent documents">
+                            <Path Data="{StaticResource IconTrash}" Width="16" Height="16"
+                                  Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.6" StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </Window.Resources>
+
     <Grid Background="{DynamicResource WindowBackgroundBrush}">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="248"/>
+            <ColumnDefinition x:Name="SidebarWidthColumn" Width="248"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
@@ -39,7 +119,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- PPS BRAND -->
-                <Border Grid.Row="0"
+                <Border x:Name="SidebarBrandPanel" Grid.Row="0"
                         Background="Transparent"
                         BorderThickness="0"
                         Padding="0"
@@ -51,9 +131,9 @@
                 </Border>
 
                 <!-- NAVIGATION -->
-                <StackPanel Grid.Row="1" Margin="17,0">
+                <StackPanel x:Name="SidebarNavigationPanel" Grid.Row="1" Margin="17,0">
 
-                    <TextBlock Text="WORKSPACE"
+                    <TextBlock x:Name="SidebarWorkspaceLabel" Text="WORKSPACE"
                                FontSize="10"
                                FontWeight="Bold"
                                Foreground="{DynamicResource SectionHeaderBrush}"
@@ -114,7 +194,7 @@
                         </StackPanel>
                     </Button>
 
-                    <TextBlock Text="TOOLS"
+                    <TextBlock x:Name="SidebarToolsLabel" Text="TOOLS"
                                FontSize="10"
                                FontWeight="Bold"
                                Foreground="{DynamicResource SectionHeaderBrush}"
@@ -174,96 +254,155 @@
                         </StackPanel>
                     </Button>
 
-                    <Button x:Name="SettingsNavButton"
-                            Style="{StaticResource NavigationButtonStyle}"
-                            Click="Settings_Click"
-                            Margin="0,18,0,0">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Path Data="{StaticResource IconSettings}"
-                                  Width="16" Height="16"
-                                  Margin="0,0,12,0"
-                                  Stretch="Uniform"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                                  StrokeThickness="1.65"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round"
-                                  StrokeLineJoin="Round"
-                                  Fill="Transparent"/>
-                            <TextBlock Text="Settings" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
+utton>
                 </StackPanel>
 
-                <!-- OFFLINE STATUS -->
-                <Border Grid.Row="2"
-                        Margin="17"
-                        Padding="13"
-                        Background="{DynamicResource OfflineBadgeBackgroundBrush}"
-                        BorderBrush="{DynamicResource OfflineBadgeBorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="10">
+                <!-- CONTEXTUAL PDF INFO, DROP TARGET AND MINI UTILITY FOOTER -->
+                <StackPanel Grid.Row="2" Margin="12,8,12,12">
+                    <Border x:Name="SidebarContextInfoPanel" Visibility="Collapsed"
+                            Background="Transparent" Padding="4,0,4,10">
+                        <StackPanel>
+                            <TextBlock x:Name="SidebarFileInfoText" Text="PDF details"
+                                       FontSize="11" Foreground="#94A3B8"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding FilePath, ElementName=DocumentContentHost}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                <Ellipse x:Name="SidebarUnsavedDot" Width="6" Height="6"
+                                         Fill="#D12534" VerticalAlignment="Center"
+                                         Visibility="Collapsed"/>
+                                <TextBlock x:Name="SidebarUnsavedText" Text="Unsaved"
+                                           Margin="6,0,0,0" FontSize="10"
+                                           Foreground="#D12534" Visibility="Collapsed"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
 
-                    <StackPanel>
-                        <TextBlock Text="●  OFFLINE WORKSPACE"
-                                   FontWeight="Bold"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource OfflineBadgeTitleBrush}"/>
+                    <Border x:Name="SidebarDropZone" AllowDrop="True" Cursor="Hand"
+                            Background="{DynamicResource SurfaceAltBrush}"
+                            BorderBrush="Transparent" BorderThickness="0"
+                            CornerRadius="9" Padding="10" Margin="0,0,0,12"
+                            MouseLeftButtonUp="OpenPdf_Click"
+                            ToolTip="Open or drop a PDF here">
+                        <Grid MinHeight="48">
+                            <Rectangle x:Name="SidebarDropOutline"
+                                       Stroke="#334155" StrokeThickness="1"
+                                       StrokeDashArray="3,3" RadiusX="8" RadiusY="8"
+                                       Fill="Transparent"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                        VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconUpload}" Width="17" Height="17"
+                                      Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}"
+                                      StrokeThickness="1.6" StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Fill="Transparent"/>
+                                <TextBlock x:Name="SidebarDropText" Text="+ Open or drop PDF"
+                                           Margin="9,0,0,0" FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
 
-                        <TextBlock Text="Your documents stay on this device."
-                                   TextWrapping="Wrap"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource OfflineBadgeTextBrush}"
-                                   Opacity="0.88"
-                                   Margin="0,7,0,0"/>
+                    <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,0,0,8"/>
+                    <StackPanel x:Name="SidebarUtilityButtons" Orientation="Horizontal"
+                                HorizontalAlignment="Center">
+                        <Button x:Name="ThemeToggleButton" Style="{StaticResource IconButtonStyle}"
+                                Click="ThemeToggle_Click" ToolTip="Toggle light / dark mode">
+                            <Path x:Name="ThemeToggleIconPath" Data="{StaticResource IconMoon}"
+                                  Width="17" Height="17" Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.6" StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  Fill="Transparent"/>
+                        </Button>
+                        <Button x:Name="SettingsUtilityButton" Style="{StaticResource IconButtonStyle}"
+                                Click="Settings_Click" ToolTip="Settings">
+                            <Path Data="{StaticResource IconSettings}" Width="17" Height="17"
+                                  Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.6" StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+                        </Button>
+                        <Button x:Name="SidebarToggleButton" Style="{StaticResource IconButtonStyle}"
+                                Click="SidebarToggle_Click" ToolTip="Collapse sidebar">
+                            <Path Data="{StaticResource IconPanelLeft}" Width="17" Height="17"
+                                  Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.6" StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+                        </Button>
                     </StackPanel>
-                </Border>
+                </StackPanel>
             </Grid>
         </Border>
 
         <!-- MAIN CONTENT -->
         <Grid Grid.Column="1">
             <Grid.RowDefinitions>
-                <RowDefinition Height="76"/>
+                <RowDefinition Height="40"/>
                 <RowDefinition Height="*"/>
-                <RowDefinition Height="36"/>
             </Grid.RowDefinitions>
 
-            <!-- TOP BAR -->
-            <Border Grid.Row="0"
-                    Background="{DynamicResource SurfaceBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="0,0,0,1"
-                    Padding="30,0">
-
-                <Grid>
+            <!-- COMPACT WORKSPACE / DOCUMENT HEADER -->
+            <Grid Grid.Row="0">
+                <Border x:Name="WorkspaceTopBar"
+                        Background="{DynamicResource SurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="22,0">
+                    <Grid>
+                        <TextBlock x:Name="WorkspaceBreadcrumbText"
+                                   Text="Workspace / Home"
+                                   Visibility="Collapsed"/>
+                        <TextBlock x:Name="WorkspaceTitleText"
+                                   Text="Personal PDF Studio"
+                                   FontSize="13" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+                <Grid x:Name="DocumentTopBar" Visibility="Collapsed"
+                      Background="{DynamicResource SurfaceBrush}">
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="WorkspaceBreadcrumbText"
-                                   Text="Workspace / Home"
-                                   FontSize="12"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
-
-                        <TextBlock x:Name="WorkspaceTitleText"
-                                   Text="Personal PDF Studio"
-                                   FontSize="15"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    </StackPanel>
-
-                    <StackPanel Grid.Column="1"
-                                Orientation="Horizontal"
-                                VerticalAlignment="Center">
-
-                        <Button Content="+  Open PDF"
-                                Style="{StaticResource PrimaryButtonStyle}"
-                                Click="OpenPdf_Click"/>
-                    </StackPanel>
+                    <Button x:Name="BackToRecentButton" Grid.Column="0"
+                            Style="{StaticResource IconButtonStyle}"
+                            Margin="8,0,8,0" Click="BackToRecent_Click"
+                            ToolTip="Back to Recent Documents">
+                        <Path Data="{StaticResource IconArrowLeft}" Width="18" Height="18"
+                              Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
+                    <TabControl x:Name="DocumentTabs" Grid.Column="1"
+                                Visibility="Visible" Height="38"
+                                Background="{DynamicResource SurfaceBrush}"
+                                BorderThickness="0"
+                                SelectionChanged="DocumentTabs_SelectionChanged">
+                        <TabControl.Template>
+                            <ControlTemplate TargetType="{x:Type TabControl}">
+                                <Border Background="{DynamicResource SurfaceBrush}">
+                                    <TabPanel IsItemsHost="True"
+                                              KeyboardNavigation.TabIndex="1"
+                                              Background="{DynamicResource SurfaceBrush}"
+                                              Margin="0"/>
+                                </Border>
+                            </ControlTemplate>
+                        </TabControl.Template>
+                    </TabControl>
+                    <Button x:Name="AddDocumentTabButton" Grid.Column="2"
+                            Style="{StaticResource IconButtonStyle}"
+                            Margin="8,0,10,0" Click="OpenPdf_Click"
+                            ToolTip="Open another PDF">
+                        <Path Data="{StaticResource IconPlus}" Width="18" Height="18"
+                              Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
                 </Grid>
-            </Border>
+            </Grid>
 
             <!-- DOCUMENT TABS ONLY: workspace pages remain in the sidebar -->
             <Grid Grid.Row="1">
@@ -272,26 +411,7 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <TabControl x:Name="DocumentTabs"
-                            Grid.Row="0"
-                            Visibility="Collapsed"
-                            Height="38"
-                            Background="{DynamicResource SurfaceBrush}"
-                            BorderThickness="0"
-                            SelectionChanged="DocumentTabs_SelectionChanged">
-                    <TabControl.Template>
-                        <ControlTemplate TargetType="{x:Type TabControl}">
-                            <Border Background="{DynamicResource SurfaceBrush}"
-                                    BorderBrush="{DynamicResource BorderBrush}"
-                                    BorderThickness="0,0,0,1">
-                                <TabPanel IsItemsHost="True"
-                                          KeyboardNavigation.TabIndex="1"
-                                          Background="{DynamicResource SurfaceBrush}"
-                                          Margin="4,0"/>
-                            </Border>
-                        </ControlTemplate>
-                    </TabControl.Template>
-                </TabControl>
+abControl>
 
                 <Grid Grid.Row="1">
                     <Grid x:Name="WorkspacePagesGrid"
@@ -494,25 +614,9 @@
            Foreground="{DynamicResource TextSecondaryBrush}"
            Margin="0,0,0,13"/>
 
-<Border Background="{DynamicResource SurfaceBrush}"
-        BorderBrush="{DynamicResource BorderBrush}"
-        BorderThickness="1"
-        CornerRadius="12"
-        Padding="22">
-
-    <StackPanel>
-        <TextBlock x:Name="SelectedDocumentText"
-                   Text="No document selected yet"
-                   FontSize="14"
-                   FontWeight="SemiBold"
-                   Foreground="{DynamicResource TextPrimaryBrush}"/>
-
-        <TextBlock Text="Your recently opened documents will appear here in a future update."
-                   FontSize="11"
-                   Foreground="{DynamicResource TextSecondaryBrush}"
-                   Margin="0,7,0,0"/>
-    </StackPanel>
-</Border>
+<ItemsControl x:Name="HomeRecentDocumentsItemsControl"
+              ItemsSource="{Binding HomeRecentDocuments, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+              ItemTemplate="{StaticResource RecentDocumentCardTemplate}"/>
                 </StackPanel>
             </ScrollViewer>
                         </Grid>
@@ -533,14 +637,18 @@
                    FontSize="12"
                    Foreground="{DynamicResource TextSecondaryBrush}"/>
     </StackPanel>
-    <ListBox x:Name="RecentDocumentsListBox"
-             Grid.Row="1"
-             Background="{DynamicResource SurfaceBrush}"
-             BorderBrush="{DynamicResource BorderBrush}"
-             Foreground="{DynamicResource TextPrimaryBrush}"
-             MouseDoubleClick="RecentDocumentsListBox_MouseDoubleClick"
-             DisplayMemberPath="DisplayName"
-             Padding="8"/>
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+            <TextBlock x:Name="RecentEmptyText"
+                       Text="No recent PDF documents yet. Drop a PDF into the sidebar or use Open PDF."
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       FontSize="12" Margin="4,0,0,10"
+                       Visibility="Collapsed"/>
+            <ItemsControl x:Name="RecentDocumentsItemsControl"
+                          ItemTemplate="{StaticResource RecentDocumentCardTemplate}"/>
+        </StackPanel>
+    </ScrollViewer>
 </Grid>
                         </Grid>
 
@@ -870,6 +978,9 @@
                                FontSize="12" TextWrapping="Wrap"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Margin="0,7,0,0"/>
+                    <TextBlock Text="PPS · Version 0.1.0"
+                               FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,12,0,0"/>
                 </StackPanel>
             </Border>
         </StackPanel>
@@ -885,32 +996,8 @@
                 </Grid>
             </Grid>
 
-            <!-- STATUS BAR -->
-            <Border Grid.Row="2"
-                    Background="{DynamicResource SurfaceBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="0,1,0,0"
-                    Padding="24,0">
-
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-
-                    <TextBlock x:Name="DocumentStatusText"
-                               Text="Ready · Offline workspace"
-                               FontSize="10"
-                               VerticalAlignment="Center"
-                               Foreground="{DynamicResource TextSecondaryBrush}"/>
-
-                    <TextBlock Grid.Column="1"
-                               Text="PPS · Version 0.1.0"
-                               FontSize="10"
-                               VerticalAlignment="Center"
-                               Foreground="{DynamicResource TextSecondaryBrush}"/>
-                </Grid>
-            </Border>
+            <TextBlock x:Name="DocumentStatusText" Visibility="Collapsed"/>
+order>
         </Grid>
     </Grid>
 </Window>
