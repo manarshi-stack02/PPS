@@ -142,6 +142,7 @@ public partial class MainWindow : Window
             Tag = fullPath,
             Header = CreateDocumentTabHeader(Path.GetFileName(fullPath))
         };
+        UpdateDocumentTabHeader(tab, Path.GetFileName(fullPath), false);
 
         view.BookmarkRequested += AddBookmark;
         view.DirtyChanged += (_, _) =>
@@ -288,7 +289,6 @@ public partial class MainWindow : Window
             SaveWorkspaceState();
         }
 
-        WorkspaceTabs.SelectedItem = BookmarksTab;
         DocumentStatusText.Text = exists
             ? "This PDF is already bookmarked"
             : $"Bookmarked {Path.GetFileName(path)}";
