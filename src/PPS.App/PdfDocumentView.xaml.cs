@@ -92,8 +92,6 @@ public partial class PdfDocumentView : UserControl, IDisposable
     private Point _drawStart;
     private Point _selectionDragStart;
     private Point _panStartPoint;
-    private Point _zoomAnchorInPage;
-    private Point _zoomAnchorInViewport;
     private double _panStartHorizontalOffset;
     private double _panStartVerticalOffset;
 
