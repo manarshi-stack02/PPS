@@ -1,0 +1,20 @@
+# Build outputs
+bin/
+obj/
+artifacts/
+publish/
+
+# Visual Studio
+.vs/
+*.suo
+*.user
+
+# Test results
+TestResults/
+
+# Logs
+*.log
+
+# Operating system
+.DS_Store
+Thumbs.db
