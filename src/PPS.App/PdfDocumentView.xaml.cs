@@ -5,11 +5,13 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Path = System.IO.Path;
 using PPS.PdfEngine;
 using PPS.App.Themes;
@@ -84,9 +86,16 @@ public partial class PdfDocumentView : UserControl, IDisposable
     private bool _isDisposed;
     private bool _isDrawing;
     private bool _selectionChangedDuringDrag;
+    private bool _isSpacePanActive;
+    private bool _isPanning;
 
     private Point _drawStart;
     private Point _selectionDragStart;
+    private Point _panStartPoint;
+    private Point _zoomAnchorInPage;
+    private Point _zoomAnchorInViewport;
+    private double _panStartHorizontalOffset;
+    private double _panStartVerticalOffset;
 
     private Rectangle? _draftHighlight;
     private Shape? _draftCoverShape;
@@ -109,8 +118,6 @@ public partial class PdfDocumentView : UserControl, IDisposable
         InitializeComponent();
 
         FilePath = Path.GetFullPath(filePath);
-        DocumentNameText.Text = Path.GetFileName(FilePath);
-
         Loaded += PdfDocumentView_Loaded;
 
         SetTool(EditorTool.Select);
@@ -191,24 +198,43 @@ public partial class PdfDocumentView : UserControl, IDisposable
     }
 
     private async void ZoomOut_Click(object sender, RoutedEventArgs e) =>
-        await ChangeZoomAsync(-0.25);
+        await ChangeZoomAsync(-0.10);
 
     private async void ZoomIn_Click(object sender, RoutedEventArgs e) =>
-        await ChangeZoomAsync(0.25);
+        await ChangeZoomAsync(0.10);
 
-    private async Task ChangeZoomAsync(double change)
+    private async void PdfDocumentView_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0 || !PageScrollViewer.IsMouseOver)
+            return;
+
+        // Consume Ctrl+Wheel here so it only changes the PDF render zoom.
+        e.Handled = true;
+        var anchor = e.GetPosition(PageScrollViewer);
+        await ChangeZoomAsync(e.Delta > 0 ? 0.10 : -0.10, anchor);
+    }
+
+    private async Task ChangeZoomAsync(double change, Point? viewportAnchor = null)
     {
         var session = _session;
-        if (session == null || _isBusy)
+        if (session == null || _isBusy || _isDisposed)
             return;
 
         var targetZoom = Math.Clamp(
-            session.Zoom + change,
+            Math.Round((session.Zoom + change) * 10.0, MidpointRounding.AwayFromZero) / 10.0,
             PdfDocumentSession.MinimumZoom,
             PdfDocumentSession.MaximumZoom);
 
         if (Math.Abs(targetZoom - session.Zoom) < 0.001)
             return;
+
+        // Keep the page point under the pointer stationary while the rendered bitmap changes size.
+        var viewportPoint = viewportAnchor ?? new Point(
+            Math.Max(0, PageScrollViewer.ViewportWidth / 2),
+            Math.Max(0, PageScrollViewer.ViewportHeight / 2));
+        var pagePoint = PageScrollViewer.TranslatePoint(viewportPoint, PageLayer);
+        var previousZoom = session.Zoom;
+        var zoomRatio = targetZoom / previousZoom;
 
         SetBusy(true, $"Rendering at {targetZoom:P0}...");
 
@@ -221,6 +247,22 @@ public partial class PdfDocumentView : UserControl, IDisposable
             });
 
             DisplayPage(page);
+            await Dispatcher.InvokeAsync(
+                () => PageScrollViewer.UpdateLayout(),
+                DispatcherPriority.Loaded);
+
+            var newPageOrigin = PageLayer.TranslatePoint(new Point(0, 0), PageScrollViewer);
+            var newAnchorPosition = new Point(
+                newPageOrigin.X + (pagePoint.X * zoomRatio),
+                newPageOrigin.Y + (pagePoint.Y * zoomRatio));
+
+            var horizontalCorrection = newAnchorPosition.X - viewportPoint.X;
+            var verticalCorrection = newAnchorPosition.Y - viewportPoint.Y;
+
+            PageScrollViewer.ScrollToHorizontalOffset(
+                PageScrollViewer.HorizontalOffset + horizontalCorrection);
+            PageScrollViewer.ScrollToVerticalOffset(
+                PageScrollViewer.VerticalOffset + verticalCorrection);
         }
         catch (Exception ex)
         {
@@ -230,6 +272,107 @@ public partial class PdfDocumentView : UserControl, IDisposable
         {
             SetBusy(false, "PDF opened · Offline");
         }
+    }
+
+    private void PdfDocumentView_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Space || IsTextInputFocused())
+            return;
+
+        if (!_isSpacePanActive)
+        {
+            _isSpacePanActive = true;
+            Mouse.OverrideCursor = Cursors.Hand;
+        }
+
+        // Do not let Space activate a focused button or scroll the document.
+        e.Handled = true;
+    }
+
+    private void PdfDocumentView_PreviewKeyUp(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Space || !_isSpacePanActive)
+            return;
+
+        EndSpacePan();
+        e.Handled = true;
+    }
+
+    private bool IsTextInputFocused()
+    {
+        var focused = Keyboard.FocusedElement as DependencyObject;
+        while (focused != null)
+        {
+            if (focused is TextBoxBase or PasswordBox)
+                return true;
+
+            if (focused is ComboBox comboBox && comboBox.IsEditable)
+                return true;
+
+            focused = VisualTreeHelper.GetParent(focused);
+        }
+
+        return false;
+    }
+
+    private void PageScrollViewer_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isSpacePanActive || _isBusy)
+            return;
+
+        _isPanning = true;
+        _panStartPoint = e.GetPosition(PageScrollViewer);
+        _panStartHorizontalOffset = PageScrollViewer.HorizontalOffset;
+        _panStartVerticalOffset = PageScrollViewer.VerticalOffset;
+
+        PageScrollViewer.CaptureMouse();
+        Mouse.OverrideCursor = Cursors.SizeAll;
+        e.Handled = true;
+    }
+
+    private void PageScrollViewer_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_isPanning)
+        {
+            var current = e.GetPosition(PageScrollViewer);
+            var delta = current - _panStartPoint;
+
+            PageScrollViewer.ScrollToHorizontalOffset(_panStartHorizontalOffset - delta.X);
+            PageScrollViewer.ScrollToVerticalOffset(_panStartVerticalOffset - delta.Y);
+            Mouse.OverrideCursor = Cursors.SizeAll;
+            e.Handled = true;
+        }
+        else if (_isSpacePanActive)
+        {
+            Mouse.OverrideCursor = Cursors.Hand;
+        }
+    }
+
+    private void PageScrollViewer_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isPanning)
+            return;
+
+        _isPanning = false;
+        PageScrollViewer.ReleaseMouseCapture();
+        Mouse.OverrideCursor = _isSpacePanActive ? Cursors.Hand : null;
+        e.Handled = true;
+    }
+
+    private void EndSpacePan()
+    {
+        _isSpacePanActive = false;
+        _isPanning = false;
+
+        if (PageScrollViewer.IsMouseCaptured)
+            PageScrollViewer.ReleaseMouseCapture();
+
+        Mouse.OverrideCursor = null;
+    }
+
+    private void PdfDocumentView_Unloaded(object sender, RoutedEventArgs e)
+    {
+        EndSpacePan();
     }
 
     private void SelectTool_Click(object sender, RoutedEventArgs e) => SetTool(EditorTool.Select);
@@ -242,13 +385,13 @@ public partial class PdfDocumentView : UserControl, IDisposable
         _sampleTarget = SampleTarget.None;
         _activeTool = tool;
 
-        var selectedBrush = (Brush)FindResource("AccentSoftBrush");
-        var idleBrush = (Brush)FindResource("SurfaceAltBrush");
+        var activeStyle = (Style)FindResource("ActiveIconButtonStyle");
+        var idleStyle = (Style)FindResource("IconButtonStyle");
 
-        SelectToolButton.Background = tool == EditorTool.Select ? selectedBrush : idleBrush;
-        HighlightToolButton.Background = tool == EditorTool.Highlight ? selectedBrush : idleBrush;
-        PenToolButton.Background = tool == EditorTool.Pen ? selectedBrush : idleBrush;
-        CoverToolButton.Background = tool == EditorTool.Cover ? selectedBrush : idleBrush;
+        SelectToolButton.Style = tool == EditorTool.Select ? activeStyle : idleStyle;
+        HighlightToolButton.Style = tool == EditorTool.Highlight ? activeStyle : idleStyle;
+        PenToolButton.Style = tool == EditorTool.Pen ? activeStyle : idleStyle;
+        CoverToolButton.Style = tool == EditorTool.Cover ? activeStyle : idleStyle;
 
         HighlightOptionsPanel.Visibility = tool == EditorTool.Highlight
             ? Visibility.Visible : Visibility.Collapsed;
@@ -1747,7 +1890,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
         DrawMarkupsForCurrentPage();
         DrawSelectionHandles();
 
-        PageIndicatorText.Text = $"Page {page.PageNumber} of {_session?.PageCount ?? 0}";
+        PageIndicatorText.Text = $"{page.PageNumber} / {_session?.PageCount ?? 0}";
         ZoomText.Text = $"{(_session?.Zoom ?? 1.0):P0}";
         PreviousPageButton.IsEnabled = page.PageNumber > 1;
         NextPageButton.IsEnabled = page.PageNumber < (_session?.PageCount ?? 0);
@@ -1780,7 +1923,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
         UndoButton.IsEnabled = !_isBusy && _undoSnapshots.Count > 0;
         SaveButton.IsEnabled = !_isBusy && _isDirty && _markups.Count > 0;
-        SaveButton.Content = _isDirty ? "Save *" : "Save";
+        SaveDirtyDot.Visibility = _isDirty ? Visibility.Visible : Visibility.Collapsed;
         SaveAsButton.IsEnabled = !_isBusy;
     }
 
