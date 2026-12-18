@@ -166,12 +166,6 @@
                                 Orientation="Horizontal"
                                 VerticalAlignment="Center">
 
-                        <Button x:Name="ThemeButton"
-                                Content="Dark theme"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Click="ToggleTheme_Click"
-                                Margin="0,0,12,0"/>
-
                         <Button Content="+  Open PDF"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 Click="OpenPdf_Click"/>
@@ -539,11 +533,12 @@
                        FontSize="29"
                        FontWeight="Bold"
                        Foreground="{DynamicResource TextPrimaryBrush}"/>
-            <TextBlock Text="Personalise the PPS workspace."
+            <TextBlock Text="Configure how PPS opens, displays, prints and manages your PDF documents."
                        FontSize="13"
                        Foreground="{DynamicResource TextSecondaryBrush}"
                        Margin="0,8,0,28"/>
 
+            <!-- APPEARANCE -->
             <Border Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="1"
@@ -555,18 +550,16 @@
                                FontSize="19"
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    <TextBlock Text="Choose the visual theme used throughout PPS. Your choice is saved on this PC and will be restored the next time you open the application."
+                    <TextBlock Text="Choose the visual theme used throughout PPS. Your preference is saved on this PC."
                                FontSize="12"
                                TextWrapping="Wrap"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Margin="0,7,0,20"/>
-
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-
                         <Border Grid.Column="0"
                                 Margin="0,0,9,0"
                                 Padding="16"
@@ -575,7 +568,7 @@
                                 BorderThickness="1"
                                 CornerRadius="10">
                             <StackPanel>
-                                <Border Height="92"
+                                <Border Height="82"
                                         Background="#F4F4F0"
                                         BorderBrush="#DCDCD4"
                                         BorderThickness="1"
@@ -590,29 +583,19 @@
                                                 CornerRadius="3"
                                                 BorderBrush="#DCDCD4"
                                                 BorderThickness="1"/>
-                                        <Border Grid.Row="1"
-                                                Background="#A91B0D"
-                                                CornerRadius="3"
-                                                Margin="0,7,0,0"/>
+                                        <Border Grid.Row="1" Background="#A91B0D"
+                                                CornerRadius="3" Margin="0,7,0,0"/>
                                     </Grid>
                                 </Border>
-                                <TextBlock Text="Light mode"
-                                           FontSize="15"
-                                           FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextPrimaryBrush}"
-                                           Margin="0,13,0,5"/>
-                                <TextBlock Text="Chalk-white paper texture and dark text."
-                                           FontSize="11"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           Margin="0,0,0,12"/>
-                                <Button x:Name="LightModeButton"
-                                        Content="Use light mode"
+                                <TextBlock Text="Light mode" FontSize="15" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,13,0,5"/>
+                                <TextBlock Text="Chalk-white textured background." FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12"/>
+                                <Button x:Name="LightModeButton" Content="Use light mode"
                                         Style="{StaticResource SecondaryButtonStyle}"
-                                        HorizontalAlignment="Left"
-                                        Click="ApplyLightTheme_Click"/>
+                                        HorizontalAlignment="Left" Click="ApplyLightTheme_Click"/>
                             </StackPanel>
                         </Border>
-
                         <Border Grid.Column="1"
                                 Margin="9,0,0,0"
                                 Padding="16"
@@ -621,7 +604,7 @@
                                 BorderThickness="1"
                                 CornerRadius="10">
                             <StackPanel>
-                                <Border Height="92"
+                                <Border Height="82"
                                         Background="#0C0908"
                                         BorderBrush="#382720"
                                         BorderThickness="1"
@@ -632,40 +615,166 @@
                                             <RowDefinition Height="17"/>
                                             <RowDefinition Height="*"/>
                                         </Grid.RowDefinitions>
-                                        <Border Background="#15100E"
-                                                CornerRadius="3"/>
-                                        <Border Grid.Row="1"
-                                                Background="#A91B0D"
-                                                CornerRadius="3"
-                                                Margin="0,7,0,0"/>
+                                        <Border Background="#15100E" CornerRadius="3"/>
+                                        <Border Grid.Row="1" Background="#A91B0D"
+                                                CornerRadius="3" Margin="0,7,0,0"/>
                                     </Grid>
                                 </Border>
-                                <TextBlock Text="Dark mode"
-                                           FontSize="15"
-                                           FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextPrimaryBrush}"
-                                           Margin="0,13,0,5"/>
-                                <TextBlock Text="Near-black textured background and light text."
-                                           FontSize="11"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           Margin="0,0,0,12"/>
-                                <Button x:Name="DarkModeButton"
-                                        Content="Use dark mode"
+                                <TextBlock Text="Dark mode" FontSize="15" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,13,0,5"/>
+                                <TextBlock Text="Near-black textured background." FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12"/>
+                                <Button x:Name="DarkModeButton" Content="Use dark mode"
                                         Style="{StaticResource SecondaryButtonStyle}"
-                                        HorizontalAlignment="Left"
-                                        Click="ApplyDarkTheme_Click"/>
+                                        HorizontalAlignment="Left" Click="ApplyDarkTheme_Click"/>
                             </StackPanel>
                         </Border>
                     </Grid>
-
                     <TextBlock x:Name="ThemeSettingsStatusText"
-                               Text="Theme preference is saved automatically on this PC."
+                               Text="Your appearance preference is saved automatically."
                                FontSize="11"
                                Foreground="{DynamicResource TextSecondaryBrush}"
-                               Margin="0,17,0,0"/>
+                               Margin="0,16,0,0"/>
                 </StackPanel>
             </Border>
 
+            <!-- READING PREFERENCES -->
+            <Border Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="14"
+                    Padding="24"
+                    Margin="0,0,0,18">
+                <StackPanel>
+                    <TextBlock Text="Reading preferences"
+                               FontSize="19" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="Set the initial view PPS uses when you open a PDF."
+                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,7,0,18"/>
+                    <Grid Margin="0,0,0,15">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="220"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Default zoom"
+                                       FontSize="13" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock Text="Applied when a new PDF is opened. You can still zoom in or out inside each document."
+                                       FontSize="11" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,4,14,0"/>
+                        </StackPanel>
+                        <ComboBox x:Name="DefaultZoomComboBox"
+                                  Grid.Column="1"
+                                  Height="32"
+                                  VerticalContentAlignment="Center"
+                                  SelectionChanged="DefaultZoom_SelectionChanged">
+                            <ComboBoxItem Content="75%" Tag="75"/>
+                            <ComboBoxItem Content="100%" Tag="100"/>
+                            <ComboBoxItem Content="125%" Tag="125"/>
+                            <ComboBoxItem Content="150%" Tag="150"/>
+                            <ComboBoxItem Content="200%" Tag="200"/>
+                        </ComboBox>
+                    </Grid>
+                    <CheckBox x:Name="RememberLastPageCheckBox"
+                              Content="Remember the last page opened in each PDF"
+                              FontSize="12"
+                              Foreground="{DynamicResource TextPrimaryBrush}"
+                              Click="RememberLastPage_Click"/>
+                    <TextBlock Text="When enabled, PPS reopens a document at the page you last viewed on this PC."
+                               FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="22,4,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- PRINTING PREFERENCES -->
+            <Border Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="14"
+                    Padding="24"
+                    Margin="0,0,0,18">
+                <StackPanel>
+                    <TextBlock Text="Printing"
+                               FontSize="19" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="Choose what PPS includes when sending a PDF to a printer."
+                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,7,0,18"/>
+                    <CheckBox x:Name="IncludeAnnotationsInPrintCheckBox"
+                              Content="Include unsaved highlights, pen marks and cover shapes"
+                              FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}"
+                              Click="IncludeAnnotationsInPrint_Click"/>
+                    <TextBlock Text="Prints your current annotation layers without first saving them into the original PDF."
+                               FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="22,4,0,14"/>
+                    <CheckBox x:Name="FitToPageOnPrintCheckBox"
+                              Content="Fit each PDF page inside the printer's printable area"
+                              FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}"
+                              Click="FitToPageOnPrint_Click"/>
+                    <TextBlock Text="Keeps the page proportions and avoids clipping when the paper size differs."
+                               FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="22,4,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- FILE MANAGEMENT -->
+            <Border Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="14"
+                    Padding="24"
+                    Margin="0,0,0,18">
+                <StackPanel>
+                    <TextBlock Text="File management"
+                               FontSize="19" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="Control overwrite prompts and the size of your local document history."
+                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,7,0,18"/>
+                    <CheckBox x:Name="ConfirmBeforeOverwriteCheckBox"
+                              Content="Ask before overwriting an existing PDF in Save As"
+                              FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}"
+                              Click="ConfirmBeforeOverwrite_Click"/>
+                    <Grid Margin="0,18,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="220"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Recent documents to keep"
+                                       FontSize="13" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock Text="Limits the number of file paths shown in Recent Documents."
+                                       FontSize="11" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,4,12,0"/>
+                        </StackPanel>
+                        <ComboBox x:Name="RecentDocumentsLimitComboBox"
+                                  Grid.Column="1" Height="32"
+                                  VerticalContentAlignment="Center"
+                                  SelectionChanged="RecentDocumentsLimit_SelectionChanged">
+                            <ComboBoxItem Content="5 documents" Tag="5"/>
+                            <ComboBoxItem Content="10 documents" Tag="10"/>
+                            <ComboBoxItem Content="20 documents" Tag="20"/>
+                            <ComboBoxItem Content="30 documents" Tag="30"/>
+                        </ComboBox>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+                        <Button Content="Clear recent documents"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="ClearRecentDocuments_Click"
+                                Margin="0,0,8,0"/>
+                        <Button Content="Clear bookmarks"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="ClearBookmarks_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- PRIVACY AND STORAGE -->
             <Border Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="1"
@@ -673,19 +782,17 @@
                     Padding="24">
                 <StackPanel>
                     <TextBlock Text="Privacy and storage"
-                               FontSize="19"
-                               FontWeight="SemiBold"
+                               FontSize="19" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    <TextBlock Text="PPS processes PDF documents locally. Your recent documents, bookmarks and appearance preference are stored in your Windows user profile."
-                               FontSize="12"
-                               TextWrapping="Wrap"
+                    <TextBlock Text="PPS processes PDF documents locally. Your PDFs are not uploaded. Reader preferences, recent-file paths and bookmarks are stored in your Windows user profile."
+                               FontSize="12" TextWrapping="Wrap"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Margin="0,7,0,0"/>
                 </StackPanel>
             </Border>
         </StackPanel>
     </ScrollViewer>
-</Grid>
+</Grid></Grid>
                     </Grid>
 
                     <ContentPresenter x:Name="DocumentContentHost"
