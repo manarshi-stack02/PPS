@@ -13,8 +13,8 @@
         ShowActivated="True"
         WindowStartupLocation="CenterScreen">
 
-    <Border Background="#0C0908"
-            BorderBrush="#A91B0D"
+    <Border Background="{DynamicResource WindowBackgroundBrush}"
+            BorderBrush="{DynamicResource AccentBrush}"
             BorderThickness="1.5"
             CornerRadius="18"
             Padding="18">
@@ -38,7 +38,7 @@
                         Margin="0,12,0,2"
                         HorizontalAlignment="Center">
                 <TextBlock Text="PREPARING YOUR WORKSPACE"
-                           Foreground="#F4F1EE"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
                            FontSize="11"
                            FontWeight="SemiBold"
                            HorizontalAlignment="Center"/>
@@ -46,8 +46,8 @@
                              Height="3"
                              Margin="0,10,0,0"
                              IsIndeterminate="True"
-                             Foreground="#A91B0D"
-                             Background="#382720"
+                             Foreground="{DynamicResource AccentBrush}"
+                             Background="{DynamicResource BorderBrush}"
                              BorderThickness="0"/>
             </StackPanel>
         </Grid>
