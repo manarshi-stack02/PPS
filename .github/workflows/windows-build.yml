@@ -32,3 +32,19 @@ jobs:
 
       - name: Run tests
         run: dotnet test PPS.sln --configuration Release --no-build
+
+      - name: Publish Windows x64 application
+        run: >
+          dotnet publish src/PPS.App/PPS.App.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          --output artifacts/PPS-win-x64
+
+      - name: Upload PPS Windows application
+        uses: actions/upload-artifact@v4
+        with:
+          name: PPS-Windows-x64
+          path: artifacts/PPS-win-x64/
+          if-no-files-found: error
+          retention-days: 14
