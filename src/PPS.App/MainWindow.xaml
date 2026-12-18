@@ -569,8 +569,8 @@
                                 CornerRadius="10">
                             <StackPanel>
                                 <Border Height="82"
-                                        Background="#F4F4F0"
-                                        BorderBrush="#DCDCD4"
+                                        Background="#FFFFFF"
+                                        BorderBrush="#E1E6EF"
                                         BorderThickness="1"
                                         CornerRadius="7"
                                         Padding="10">
@@ -581,9 +581,9 @@
                                         </Grid.RowDefinitions>
                                         <Border Background="#FFFFFF"
                                                 CornerRadius="3"
-                                                BorderBrush="#DCDCD4"
+                                                BorderBrush="#E1E6EF"
                                                 BorderThickness="1"/>
-                                        <Border Grid.Row="1" Background="#A91B0D"
+                                        <Border Grid.Row="1" Background="#D12534"
                                                 CornerRadius="3" Margin="0,7,0,0"/>
                                     </Grid>
                                 </Border>
@@ -605,8 +605,8 @@
                                 CornerRadius="10">
                             <StackPanel>
                                 <Border Height="82"
-                                        Background="#0C0908"
-                                        BorderBrush="#382720"
+                                        Background="#0F1B2F"
+                                        BorderBrush="#30425D"
                                         BorderThickness="1"
                                         CornerRadius="7"
                                         Padding="10">
@@ -615,8 +615,8 @@
                                             <RowDefinition Height="17"/>
                                             <RowDefinition Height="*"/>
                                         </Grid.RowDefinitions>
-                                        <Border Background="#15100E" CornerRadius="3"/>
-                                        <Border Grid.Row="1" Background="#A91B0D"
+                                        <Border Background="#15243B" CornerRadius="3"/>
+                                        <Border Grid.Row="1" Background="#D12534"
                                                 CornerRadius="3" Margin="0,7,0,0"/>
                                     </Grid>
                                 </Border>
