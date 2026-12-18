@@ -71,6 +71,11 @@
                             IsEnabled="False"
                             Style="{StaticResource SecondaryButtonStyle}"
                             Click="Undo_Click" Margin="0,0,4,0"/>
+                    <Button x:Name="PrintButton" Content="Print"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="Print_Click"
+                            ToolTip="Print this PDF document, including unsaved annotation layers"
+                            Margin="0,0,4,0"/>
                     <Button Content="Bookmark"
                             Style="{StaticResource SecondaryButtonStyle}"
                             Click="Bookmark_Click" Margin="0,0,4,0"/>
