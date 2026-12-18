@@ -1,27 +1,37 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- Near-black PPS texture with restrained diagonal grain. -->
+    <!-- PPS DARK: midnight navy with a restrained textured grain. -->
     <DrawingBrush x:Key="WindowBackgroundBrush"
                   TileMode="Tile"
-                  Viewport="0,0,56,56"
+                  Viewport="0,0,64,64"
                   ViewportUnits="Absolute"
-                  Viewbox="0,0,56,56"
+                  Viewbox="0,0,64,64"
                   ViewboxUnits="Absolute"
                   Stretch="None">
         <DrawingBrush.Drawing>
             <DrawingGroup>
-                <GeometryDrawing Brush="#0C0908"
-                                 Geometry="M0,0 H56 V56 H0 Z"/>
+                <GeometryDrawing Brush="#0F1B2F" Geometry="M0,0 H64 V64 H0 Z"/>
                 <GeometryDrawing>
                     <GeometryDrawing.Pen>
-                        <Pen Brush="#15100E" Thickness="0.65"/>
+                        <Pen Brush="#182943" Thickness="0.7"/>
                     </GeometryDrawing.Pen>
                     <GeometryDrawing.Geometry>
                         <GeometryGroup>
-                            <LineGeometry StartPoint="0,56" EndPoint="56,0"/>
-                            <LineGeometry StartPoint="-28,56" EndPoint="28,0"/>
-                            <LineGeometry StartPoint="28,56" EndPoint="84,0"/>
+                            <LineGeometry StartPoint="0,64" EndPoint="64,0"/>
+                            <LineGeometry StartPoint="-32,64" EndPoint="32,0"/>
+                            <LineGeometry StartPoint="32,64" EndPoint="96,0"/>
+                        </GeometryGroup>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#1B2B43">
+                    <GeometryDrawing.Geometry>
+                        <GeometryGroup>
+                            <EllipseGeometry Center="8,10" RadiusX="0.55" RadiusY="0.55"/>
+                            <EllipseGeometry Center="30,28" RadiusX="0.45" RadiusY="0.45"/>
+                            <EllipseGeometry Center="54,13" RadiusX="0.55" RadiusY="0.55"/>
+                            <EllipseGeometry Center="43,48" RadiusX="0.5" RadiusY="0.5"/>
+                            <EllipseGeometry Center="14,55" RadiusX="0.45" RadiusY="0.45"/>
                         </GeometryGroup>
                     </GeometryDrawing.Geometry>
                 </GeometryDrawing>
@@ -29,18 +39,20 @@
         </DrawingBrush.Drawing>
     </DrawingBrush>
 
-    <SolidColorBrush x:Key="SidebarBrush" Color="#0C0908"/>
-    <SolidColorBrush x:Key="SurfaceBrush" Color="#15100E"/>
-    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#201815"/>
-    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F4F1EE"/>
-    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#AAA09A"/>
-    <SolidColorBrush x:Key="BorderBrush" Color="#382720"/>
+    <SolidColorBrush x:Key="SidebarBrush" Color="#0B1628"/>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#15243B"/>
+    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#1B2D48"/>
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#B7C3D5"/>
+    <SolidColorBrush x:Key="BorderBrush" Color="#30425D"/>
 
-    <!-- PPS brand red -->
-    <SolidColorBrush x:Key="AccentBrush" Color="#A91B0D"/>
-    <SolidColorBrush x:Key="AccentHoverBrush" Color="#C12A1A"/>
-    <SolidColorBrush x:Key="AccentSoftBrush" Color="#30140F"/>
+    <!-- PPS signature palette -->
+    <SolidColorBrush x:Key="AccentBrush" Color="#D12534"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#F25C43"/>
+    <SolidColorBrush x:Key="AccentCoralBrush" Color="#F25C43"/>
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#3B2437"/>
     <SolidColorBrush x:Key="AccentTextBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="SelectionBrush" Color="#61313F"/>
 
     <Style x:Key="PrimaryButtonStyle" TargetType="{x:Type Button}">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
@@ -54,17 +66,30 @@
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
             </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.48"/>
+            </Trigger>
         </Style.Triggers>
     </Style>
 
     <Style x:Key="SecondaryButtonStyle" TargetType="{x:Type Button}">
         <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Padding" Value="15,9"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Cursor" Value="Hand"/>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource AccentCoralBrush}"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.48"/>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <Style x:Key="NavigationButtonStyle" TargetType="{x:Type Button}">
