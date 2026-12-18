@@ -13,6 +13,15 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <ApplicationIcon>Assets\pps-app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\pps-logo-horizontal.png" />
+    <Resource Include="Assets\pps-logo-master.png" />
+    <Resource Include="Assets\pps-app-icon.png" />
+    <Resource Include="Assets\pps-app.ico" />
+    <Resource Include="Assets\pps-splash.png" />
+  </ItemGroup>
 
 </Project>

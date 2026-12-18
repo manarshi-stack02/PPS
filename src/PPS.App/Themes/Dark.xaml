@@ -2,16 +2,16 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#111827"/>
-    <SolidColorBrush x:Key="SidebarBrush" Color="#182233"/>
-    <SolidColorBrush x:Key="SurfaceBrush" Color="#1C283A"/>
-    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#29374B"/>
-    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F0F4FA"/>
-    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#A2AEC0"/>
-    <SolidColorBrush x:Key="BorderBrush" Color="#344257"/>
-    <SolidColorBrush x:Key="AccentBrush" Color="#547CF5"/>
-    <SolidColorBrush x:Key="AccentHoverBrush" Color="#7294FF"/>
-    <SolidColorBrush x:Key="AccentSoftBrush" Color="#293B68"/>
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#080809"/>
+    <SolidColorBrush x:Key="SidebarBrush" Color="#0D0D0F"/>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#141417"/>
+    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#202024"/>
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F5F5F5"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#A5A5AD"/>
+    <SolidColorBrush x:Key="BorderBrush" Color="#303036"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#F00018"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#FF3548"/>
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#3A1017"/>
     <SolidColorBrush x:Key="AccentTextBrush" Color="#FFFFFF"/>
 
     <Style x:Key="PrimaryButtonStyle" TargetType="{x:Type Button}">
