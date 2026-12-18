@@ -7,8 +7,8 @@ using PdfSharp.Pdf.IO;
 namespace PPS.PdfEngine;
 
 /// <summary>
-/// Writes flattened visual markups into a PDF page content stream.
-/// A Cover is an opaque white overlay; it is NOT secure redaction.
+/// Writes visual marks into a PDF page content stream.
+/// Cover and CoverPen are opaque overlays, not secure redaction.
 /// </summary>
 public static class PdfMarkupWriter
 {
@@ -47,6 +47,12 @@ public static class PdfMarkupWriter
 
             foreach (var markup in pageGroup)
             {
+                var fill = new XSolidBrush(XColor.FromArgb(markup.FillArgb));
+                var hasBorder = markup.BorderWidth > 0.001;
+                XPen? border = hasBorder
+                    ? new XPen(XColor.FromArgb(markup.BorderArgb), markup.BorderWidth)
+                    : null;
+
                 if (markup.Kind == PdfMarkupKind.Pen)
                 {
                     var points = markup.Points
@@ -55,14 +61,27 @@ public static class PdfMarkupWriter
 
                     if (points.Length >= 2)
                     {
-                        var pen = new XPen(XColor.FromArgb(255, 220, 25, 45), 2.4);
+                        var pen = new XPen(XColor.FromArgb(markup.BorderArgb), markup.PenWidth);
                         graphics.DrawLines(pen, points);
                     }
                     else if (points.Length == 1)
                     {
-                        var brush = new XSolidBrush(XColor.FromArgb(255, 220, 25, 45));
-                        graphics.DrawEllipse(brush, points[0].X - 1.2, points[0].Y - 1.2, 2.4, 2.4);
+                        var brush = new XSolidBrush(XColor.FromArgb(markup.BorderArgb));
+                        var radius = Math.Max(0.5, markup.PenWidth / 2);
+                        graphics.DrawEllipse(brush, points[0].X - radius, points[0].Y - radius, radius * 2, radius * 2);
                     }
+
+                    continue;
+                }
+
+                if (markup.Kind == PdfMarkupKind.CoverPen)
+                {
+                    var freehandPoints = markup.Points
+                        .Select(point => new XPoint(point.X, point.Y))
+                        .ToArray();
+
+                    if (freehandPoints.Length >= 3)
+                        graphics.DrawPolygon(border, fill, freehandPoints, XFillMode.Winding);
 
                     continue;
                 }
@@ -77,18 +96,54 @@ public static class PdfMarkupWriter
 
                 if (markup.Kind == PdfMarkupKind.Highlight)
                 {
-                    var brush = new XSolidBrush(XColor.FromArgb(105, 255, 225, 0));
-                    graphics.DrawRectangle(brush, x, y, width, height);
+                    graphics.DrawRectangle(fill, x, y, width, height);
+                    continue;
                 }
-                else if (markup.Kind == PdfMarkupKind.Cover)
-                {
-                    // Visual cover patch only. The original text/image content remains underneath.
-                    graphics.DrawRectangle(new XSolidBrush(XColors.White), x, y, width, height);
-                    graphics.DrawRectangle(new XPen(XColor.FromArgb(255, 210, 210, 210), 0.45), x, y, width, height);
-                }
+
+                DrawCoverShape(graphics, markup, x, y, width, height, fill, border);
             }
         }
 
         document.Save(outputFullPath);
+    }
+
+    private static void DrawCoverShape(
+        XGraphics graphics,
+        PdfMarkup markup,
+        double x,
+        double y,
+        double width,
+        double height,
+        XBrush fill,
+        XPen? border)
+    {
+        switch (markup.Shape)
+        {
+            case PdfMarkupShape.Circle:
+                graphics.DrawEllipse(border, fill, x, y, width, height);
+                break;
+
+            case PdfMarkupShape.RoundedRectangle:
+                graphics.DrawRoundedRectangle(border, fill, x, y, width, height, 14, 14);
+                break;
+
+            case PdfMarkupShape.Trapezium:
+                var inset = width * 0.20;
+                XPoint[] trapezium =
+                [
+                    new XPoint(x + inset, y),
+                    new XPoint(x + width - inset, y),
+                    new XPoint(x + width, y + height),
+                    new XPoint(x, y + height)
+                ];
+                graphics.DrawPolygon(border, fill, trapezium, XFillMode.Winding);
+                break;
+
+            case PdfMarkupShape.Square:
+            case PdfMarkupShape.Rectangle:
+            default:
+                graphics.DrawRectangle(border, fill, x, y, width, height);
+                break;
+        }
     }
 }
