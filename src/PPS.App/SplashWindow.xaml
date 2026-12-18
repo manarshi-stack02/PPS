@@ -12,8 +12,8 @@
         ShowActivated="True"
         WindowStartupLocation="CenterScreen">
 
-    <Border Background="#080809"
-            BorderBrush="#F00018"
+    <Border Background="#0C0908"
+            BorderBrush="#A91B0D"
             BorderThickness="1.5"
             CornerRadius="18"
             Padding="18">
@@ -24,7 +24,7 @@
             </Grid.RowDefinitions>
 
             <Border Grid.Row="0"
-                    Background="#080809"
+                    Background="#0C0908"
                     CornerRadius="10"
                     ClipToBounds="True">
                 <Image Source="pack://application:,,,/PPS.App;component/Assets/pps-splash.png"
@@ -38,7 +38,7 @@
                         Margin="0,12,0,2"
                         HorizontalAlignment="Center">
                 <TextBlock Text="PREPARING YOUR WORKSPACE"
-                           Foreground="#F5F5F5"
+                           Foreground="#F4F1EE"
                            FontSize="11"
                            FontWeight="SemiBold"
                            HorizontalAlignment="Center"/>
@@ -46,8 +46,8 @@
                              Height="3"
                              Margin="0,10,0,0"
                              IsIndeterminate="True"
-                             Foreground="#F00018"
-                             Background="#303036"
+                             Foreground="#A91B0D"
+                             Background="#382720"
                              BorderThickness="0"/>
             </StackPanel>
         </Grid>
