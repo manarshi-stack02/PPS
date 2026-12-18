@@ -1,0 +1,37 @@
+
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#111827"/>
+    <SolidColorBrush x:Key="SidebarBrush" Color="#182233"/>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#1C283A"/>
+    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#29374B"/>
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F0F4FA"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#A2AEC0"/>
+    <SolidColorBrush x:Key="BorderBrush" Color="#344257"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#547CF5"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#7294FF"/>
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#293B68"/>
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#FFFFFF"/>
+
+    <Style x:Key="PrimaryButtonStyle" TargetType="{x:Type Button}">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="20,11"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+
+    <Style x:Key="SecondaryButtonStyle" TargetType="{x:Type Button}">
+        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="15,9"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+
+</ResourceDictionary>
