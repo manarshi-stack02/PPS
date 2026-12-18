@@ -41,7 +41,7 @@ jobs:
           --self-contained true
           --output artifacts/PPS-win-x64
 
-      - name: Smoke test PPS Windows startup
+      - name: Smoke test PPS Windows startup and direct PDF opening
         shell: pwsh
         run: |
           $exePath = Join-Path $PWD "artifacts\\PPS-win-x64\\PPS.App.exe"
@@ -49,37 +49,63 @@ jobs:
             throw "Published PPS executable not found: $exePath"
           }
 
+          # Create a valid one-page PDF to test the same quoted-path launch used by File Explorer.
+          $pdfPath = Join-Path $env:TEMP "PPS-FileOpen-SmokeTest.pdf"
+          $nl = [Environment]::NewLine
+          $pdf = [System.Text.StringBuilder]::new()
+          [void]$pdf.Append("%PDF-1.4" + $nl)
+          $objects = @(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 4 0 R >>",
+            "<< /Length 0 >>" + $nl + "stream" + $nl + $nl + "endstream"
+          )
+          $offsets = @()
+          for ($i = 0; $i -lt $objects.Count; $i++) {
+            $offsets += [System.Text.Encoding]::ASCII.GetByteCount($pdf.ToString())
+            [void]$pdf.Append("$($i + 1) 0 obj" + $nl + $objects[$i] + $nl + "endobj" + $nl)
+          }
+          $xrefOffset = [System.Text.Encoding]::ASCII.GetByteCount($pdf.ToString())
+          [void]$pdf.Append("xref" + $nl + "0 5" + $nl + "0000000000 65535 f " + $nl)
+          foreach ($offset in $offsets) {
+            [void]$pdf.Append(("{0:D10} 00000 n " -f $offset) + $nl)
+          }
+          [void]$pdf.Append("trailer" + $nl + "<< /Size 5 /Root 1 0 R >>" + $nl + "startxref" + $nl + $xrefOffset + $nl + "%%EOF" + $nl)
+          [System.IO.File]::WriteAllText($pdfPath, $pdf.ToString(), [System.Text.Encoding]::ASCII)
+
           $logPath = Join-Path $env:LOCALAPPDATA "PPS\\Logs\\startup.log"
           if (Test-Path $logPath) {
             Remove-Item $logPath -Force
           }
 
-          $process = Start-Process -FilePath $exePath -ArgumentList "--smoke-test" -PassThru
-          if (-not $process.WaitForExit(15000)) {
+          $arguments = @("--smoke-test", "`"$pdfPath`"")
+          $process = Start-Process -FilePath $exePath -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(30000)) {
             Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
             if (Test-Path $logPath) {
               Get-Content $logPath
             }
-            throw "PPS did not complete the main-window startup test within 15 seconds."
+            throw "PPS did not open the PDF reader tab within 30 seconds."
           }
 
           if ($process.ExitCode -ne 0) {
             if (Test-Path $logPath) {
               Get-Content $logPath
             }
-            throw "PPS main-window startup test failed with exit code $($process.ExitCode)."
+            throw "PPS PDF-open smoke test failed with exit code $($process.ExitCode)."
           }
 
           if (-not (Test-Path $logPath) -or
-              -not (Select-String -Path $logPath -Pattern "SMOKE TEST PASSED: MainWindow reached Loaded." -Quiet)) {
+              -not (Select-String -Path $logPath -Pattern "SMOKE TEST PASSED: PDF opened in its reader tab:" -Quiet)) {
             if (Test-Path $logPath) {
               Get-Content $logPath
             }
-            throw "PPS exited without confirming that the main window loaded."
+            throw "PPS exited without confirming that the supplied PDF was opened in a reader tab."
           }
 
           Get-Content $logPath
-          Write-Host "PPS main window loaded successfully and exited cleanly in smoke-test mode."
+          Remove-Item $pdfPath -Force -ErrorAction SilentlyContinue
+          Write-Host "PPS started and opened the supplied PDF directly in its reader tab."
 
       - name: Upload PPS Windows application
         uses: actions/upload-artifact@v4
