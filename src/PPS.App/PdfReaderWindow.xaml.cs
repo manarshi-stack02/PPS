@@ -90,11 +90,12 @@ public partial class PdfReaderWindow : Window
         if (_session == null || _isBusy || pageNumber < 1 || pageNumber > _session.PageCount)
             return;
 
+        var session = _session;
         SetBusy(true, $"Rendering page {pageNumber}...");
 
         try
         {
-            var page = await Task.Run(() => _session.RenderPage(pageNumber));
+            var page = await Task.Run(() => session.RenderPage(pageNumber));
             _currentPage = pageNumber;
             DisplayPage(page);
             PageScrollViewer.ScrollToTop();
@@ -125,19 +126,19 @@ public partial class PdfReaderWindow : Window
         if (_session == null || _isBusy)
             return;
 
+        var session = _session;
         var targetZoom = Math.Clamp(
-            _session.Zoom + change,
+            session.Zoom + change,
             PdfDocumentSession.MinimumZoom,
             PdfDocumentSession.MaximumZoom);
 
-        if (Math.Abs(targetZoom - _session.Zoom) < 0.001)
+        if (Math.Abs(targetZoom - session.Zoom) < 0.001)
             return;
 
         SetBusy(true, $"Rendering at {targetZoom:P0}...");
 
         try
         {
-            var session = _session;
             var page = await Task.Run(() =>
             {
                 session.SetZoom(targetZoom);
