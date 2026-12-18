@@ -7,287 +7,276 @@
 
     <Grid Background="{DynamicResource WindowBackgroundBrush}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="96"/>
+            <RowDefinition Height="46"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="30"/>
         </Grid.RowDefinitions>
 
-        <!-- DOCUMENT TOOLBAR -->
+        <!-- DOCUMENT COMMANDS -->
         <Border Grid.Row="0"
                 Background="{DynamicResource SurfaceBrush}"
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,0,0,1"
-                Padding="10,4">
-
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="46"/>
-                    <RowDefinition Height="36"/>
-                </Grid.RowDefinitions>
-
-                <!-- PRIMARY DOCUMENT COMMANDS -->
-                <DockPanel Grid.Row="0" LastChildFill="True">
-                    <StackPanel DockPanel.Dock="Left"
-                                Orientation="Horizontal"
-                                VerticalAlignment="Center">
-                        <Button x:Name="PreviousPageButton"
-                                Content="‹"
-                                Width="32"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Click="PreviousPage_Click"
-                                Margin="0,0,4,0"/>
-                        <Button x:Name="NextPageButton"
-                                Content="›"
-                                Width="32"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Click="NextPage_Click"
-                                Margin="0,0,8,0"/>
-                        <TextBlock x:Name="PageIndicatorText"
-                                   Text="Page 1 of 1"
-                                   VerticalAlignment="Center"
-                                   FontSize="11"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    </StackPanel>
-
-                    <StackPanel DockPanel.Dock="Right"
-                                Orientation="Horizontal"
-                                VerticalAlignment="Center">
-                        <Button x:Name="ZoomOutButton"
-                                Content="−"
-                                Width="30"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Click="ZoomOut_Click"
-                                Margin="0,0,3,0"/>
-                        <TextBlock x:Name="ZoomText"
-                                   Text="100%"
-                                   Width="42"
-                                   TextAlignment="Center"
-                                   VerticalAlignment="Center"
-                                   FontSize="11"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
-                        <Button x:Name="ZoomInButton"
-                                Content="+"
-                                Width="30"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Click="ZoomIn_Click"
-                                Margin="3,0,8,0"/>
-
-                        <Button x:Name="SelectToolButton"
-                                Content="Select"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Click="SelectTool_Click"
-                                Margin="0,0,3,0"/>
-                        <Button x:Name="HighlightToolButton"
-                                Content="Highlight"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Click="HighlightTool_Click"
-                                Margin="0,0,3,0"/>
-                        <Button x:Name="PenToolButton"
-                                Content="Mark"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Click="PenTool_Click"
-                                Margin="0,0,3,0"/>
-                        <Button x:Name="CoverToolButton"
-                                Content="Cover"
-                                ToolTip="Draw a coloured cover overlay. This is visual cover only, not secure redaction."
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Click="CoverTool_Click"
-                                Margin="0,0,3,0"/>
-                        <Button x:Name="UndoButton"
-                                Content="Undo"
-                                IsEnabled="False"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Click="Undo_Click"
-                                Margin="0,0,3,0"/>
-                        <Button Content="Bookmark"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Click="Bookmark_Click"
-                                Margin="0,0,3,0"/>
-                        <Button x:Name="SaveButton"
-                                Content="Save"
-                                IsEnabled="False"
-                                Style="{StaticResource PrimaryButtonStyle}"
-                                Click="Save_Click"/>
-                    </StackPanel>
-
-                    <TextBlock x:Name="DocumentNameText"
-                               Text="PDF document"
-                               Margin="12,0"
+                Padding="10,0">
+            <DockPanel LastChildFill="True">
+                <StackPanel DockPanel.Dock="Left"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center">
+                    <Button x:Name="PreviousPageButton"
+                            Content="‹" Width="32"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="PreviousPage_Click"
+                            Margin="0,0,4,0"/>
+                    <Button x:Name="NextPageButton"
+                            Content="›" Width="32"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="NextPage_Click"
+                            Margin="0,0,8,0"/>
+                    <TextBlock x:Name="PageIndicatorText"
+                               Text="Page 1 of 1"
                                VerticalAlignment="Center"
-                               HorizontalAlignment="Center"
-                               FontSize="12"
+                               FontSize="11"
                                FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextPrimaryBrush}"
-                               TextTrimming="CharacterEllipsis"/>
-                </DockPanel>
+                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                </StackPanel>
 
-                <!-- QUICK HIGHLIGHT COLOURS AND COVER OPTIONS -->
-                <ScrollViewer Grid.Row="1"
-                              HorizontalScrollBarVisibility="Auto"
-                              VerticalScrollBarVisibility="Disabled">
-                    <StackPanel Orientation="Horizontal"
-                                VerticalAlignment="Center">
+                <StackPanel DockPanel.Dock="Right"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center">
+                    <Button x:Name="ZoomOutButton" Content="−" Width="30"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="ZoomOut_Click" Margin="0,0,3,0"/>
+                    <TextBlock x:Name="ZoomText" Text="100%" Width="42"
+                               TextAlignment="Center" VerticalAlignment="Center"
+                               FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <Button x:Name="ZoomInButton" Content="+" Width="30"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="ZoomIn_Click" Margin="3,0,8,0"/>
 
-                        <TextBlock Text="Highlight"
-                                   VerticalAlignment="Center"
-                                   FontSize="10"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   Margin="0,0,7,0"/>
+                    <Button x:Name="SelectToolButton" Content="Select"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="SelectTool_Click" Margin="0,0,3,0"/>
+                    <Button x:Name="HighlightToolButton" Content="Highlight"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="HighlightTool_Click" Margin="0,0,3,0"/>
+                    <Button x:Name="PenToolButton" Content="Pen"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="PenTool_Click" Margin="0,0,3,0"/>
+                    <Button x:Name="CoverToolButton" Content="Cover"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="CoverTool_Click" Margin="0,0,8,0"/>
 
-                        <Button Tag="#FFFF35"
-                                ToolTip="Yellow highlight"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Padding="0"
-                                Width="23" Height="22"
-                                Margin="0,0,4,0"
-                                Click="HighlightQuickColor_Click">
-                            <Border Width="15" Height="14" Background="#FFFF35" CornerRadius="3"/>
-                        </Button>
-                        <Button Tag="#32CD55"
-                                ToolTip="Green highlight"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Padding="0"
-                                Width="23" Height="22"
-                                Margin="0,0,4,0"
-                                Click="HighlightQuickColor_Click">
-                            <Border Width="15" Height="14" Background="#32CD55" CornerRadius="3"/>
-                        </Button>
-                        <Button Tag="#FF992E"
-                                ToolTip="Orange highlight"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Padding="0"
-                                Width="23" Height="22"
-                                Margin="0,0,4,0"
-                                Click="HighlightQuickColor_Click">
-                            <Border Width="15" Height="14" Background="#FF992E" CornerRadius="3"/>
-                        </Button>
-                        <Button Tag="#FF65AD"
-                                ToolTip="Pink highlight"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Padding="0"
-                                Width="23" Height="22"
-                                Margin="0,0,4,0"
-                                Click="HighlightQuickColor_Click">
-                            <Border Width="15" Height="14" Background="#FF65AD" CornerRadius="3"/>
-                        </Button>
-                        <Button Tag="#4C9AFF"
-                                ToolTip="Blue highlight"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Padding="0"
-                                Width="23" Height="22"
-                                Margin="0,0,5,0"
-                                Click="HighlightQuickColor_Click">
-                            <Border Width="15" Height="14" Background="#4C9AFF" CornerRadius="3"/>
-                        </Button>
-                        <Button Content="Palette"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Padding="8,4"
-                                FontSize="10"
-                                Click="HighlightMoreColors_Click"
-                                Margin="0,0,12,0"/>
+                    <Button x:Name="UndoButton" Content="Undo"
+                            IsEnabled="False"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="Undo_Click" Margin="0,0,4,0"/>
+                    <Button Content="Bookmark"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="Bookmark_Click" Margin="0,0,4,0"/>
+                    <Button x:Name="SaveButton" Content="Save"
+                            IsEnabled="False"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Click="Save_Click"/>
+                </StackPanel>
 
-                        <Border Width="1" Height="21"
-                                Background="{DynamicResource BorderBrush}"
-                                Margin="0,0,12,0"/>
-
-                        <TextBlock Text="Cover shape"
-                                   VerticalAlignment="Center"
-                                   FontSize="10"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   Margin="0,0,6,0"/>
-                        <ComboBox x:Name="CoverShapeComboBox"
-                                  Width="142"
-                                  Height="26"
-                                  FontSize="10"
-                                  VerticalContentAlignment="Center"
-                                  SelectionChanged="CoverShape_SelectionChanged"
-                                  Margin="0,0,8,0">
-                            <ComboBoxItem Content="Rectangle" Tag="Rectangle" IsSelected="True"/>
-                            <ComboBoxItem Content="Square" Tag="Square"/>
-                            <ComboBoxItem Content="Rounded rectangle" Tag="RoundedRectangle"/>
-                            <ComboBoxItem Content="Circle / ellipse" Tag="Circle"/>
-                            <ComboBoxItem Content="Trapezium" Tag="Trapezium"/>
-                            <ComboBoxItem Content="Freehand cover pen" Tag="Freehand"/>
-                        </ComboBox>
-
-                        <TextBlock Text="Fill"
-                                   VerticalAlignment="Center"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   Margin="0,0,4,0"/>
-                        <Button x:Name="FillColorButton"
-                                Content="Choose"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Padding="8,4"
-                                FontSize="10"
-                                Click="FillColor_Click"
-                                Margin="0,0,4,0"/>
-                        <Button Content="Pick page"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Padding="8,4"
-                                FontSize="10"
-                                ToolTip="Click this, then click any colour on the PDF page"
-                                Click="SampleFillColor_Click"
-                                Margin="0,0,10,0"/>
-
-                        <Border Width="1" Height="21"
-                                Background="{DynamicResource BorderBrush}"
-                                Margin="0,0,10,0"/>
-
-                        <TextBlock Text="Border"
-                                   VerticalAlignment="Center"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   Margin="0,0,5,0"/>
-                        <Slider x:Name="BorderWidthSlider"
-                                Minimum="0"
-                                Maximum="100"
-                                Value="0"
-                                Width="100"
-                                Height="24"
-                                TickFrequency="1"
-                                IsSnapToTickEnabled="True"
-                                SmallChange="1"
-                                LargeChange="10"
-                                ValueChanged="BorderWidth_Slider_ValueChanged"
-                                VerticalAlignment="Center"
-                                Margin="0,0,3,0"/>
-                        <TextBlock x:Name="BorderWidthText"
-                                   Text="0 pt"
-                                   Width="38"
-                                   VerticalAlignment="Center"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                   Margin="0,0,5,0"/>
-                        <Button x:Name="BorderColorButton"
-                                Content="Colour"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Padding="8,4"
-                                FontSize="10"
-                                Click="BorderColor_Click"
-                                Margin="0,0,4,0"/>
-                        <Button Content="Pick page"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Padding="8,4"
-                                FontSize="10"
-                                ToolTip="Click this, then click a colour on the PDF page to use for the cover border"
-                                Click="SampleBorderColor_Click"/>
-                    </StackPanel>
-                </ScrollViewer>
-            </Grid>
+                <TextBlock x:Name="DocumentNameText"
+                           Text="PDF document"
+                           Margin="14,0"
+                           VerticalAlignment="Center"
+                           HorizontalAlignment="Center"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
         </Border>
 
-        <!-- PDF PAGE AND MARKUP LAYER -->
+        <!-- HIGHLIGHT CONTEXT TOOLBAR -->
+        <Border x:Name="HighlightOptionsPanel"
+                Grid.Row="1"
+                Visibility="Collapsed"
+                Background="{DynamicResource SurfaceAltBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="12,4">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Disabled">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="HIGHLIGHT COLOUR"
+                               VerticalAlignment="Center"
+                               FontSize="10"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,0,10,0"/>
+
+                    <Button Tag="#FFFF35" ToolTip="Yellow"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="0" Width="27" Height="26" Margin="0,0,5,0"
+                            Click="HighlightQuickColor_Click">
+                        <Border Width="18" Height="17" Background="#FFFF35" CornerRadius="3"/>
+                    </Button>
+                    <Button Tag="#32CD55" ToolTip="Green"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="0" Width="27" Height="26" Margin="0,0,5,0"
+                            Click="HighlightQuickColor_Click">
+                        <Border Width="18" Height="17" Background="#32CD55" CornerRadius="3"/>
+                    </Button>
+                    <Button Tag="#FF992E" ToolTip="Orange"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="0" Width="27" Height="26" Margin="0,0,5,0"
+                            Click="HighlightQuickColor_Click">
+                        <Border Width="18" Height="17" Background="#FF992E" CornerRadius="3"/>
+                    </Button>
+                    <Button Tag="#FF65AD" ToolTip="Pink"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="0" Width="27" Height="26" Margin="0,0,5,0"
+                            Click="HighlightQuickColor_Click">
+                        <Border Width="18" Height="17" Background="#FF65AD" CornerRadius="3"/>
+                    </Button>
+                    <Button Tag="#4C9AFF" ToolTip="Blue"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="0" Width="27" Height="26" Margin="0,0,8,0"
+                            Click="HighlightQuickColor_Click">
+                        <Border Width="18" Height="17" Background="#4C9AFF" CornerRadius="3"/>
+                    </Button>
+                    <Button Content="Full colour palette"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="10,6" FontSize="10"
+                            Click="HighlightMoreColors_Click"/>
+                    <TextBlock x:Name="HighlightColourValueText"
+                               Text="#FFFF35"
+                               Margin="12,0,0,0"
+                               VerticalAlignment="Center"
+                               FontSize="10"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <TextBlock Text="  ·  Draw a translucent, editable highlight. Select it later to move or resize."
+                               Margin="10,0,0,0"
+                               VerticalAlignment="Center"
+                               FontSize="10"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- COVER CONTEXT TOOLBAR -->
+        <Border x:Name="CoverOptionsPanel"
+                Grid.Row="1"
+                Visibility="Collapsed"
+                Background="{DynamicResource SurfaceAltBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="10,4">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Disabled">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="COVER SHAPE"
+                               VerticalAlignment="Center"
+                               FontSize="10"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,0,7,0"/>
+                    <ComboBox x:Name="CoverShapeComboBox"
+                              Width="150" Height="27" FontSize="10"
+                              VerticalContentAlignment="Center"
+                              SelectionChanged="CoverShape_SelectionChanged"
+                              Margin="0,0,10,0">
+                        <ComboBoxItem Content="Rectangle" Tag="Rectangle" IsSelected="True"/>
+                        <ComboBoxItem Content="Square" Tag="Square"/>
+                        <ComboBoxItem Content="Rounded rectangle" Tag="RoundedRectangle"/>
+                        <ComboBoxItem Content="Rounded square" Tag="RoundedSquare"/>
+                        <ComboBoxItem Content="Circle / ellipse" Tag="Circle"/>
+                        <ComboBoxItem Content="Trapezium" Tag="Trapezium"/>
+                        <ComboBoxItem Content="Freehand closed pen" Tag="Freehand"/>
+                    </ComboBox>
+
+                    <TextBlock Text="FILL" VerticalAlignment="Center"
+                               FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,0,5,0"/>
+                    <Button x:Name="FillColorButton" Content="Fill"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="9,5" FontSize="10"
+                            Click="FillColor_Click" Margin="0,0,4,0"/>
+                    <Button Content="Pick from page"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="9,5" FontSize="10"
+                            ToolTip="Click this, then click any colour on the PDF page"
+                            Click="SampleFillColor_Click" Margin="0,0,12,0"/>
+
+                    <Border Width="1" Height="22"
+                            Background="{DynamicResource BorderBrush}"
+                            Margin="0,0,11,0"/>
+
+                    <TextBlock Text="BORDER" VerticalAlignment="Center"
+                               FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,0,5,0"/>
+                    <Slider x:Name="BorderWidthSlider"
+                            Minimum="0" Maximum="100" Value="0"
+                            Width="105" Height="24"
+                            TickFrequency="1" IsSnapToTickEnabled="True"
+                            SmallChange="1" LargeChange="10"
+                            ValueChanged="BorderWidth_Slider_ValueChanged"
+                            VerticalAlignment="Center" Margin="0,0,3,0"/>
+                    <TextBlock x:Name="BorderWidthText" Text="0 pt" Width="39"
+                               VerticalAlignment="Center" FontSize="10"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               Margin="0,0,6,0"/>
+                    <Button x:Name="BorderColorButton" Content="Border"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="9,5" FontSize="10"
+                            Click="BorderColor_Click" Margin="0,0,4,0"/>
+                    <Button Content="Pick from page"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="9,5" FontSize="10"
+                            ToolTip="Click this, then click a colour on the PDF page to sample the border"
+                            Click="SampleBorderColor_Click"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- PEN CONTEXT TOOLBAR -->
+        <Border x:Name="PenOptionsPanel"
+                Grid.Row="1"
+                Visibility="Collapsed"
+                Background="{DynamicResource SurfaceAltBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="12,4">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="PEN COLOUR"
+                           VerticalAlignment="Center"
+                           FontSize="10"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           Margin="0,0,8,0"/>
+                <Button x:Name="PenColorButton" Content="Pen colour"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Padding="10,5" FontSize="10"
+                        Click="PenColor_Click" Margin="0,0,12,0"/>
+                <TextBlock Text="WIDTH"
+                           VerticalAlignment="Center"
+                           FontSize="10"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           Margin="0,0,5,0"/>
+                <Slider x:Name="PenWidthSlider"
+                        Minimum="0.5" Maximum="20" Value="2.4"
+                        Width="130" TickFrequency="0.5"
+                        SmallChange="0.5" LargeChange="1"
+                        ValueChanged="PenWidth_Slider_ValueChanged"/>
+                <TextBlock x:Name="PenWidthText" Text="2.4 pt"
+                           VerticalAlignment="Center" Width="50"
+                           FontSize="10" Margin="6,0,0,0"
+                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+            </StackPanel>
+        </Border>
+
+        <!-- PDF PAGE WITH SEPARATE MARKUP AND SELECTION LAYERS -->
         <ScrollViewer x:Name="PageScrollViewer"
-                      Grid.Row="1"
+                      Grid.Row="2"
                       Background="{DynamicResource SurfaceAltBrush}"
                       HorizontalScrollBarVisibility="Auto"
                       VerticalScrollBarVisibility="Auto"
                       CanContentScroll="False">
-
             <Border Background="#FFFFFF"
                     BorderBrush="#D4D4D8"
                     BorderThickness="1"
@@ -295,7 +284,6 @@
                     VerticalAlignment="Top"
                     Margin="30"
                     Padding="0">
-
                 <Grid x:Name="PageLayer"
                       HorizontalAlignment="Center"
                       VerticalAlignment="Top">
@@ -311,12 +299,20 @@
                             MouseLeftButtonDown="AnnotationCanvas_MouseLeftButtonDown"
                             MouseMove="AnnotationCanvas_MouseMove"
                             MouseLeftButtonUp="AnnotationCanvas_MouseLeftButtonUp"/>
+                    <Canvas x:Name="SelectionCanvas"
+                            Background="Transparent"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top"
+                            Visibility="Collapsed"
+                            MouseLeftButtonDown="SelectionCanvas_MouseLeftButtonDown"
+                            MouseMove="SelectionCanvas_MouseMove"
+                            MouseLeftButtonUp="SelectionCanvas_MouseLeftButtonUp"/>
                 </Grid>
             </Border>
         </ScrollViewer>
 
         <!-- DOCUMENT STATUS -->
-        <Border Grid.Row="2"
+        <Border Grid.Row="3"
                 Background="{DynamicResource SurfaceBrush}"
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,1,0,0"
