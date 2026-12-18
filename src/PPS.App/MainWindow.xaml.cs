@@ -1,5 +1,6 @@
 ﻿using Microsoft.Win32;
 using PPS.App.Themes;
+using System.Collections.Generic;
 using System;
 using System.Collections.ObjectModel;
 using System.IO;
@@ -17,7 +18,9 @@ public partial class MainWindow : Window
     public event Action<string>? ExternalPdfReady;
 
     private readonly ObservableCollection<WorkspaceDocumentEntry> _recentDocuments = [];
+    private readonly ObservableCollection<WorkspaceDocumentEntry> _homeRecentDocuments = [];
     private readonly ObservableCollection<WorkspaceDocumentEntry> _bookmarks = [];
+    private bool _isSidebarCollapsed;
     private string _activeWorkspacePage = "Home";
     private bool _isLoadingSettings;
 
@@ -33,12 +36,14 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
-        RecentDocumentsListBox.ItemsSource = _recentDocuments;
+        RecentDocumentsItemsControl.ItemsSource = _recentDocuments;
+        HomeRecentDocumentsItemsControl.ItemsSource = _homeRecentDocuments;
         BookmarksListBox.ItemsSource = _bookmarks;
 
         LoadWorkspaceState();
         InitializeSettingsControls();
         UpdateSettingsThemeState();
+        UpdateThemeToggleIcon();
         ShowWorkspacePage("Home");
     }
 
@@ -96,6 +101,7 @@ public partial class MainWindow : Window
         ThemeManager.Apply(false);
         UpdateSettingsThemeState();
         DocumentStatusText.Text = "Light appearance applied and saved";
+        UpdateThemeToggleIcon();
     }
 
     private void ApplyDarkTheme_Click(object sender, RoutedEventArgs e)
@@ -103,6 +109,7 @@ public partial class MainWindow : Window
         ThemeManager.Apply(true);
         UpdateSettingsThemeState();
         DocumentStatusText.Text = "Dark appearance applied and saved";
+        UpdateThemeToggleIcon();
     }
 
     private void DefaultZoom_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -160,6 +167,7 @@ public partial class MainWindow : Window
         while (_recentDocuments.Count > limit)
             _recentDocuments.RemoveAt(_recentDocuments.Count - 1);
 
+        RefreshHomeRecentDocuments();
         SaveWorkspaceState();
         DocumentStatusText.Text = $"Recent documents limit set to {limit}";
     }
@@ -177,9 +185,8 @@ public partial class MainWindow : Window
             return;
 
         _recentDocuments.Clear();
+        RefreshHomeRecentDocuments();
         SaveWorkspaceState();
-        SelectedDocumentText.Text = "No recent document";
-        SelectedDocumentText.ToolTip = null;
         DocumentStatusText.Text = "Recent documents history cleared";
     }
 
@@ -206,10 +213,11 @@ public partial class MainWindow : Window
 
         // Clear the active document selection without closing any open PDF tabs.
         DocumentTabs.SelectedItem = null;
-        DocumentTabs.Visibility = DocumentTabs.Items.Count > 0
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        DocumentTopBar.Visibility = Visibility.Collapsed;
+        WorkspaceTopBar.Visibility = Visibility.Visible;
+        DocumentTabs.Visibility = Visibility.Visible;
 
+        SidebarContextInfoPanel.Visibility = Visibility.Collapsed;
         DocumentContentHost.Visibility = Visibility.Collapsed;
         WorkspacePagesGrid.Visibility = Visibility.Visible;
 
@@ -224,6 +232,7 @@ public partial class MainWindow : Window
         WorkspaceTitleText.Text = page == "Home" ? "Personal PDF Studio" : page;
 
         SetNavigationState(page);
+        RefreshHomeRecentDocuments();
 
         DocumentStatusText.Text = page switch
         {
@@ -248,7 +257,6 @@ public partial class MainWindow : Window
         OrganiseNavButton.Style = page == "Organise Pages" ? activeStyle : normalStyle;
         PdfEditorNavButton.Style = page == "PDF Editor" ? activeStyle : normalStyle;
         SignProtectNavButton.Style = page == "Sign & Protect" ? activeStyle : normalStyle;
-        SettingsNavButton.Style = page == "Settings" ? activeStyle : normalStyle;
     }
 
     private void Home_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Home");
@@ -257,6 +265,118 @@ public partial class MainWindow : Window
     private void OrganisePages_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Organise Pages");
     private void SignProtect_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Sign & Protect");
     private void Settings_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Settings");
+
+    private void BackToRecent_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Recent");
+
+    private void ThemeToggle_Click(object sender, RoutedEventArgs e)
+    {
+        ThemeManager.Toggle();
+        UpdateSettingsThemeState();
+        UpdateThemeToggleIcon();
+    }
+
+    private void UpdateThemeToggleIcon()
+    {
+        ThemeToggleIconPath.Data = (Geometry)FindResource(ThemeManager.IsDark ? "IconSun" : "IconMoon");
+        ThemeToggleButton.ToolTip = ThemeManager.IsDark ? "Switch to light mode" : "Switch to dark mode";
+    }
+
+    private void SidebarToggle_Click(object sender, RoutedEventArgs e)
+    {
+        SetSidebarCollapsed(!_isSidebarCollapsed);
+    }
+
+    private void SetSidebarCollapsed(bool collapsed)
+    {
+        _isSidebarCollapsed = collapsed;
+        SidebarWidthColumn.Width = new GridLength(collapsed ? 64 : 248);
+        SidebarBrandPanel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        SidebarNavigationPanel.Margin = collapsed ? new Thickness(8, 0, 8, 0) : new Thickness(17, 0, 17, 0);
+        SidebarWorkspaceLabel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        SidebarToolsLabel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        SidebarContextInfoPanel.Visibility = collapsed || ActiveDocumentView == null
+            ? Visibility.Collapsed : Visibility.Visible;
+        SidebarDropZone.Width = collapsed ? 44 : double.NaN;
+        SidebarDropZone.Height = collapsed ? 44 : double.NaN;
+        SidebarDropZone.Padding = collapsed ? new Thickness(0) : new Thickness(10);
+        SidebarDropText.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        SidebarUtilityButtons.Orientation = collapsed ? Orientation.Vertical : Orientation.Horizontal;
+        SidebarUtilityButtons.HorizontalAlignment = HorizontalAlignment.Center;
+        SidebarToggleButton.ToolTip = collapsed ? "Expand sidebar" : "Collapse sidebar";
+
+        var navButtons = new[] { HomeNavButton, RecentNavButton, BookmarksNavButton,
+            OrganiseNavButton, PdfEditorNavButton, SignProtectNavButton };
+        foreach (var button in navButtons)
+        {
+            button.Width = collapsed ? 44 : double.NaN;
+            button.Height = collapsed ? 42 : double.NaN;
+            button.Padding = collapsed ? new Thickness(0) : new Thickness(12, 11, 12, 11);
+            button.HorizontalContentAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            var stack = button.Content as StackPanel;
+            if (stack == null) continue;
+            var path = stack.Children.OfType<System.Windows.Shapes.Path>().FirstOrDefault();
+            if (path != null) path.Margin = collapsed ? new Thickness(0) : new Thickness(0, 0, 12, 0);
+            var label = stack.Children.OfType<TextBlock>().FirstOrDefault();
+            if (label != null)
+            {
+                button.ToolTip = collapsed ? label.Text : null;
+                label.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+            }
+        }
+
+        if (collapsed)
+            SidebarDropOutline.Stroke = new SolidColorBrush(Color.FromRgb(51, 65, 85));
+    }
+
+    private void UpdateSidebarContext(PdfDocumentView? view = null)
+    {
+        view ??= ActiveDocumentView;
+        if (view == null || _isSidebarCollapsed)
+        {
+            SidebarContextInfoPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        SidebarFileInfoText.Text = $"{view.PageCount} pages  •  {view.FileSizeDisplay}";
+        SidebarContextInfoPanel.Visibility = Visibility.Visible;
+        SidebarUnsavedDot.Visibility = view.IsDirty ? Visibility.Visible : Visibility.Collapsed;
+        SidebarUnsavedText.Visibility = view.IsDirty ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void MainWindow_PreviewDragOver(object sender, DragEventArgs e)
+    {
+        var paths = GetDroppedPdfPaths(e);
+        e.Effects = paths.Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
+        if (paths.Length > 0)
+        {
+            SidebarDropOutline.Stroke = (Brush)FindResource("AccentCoralBrush");
+            SidebarDropZone.Background = (Brush)FindResource("AccentSoftBrush");
+        }
+        e.Handled = true;
+    }
+
+    private void MainWindow_PreviewDrop(object sender, DragEventArgs e)
+    {
+        var paths = GetDroppedPdfPaths(e);
+        SidebarDropOutline.Stroke = new SolidColorBrush(Color.FromRgb(51, 65, 85));
+        SidebarDropZone.Background = (Brush)FindResource("SurfaceAltBrush");
+        if (paths.Length > 0)
+        {
+            e.Effects = DragDropEffects.Copy;
+            HandleExternalOpenRequest(paths);
+        }
+        else e.Effects = DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private static string[] GetDroppedPdfPaths(DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetData(DataFormats.FileDrop) is not string[] paths)
+            return [];
+        return paths.Where(path => !string.IsNullOrWhiteSpace(path) &&
+                string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase) &&
+                File.Exists(path)).ToArray();
+    }
 
     private TabItem? GetMostRecentlyOpenedDocumentTab()
     {
@@ -421,15 +541,22 @@ public partial class MainWindow : Window
         UpdateDocumentTabHeader(tab, Path.GetFileName(fullPath), false);
 
         view.BookmarkRequested += AddBookmark;
+        view.DocumentReady += (_, _) =>
+        {
+            UpdateRecentDocumentMetadata(view.FilePath, view.PageCount);
+            if (DocumentTabs.SelectedItem == tab) UpdateSidebarContext(view);
+        };
         view.DirtyChanged += (_, _) =>
+        {
             UpdateDocumentTabHeader(tab, Path.GetFileName(view.FilePath), view.IsDirty);
+            if (DocumentTabs.SelectedItem == tab) UpdateSidebarContext(view);
+        };
         view.FilePathChanged += (_, _) =>
         {
             tab.Tag = view.FilePath;
             UpdateDocumentTabHeader(tab, Path.GetFileName(view.FilePath), view.IsDirty);
             AddRecentDocument(view.FilePath);
-            SelectedDocumentText.Text = Path.GetFileName(view.FilePath);
-            SelectedDocumentText.ToolTip = view.FilePath;
+            UpdateSidebarContext(view);
         };
 
         DocumentTabs.Items.Add(tab);
@@ -438,8 +565,6 @@ public partial class MainWindow : Window
 
         AddRecentDocument(fullPath);
 
-        SelectedDocumentText.Text = Path.GetFileName(fullPath);
-        SelectedDocumentText.ToolTip = fullPath;
         DocumentStatusText.Text = $"Opening {Path.GetFileName(fullPath)} · Offline";
     }
 
@@ -482,29 +607,26 @@ public partial class MainWindow : Window
 
     private void DocumentTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        DocumentTabs.Visibility = DocumentTabs.Items.Count > 0
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-
-        if (DocumentTabs.SelectedItem is TabItem tab &&
-            tab.Content is PdfDocumentView view)
+        if (DocumentTabs.SelectedItem is TabItem tab && tab.Content is PdfDocumentView view)
         {
+            DocumentTabs.Visibility = Visibility.Visible;
+            DocumentTopBar.Visibility = Visibility.Visible;
+            WorkspaceTopBar.Visibility = Visibility.Collapsed;
             WorkspacePagesGrid.Visibility = Visibility.Collapsed;
             DocumentContentHost.Visibility = Visibility.Visible;
-            WorkspaceBreadcrumbText.Text = $"Document / {Path.GetFileName(view.FilePath)}";
+            WorkspaceBreadcrumbText.Text = string.Empty;
             WorkspaceTitleText.Text = Path.GetFileName(view.FilePath);
-            DocumentStatusText.Text = view.IsDirty
-                ? "Unsaved PDF annotations · Save from the document toolbar"
-                : "PDF opened · Offline";
+            UpdateSidebarContext(view);
         }
         else
         {
+            DocumentTopBar.Visibility = Visibility.Collapsed;
+            WorkspaceTopBar.Visibility = Visibility.Visible;
             DocumentContentHost.Visibility = Visibility.Collapsed;
             WorkspacePagesGrid.Visibility = Visibility.Visible;
             WorkspaceBreadcrumbText.Text = $"Workspace / {_activeWorkspacePage}";
-            WorkspaceTitleText.Text = _activeWorkspacePage == "Home"
-                ? "Personal PDF Studio"
-                : _activeWorkspacePage;
+            WorkspaceTitleText.Text = _activeWorkspacePage == "Home" ? "Personal PDF Studio" : _activeWorkspacePage;
+            SidebarContextInfoPanel.Visibility = Visibility.Collapsed;
         }
 
         UpdateActionContext();
@@ -569,12 +691,6 @@ public partial class MainWindow : Window
         UpdateActionContext();
     }
 
-    private void RecentDocumentsListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (RecentDocumentsListBox.SelectedItem is WorkspaceDocumentEntry entry)
-            OpenPdfInTab(entry.FilePath);
-    }
-
     private void BookmarksListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (BookmarksListBox.SelectedItem is WorkspaceDocumentEntry entry)
@@ -589,11 +705,60 @@ public partial class MainWindow : Window
         if (existing != null)
             _recentDocuments.Remove(existing);
 
-        _recentDocuments.Insert(0, new WorkspaceDocumentEntry(path));
+        var pageCount = existing?.PageCount ?? 0;
+        _recentDocuments.Insert(0, new WorkspaceDocumentEntry(path, pageCount, DateTime.UtcNow,
+            _bookmarks.Any(item => string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase))));
 
         while (_recentDocuments.Count > ThemeManager.RecentDocumentsLimit)
             _recentDocuments.RemoveAt(_recentDocuments.Count - 1);
 
+        RefreshHomeRecentDocuments();
+        SaveWorkspaceState();
+    }
+
+    private void UpdateRecentDocumentMetadata(string path, int pageCount)
+    {
+        var index = _recentDocuments.ToList().FindIndex(item =>
+            string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase));
+        if (index < 0) return;
+        var existing = _recentDocuments[index];
+        _recentDocuments[index] = new WorkspaceDocumentEntry(existing.FilePath, pageCount,
+            existing.LastOpenedUtc, _bookmarks.Any(item => string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase)));
+        RefreshHomeRecentDocuments();
+        SaveWorkspaceState();
+    }
+
+    private void RefreshHomeRecentDocuments()
+    {
+        _homeRecentDocuments.Clear();
+        foreach (var item in _recentDocuments.Take(5))
+            _homeRecentDocuments.Add(item);
+        RecentEmptyText.Visibility = _recentDocuments.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RecentOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: WorkspaceDocumentEntry entry }) OpenPdfInTab(entry.FilePath);
+    }
+
+    private void RecentBookmark_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: WorkspaceDocumentEntry entry }) return;
+        var existing = _bookmarks.FirstOrDefault(item =>
+            string.Equals(item.FilePath, entry.FilePath, StringComparison.OrdinalIgnoreCase));
+        if (existing != null) _bookmarks.Remove(existing);
+        else if (File.Exists(entry.FilePath)) _bookmarks.Insert(0, new WorkspaceDocumentEntry(entry.FilePath, entry.PageCount, DateTime.UtcNow, true));
+        SaveWorkspaceState();
+        RefreshHomeRecentDocuments();
+    }
+
+    private void RecentRemove_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: WorkspaceDocumentEntry entry }) return;
+        var existing = _recentDocuments.FirstOrDefault(item =>
+            string.Equals(item.FilePath, entry.FilePath, StringComparison.OrdinalIgnoreCase));
+        if (existing != null) _recentDocuments.Remove(existing);
+        RefreshHomeRecentDocuments();
         SaveWorkspaceState();
     }
 
@@ -629,20 +794,23 @@ public partial class MainWindow : Window
             if (state == null)
                 return;
 
-            foreach (var path in state.RecentFiles
-                         .Where(File.Exists)
-                         .Distinct(StringComparer.OrdinalIgnoreCase)
+            var recentEntries = state.RecentDocuments?.Count > 0
+                ? state.RecentDocuments
+                : state.RecentFiles.Select(path => new WorkspaceRecentFile { FilePath = path }).ToList();
+            foreach (var recent in recentEntries.Where(item => !string.IsNullOrWhiteSpace(item.FilePath) && File.Exists(item.FilePath))
+                         .DistinctBy(item => item.FilePath, StringComparer.OrdinalIgnoreCase)
                          .Take(ThemeManager.RecentDocumentsLimit))
             {
-                _recentDocuments.Add(new WorkspaceDocumentEntry(path));
+                _recentDocuments.Add(new WorkspaceDocumentEntry(recent.FilePath, recent.PageCount,
+                    recent.LastOpenedUtc, false));
             }
 
-            foreach (var path in state.Bookmarks
-                         .Where(File.Exists)
-                         .Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                _bookmarks.Add(new WorkspaceDocumentEntry(path));
-            }
+            foreach (var path in state.Bookmarks.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase))
+                _bookmarks.Add(new WorkspaceDocumentEntry(path, 0, DateTime.UtcNow, true));
+
+            foreach (var recent in _recentDocuments)
+                recent.IsBookmarked = _bookmarks.Any(item => string.Equals(item.FilePath, recent.FilePath, StringComparison.OrdinalIgnoreCase));
+            RefreshHomeRecentDocuments();
         }
         catch
         {
@@ -659,6 +827,12 @@ public partial class MainWindow : Window
             var state = new WorkspaceState
             {
                 RecentFiles = _recentDocuments.Select(item => item.FilePath).ToList(),
+                RecentDocuments = _recentDocuments.Select(item => new WorkspaceRecentFile
+                {
+                    FilePath = item.FilePath,
+                    PageCount = item.PageCount,
+                    LastOpenedUtc = item.LastOpenedUtc
+                }).ToList(),
                 Bookmarks = _bookmarks.Select(item => item.FilePath).ToList()
             };
 
@@ -713,16 +887,53 @@ public sealed class WorkspaceDocumentEntry
 {
     public string FilePath { get; }
     public string DisplayName { get; }
-
-    public WorkspaceDocumentEntry(string filePath)
+    public string FolderPath { get; }
+    public int PageCount { get; }
+    public DateTime LastOpenedUtc { get; }
+    public bool IsBookmarked { get; set; }
+    public string PageCountDisplay => PageCount == 1 ? "1 page" : PageCount > 1 ? $"{PageCount} pages" : "Page count pending";
+    public string FileSizeDisplay => FormatSize(File.Exists(FilePath) ? new FileInfo(FilePath).Length : 0);
+    public string LastOpenedDisplay
     {
-        FilePath = filePath;
-        DisplayName = Path.GetFileName(filePath);
+        get
+        {
+            if (LastOpenedUtc == default) return "Previously opened";
+            var local = LastOpenedUtc.ToLocalTime();
+            if (local.Date == DateTime.Today) return $"Today, {local:hh:mm tt}";
+            if (local.Date == DateTime.Today.AddDays(-1)) return $"Yesterday, {local:hh:mm tt}";
+            return local.ToString("dd MMM yyyy, hh:mm tt");
+        }
     }
+    public string MetadataLine => $"{FolderPath}  ·  {PageCountDisplay}  ·  {FileSizeDisplay}  ·  {LastOpenedDisplay}";
+
+    public WorkspaceDocumentEntry(string filePath, int pageCount = 0, DateTime lastOpenedUtc = default, bool isBookmarked = false)
+    {
+        FilePath = Path.GetFullPath(filePath);
+        DisplayName = Path.GetFileName(filePath);
+        FolderPath = Path.GetDirectoryName(FilePath) ?? string.Empty;
+        PageCount = Math.Max(0, pageCount);
+        LastOpenedUtc = lastOpenedUtc;
+        IsBookmarked = isBookmarked;
+    }
+
+    private static string FormatSize(long bytes)
+    {
+        if (bytes < 1024) return $"{bytes} B";
+        if (bytes < 1024 * 1024) return $"{bytes / 1024d:0.#} KB";
+        return $"{bytes / (1024d * 1024d):0.#} MB";
+    }
+}
+
+public sealed class WorkspaceRecentFile
+{
+    public string FilePath { get; set; } = string.Empty;
+    public int PageCount { get; set; }
+    public DateTime LastOpenedUtc { get; set; }
 }
 
 public sealed class WorkspaceState
 {
-    public System.Collections.Generic.List<string> RecentFiles { get; set; } = [];
-    public System.Collections.Generic.List<string> Bookmarks { get; set; } = [];
+    public List<string> RecentFiles { get; set; } = [];
+    public List<WorkspaceRecentFile>? RecentDocuments { get; set; } = [];
+    public List<string> Bookmarks { get; set; } = [];
 }
