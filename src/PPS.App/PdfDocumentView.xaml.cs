@@ -12,6 +12,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using Path = System.IO.Path;
 using PPS.PdfEngine;
+using PPS.App.Themes;
 
 namespace PPS.App;
 
@@ -127,8 +128,17 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
         try
         {
-            _session = await Task.Run(() => new PdfDocumentSession(FilePath));
-            _currentPage = 1;
+            _session = await Task.Run(() =>
+            {
+                var session = new PdfDocumentSession(FilePath);
+                session.SetZoom(ThemeManager.DefaultZoomPercent / 100.0);
+                return session;
+            });
+
+            _currentPage = Math.Clamp(
+                ThemeManager.GetLastPage(FilePath),
+                1,
+                _session.PageCount);
 
             var page = await Task.Run(() => _session.RenderPage(_currentPage));
             DisplayPage(page);
@@ -162,6 +172,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
         {
             var page = await Task.Run(() => session.RenderPage(pageNumber));
             _currentPage = pageNumber;
+            ThemeManager.RecordLastPage(FilePath, _currentPage);
             _selectedMarkupIndex = -1;
             DisplayPage(page);
             PageScrollViewer.ScrollToTop();
@@ -1278,7 +1289,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
             Filter = "PDF documents (*.pdf)|*.pdf",
             DefaultExt = ".pdf",
             AddExtension = true,
-            OverwritePrompt = true,
+            OverwritePrompt = ThemeManager.ConfirmBeforeOverwrite,
             CheckPathExists = true
         };
 
@@ -1298,7 +1309,9 @@ public partial class PdfDocumentView : UserControl, IDisposable
             return;
 
         const double printZoom = 2.5; // 240 DPI from the PDFium 96-DPI base.
-        var markupSnapshot = CloneMarkups();
+        var markupSnapshot = ThemeManager.IncludeAnnotationsInPrint
+            ? CloneMarkups()
+            : new List<PdfMarkup>();
         string? temporaryPdfPath = null;
 
         SetBusy(true, "Preparing the PDF for printing...");
@@ -1365,9 +1378,11 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
                 var availableWidth = Math.Max(1, printableWidth - (pageMargin * 2));
                 var availableHeight = Math.Max(1, printableHeight - (pageMargin * 2));
-                var scale = Math.Min(
-                    availableWidth / pageWidthDip,
-                    availableHeight / pageHeightDip);
+                var scale = ThemeManager.FitToPageOnPrint
+                    ? Math.Min(
+                        availableWidth / pageWidthDip,
+                        availableHeight / pageHeightDip)
+                    : 1.0;
 
                 var imageWidth = pageWidthDip * scale;
                 var imageHeight = pageHeightDip * scale;
