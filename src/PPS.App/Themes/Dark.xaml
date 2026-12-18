@@ -4,7 +4,7 @@
     <BitmapImage x:Key="PpsBrandLogo"
                  UriSource="pack://application:,,,/PPS.App;component/Assets/pps-logo-dark-horizontal.png"/>
 
-    <!-- PPS DARK: midnight navy with a restrained textured grain. -->
+    <!-- Studio canvas texture: deep navy with a restrained tonal grain. -->
     <DrawingBrush x:Key="WindowBackgroundBrush"
                   TileMode="Tile"
                   Viewport="0,0,64,64"
@@ -17,7 +17,7 @@
                 <GeometryDrawing Brush="#0F1B2F" Geometry="M0,0 H64 V64 H0 Z"/>
                 <GeometryDrawing>
                     <GeometryDrawing.Pen>
-                        <Pen Brush="#182943" Thickness="0.7"/>
+                        <Pen Brush="#16243D" Thickness="0.65"/>
                     </GeometryDrawing.Pen>
                     <GeometryDrawing.Geometry>
                         <GeometryGroup>
@@ -27,52 +27,88 @@
                         </GeometryGroup>
                     </GeometryDrawing.Geometry>
                 </GeometryDrawing>
-                <GeometryDrawing Brush="#1B2B43">
-                    <GeometryDrawing.Geometry>
-                        <GeometryGroup>
-                            <EllipseGeometry Center="8,10" RadiusX="0.55" RadiusY="0.55"/>
-                            <EllipseGeometry Center="30,28" RadiusX="0.45" RadiusY="0.45"/>
-                            <EllipseGeometry Center="54,13" RadiusX="0.55" RadiusY="0.55"/>
-                            <EllipseGeometry Center="43,48" RadiusX="0.5" RadiusY="0.5"/>
-                            <EllipseGeometry Center="14,55" RadiusX="0.45" RadiusY="0.45"/>
-                        </GeometryGroup>
-                    </GeometryDrawing.Geometry>
-                </GeometryDrawing>
             </DrawingGroup>
         </DrawingBrush.Drawing>
     </DrawingBrush>
 
-    <SolidColorBrush x:Key="SidebarBrush" Color="#0B1628"/>
-    <SolidColorBrush x:Key="SurfaceBrush" Color="#15243B"/>
-    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#1B2D48"/>
+    <!-- Theme tokens: Dark Mode -->
+    <SolidColorBrush x:Key="SidebarBrush" Color="#0A1220"/>
+    <SolidColorBrush x:Key="SidebarDividerBrush" Color="#233554"/>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#16243D"/>
+    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#1A2B47"/>
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#B7C3D5"/>
-    <SolidColorBrush x:Key="BorderBrush" Color="#30425D"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#94A3B8"/>
+    <SolidColorBrush x:Key="SectionHeaderBrush" Color="#8E9BB0"/>
+    <SolidColorBrush x:Key="NavigationForegroundBrush" Color="#CBD5E1"/>
+    <SolidColorBrush x:Key="NavigationHoverBrush" Color="#1A2B47"/>
+    <SolidColorBrush x:Key="NavigationActiveBrush" Color="#D12534"/>
+    <SolidColorBrush x:Key="BorderBrush" Color="#233554"/>
+    <SolidColorBrush x:Key="CardHoverBorderBrush" Color="#F25C43"/>
 
-    <!-- PPS signature palette -->
+    <!-- Brand palette -->
     <SolidColorBrush x:Key="AccentBrush" Color="#D12534"/>
     <SolidColorBrush x:Key="AccentHoverBrush" Color="#F25C43"/>
     <SolidColorBrush x:Key="AccentCoralBrush" Color="#F25C43"/>
-    <SolidColorBrush x:Key="AccentSoftBrush" Color="#3B2437"/>
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#33F25C43"/>
     <SolidColorBrush x:Key="AccentTextBrush" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="SelectionBrush" Color="#61313F"/>
+    <SolidColorBrush x:Key="SelectionBrush" Color="#66D12534"/>
+
+    <!-- Offline badge -->
+    <SolidColorBrush x:Key="OfflineBadgeBackgroundBrush" Color="#26D12534"/>
+    <SolidColorBrush x:Key="OfflineBadgeBorderBrush" Color="#F25C43"/>
+    <SolidColorBrush x:Key="OfflineBadgeTitleBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="OfflineBadgeTextBrush" Color="#FFFFFF"/>
 
     <Style x:Key="PrimaryButtonStyle" TargetType="{x:Type Button}">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
-        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Padding" Value="20,11"/>
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Cursor" Value="Hand"/>
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
-            </Trigger>
-            <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Opacity" Value="0.48"/>
-            </Trigger>
-        </Style.Triggers>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="ButtonBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="8"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                            Margin="{TemplateBinding Padding}"
+                            RecognizesAccessKey="True"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
+                            <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.88"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.48"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="NavigationActiveButtonStyle"
+           TargetType="{x:Type Button}"
+           BasedOn="{StaticResource PrimaryButtonStyle}">
+        <Setter Property="Background" Value="{DynamicResource NavigationActiveBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NavigationActiveBrush}"/>
+        <Setter Property="Foreground" Value="#FFFFFF"/>
+        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        <Setter Property="Padding" Value="12,11"/>
+        <Setter Property="Margin" Value="0,0,0,5"/>
     </Style>
 
     <Style x:Key="SecondaryButtonStyle" TargetType="{x:Type Button}">
@@ -97,18 +133,66 @@
 
     <Style x:Key="NavigationButtonStyle" TargetType="{x:Type Button}">
         <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
-        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Foreground" Value="{DynamicResource NavigationForegroundBrush}"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="HorizontalContentAlignment" Value="Left"/>
         <Setter Property="Padding" Value="12,11"/>
         <Setter Property="Margin" Value="0,0,0,5"/>
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="FontWeight" Value="Normal"/>
         <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="NavigationBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="8">
+                        <ContentPresenter
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                            Margin="{TemplateBinding Padding}"
+                            RecognizesAccessKey="True"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="NavigationBorder" Property="Background" Value="{DynamicResource NavigationHoverBrush}"/>
+                            <Setter TargetName="NavigationBorder" Property="BorderBrush" Value="{DynamicResource NavigationHoverBrush}"/>
+                            <Setter Property="Foreground" Value="#FFFFFF"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="NavigationBorder" Property="Opacity" Value="0.86"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="NavigationBorder" Property="Opacity" Value="0.48"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="WorkspaceCardStyle" TargetType="{x:Type Border}">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="12"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Effect">
+            <Setter.Value>
+                <DropShadowEffect Color="#000000" Opacity="0.16" BlurRadius="10" ShadowDepth="2"/>
+            </Setter.Value>
+        </Setter>
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource CardHoverBorderBrush}"/>
+                <Setter Property="Effect">
+                    <Setter.Value>
+                        <DropShadowEffect Color="#F25C43" Opacity="0.22" BlurRadius="18" ShadowDepth="2"/>
+                    </Setter.Value>
+                </Setter>
             </Trigger>
         </Style.Triggers>
     </Style>
