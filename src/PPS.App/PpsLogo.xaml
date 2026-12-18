@@ -4,63 +4,57 @@
              Background="Transparent"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
-
     <Viewbox Stretch="Uniform">
-        <Border Width="280"
-                Height="98"
-                Background="#0C0908"
-                BorderBrush="#A91B0D"
-                BorderThickness="1.8"
-                CornerRadius="12"
-                Padding="10">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="76"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
+        <Grid Width="280" Height="100">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="84"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
 
-                <!-- Simple monogram tile: a single white P on solid PPS red. -->
-                <Border Grid.Column="0"
-                        Width="64"
-                        Height="64"
-                        CornerRadius="9"
-                        Background="#A91B0D"
+            <!-- The same transparent brand mark is used on both themes. -->
+            <Image Grid.Column="0"
+                   Source="pack://application:,,,/PPS.App;component/Assets/pps-mark.png"
+                   Width="74"
+                   Height="96"
+                   Stretch="Uniform"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   SnapsToDevicePixels="True"/>
+
+            <StackPanel Grid.Column="1"
                         VerticalAlignment="Center"
-                        HorizontalAlignment="Center">
-                    <TextBlock Text="P"
-                               FontFamily="Segoe UI"
-                               FontSize="52"
-                               FontWeight="Black"
-                               Foreground="#FFFFFF"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"
-                               Margin="0,-6,0,0"/>
-                </Border>
+                        Margin="7,0,0,0">
+                <TextBlock Text="PPS"
+                           FontFamily="Segoe UI"
+                           FontSize="48"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           VerticalAlignment="Center"
+                           Margin="0,-4,0,0"/>
 
-                <Grid Grid.Column="1"
-                      Margin="8,0,1,0"
-                      VerticalAlignment="Center">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="4"/>
-                    </Grid.RowDefinitions>
-
-                    <TextBlock Grid.Row="0"
-                               Text="PPS"
-                               FontFamily="Segoe UI"
-                               FontSize="49"
-                               FontWeight="Black"
-                               Foreground="#FFFFFF"
-                               VerticalAlignment="Center"
-                               HorizontalAlignment="Left"
-                               Margin="0,-4,0,0"/>
-
-                    <Border Grid.Row="1"
-                            Background="#A91B0D"
+                <StackPanel Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            Margin="2,0,0,0">
+                    <Border Width="17"
+                            Height="2.5"
+                            Background="{DynamicResource AccentBrush}"
                             CornerRadius="1"
-                            Margin="0,2,0,0"/>
-                </Grid>
-            </Grid>
-        </Border>
+                            VerticalAlignment="Center"
+                            Margin="0,0,7,0"/>
+                    <TextBlock Text="PERSONAL PDF STUDIO"
+                               FontFamily="Segoe UI"
+                               FontSize="9.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               VerticalAlignment="Center"/>
+                    <Border Width="17"
+                            Height="2.5"
+                            Background="{DynamicResource AccentCoralBrush}"
+                            CornerRadius="1"
+                            VerticalAlignment="Center"
+                            Margin="7,0,0,0"/>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
     </Viewbox>
 </UserControl>
