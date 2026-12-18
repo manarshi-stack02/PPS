@@ -220,7 +220,15 @@ public partial class MainWindow : Window
 
         view.BookmarkRequested += AddBookmark;
         view.DirtyChanged += (_, _) =>
-            UpdateDocumentTabHeader(tab, Path.GetFileName(fullPath), view.IsDirty);
+            UpdateDocumentTabHeader(tab, Path.GetFileName(view.FilePath), view.IsDirty);
+        view.FilePathChanged += (_, _) =>
+        {
+            tab.Tag = view.FilePath;
+            UpdateDocumentTabHeader(tab, Path.GetFileName(view.FilePath), view.IsDirty);
+            AddRecentDocument(view.FilePath);
+            SelectedDocumentText.Text = Path.GetFileName(view.FilePath);
+            SelectedDocumentText.ToolTip = view.FilePath;
+        };
 
         DocumentTabs.Items.Add(tab);
         DocumentTabs.Visibility = Visibility.Visible;
