@@ -300,6 +300,7 @@ public partial class MainWindow : Window
         SidebarDropZone.Height = collapsed ? 44 : double.NaN;
         SidebarDropZone.Padding = collapsed ? new Thickness(0) : new Thickness(10);
         SidebarDropText.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        SidebarDropPath.Data = (Geometry)FindResource(collapsed ? "IconPlus" : "IconUpload");
         SidebarUtilityButtons.Orientation = collapsed ? Orientation.Vertical : Orientation.Horizontal;
         SidebarUtilityButtons.HorizontalAlignment = HorizontalAlignment.Center;
         SidebarToggleButton.ToolTip = collapsed ? "Expand sidebar" : "Collapse sidebar";
@@ -325,7 +326,11 @@ public partial class MainWindow : Window
         }
 
         if (collapsed)
+        {
             SidebarDropOutline.Stroke = new SolidColorBrush(Color.FromRgb(51, 65, 85));
+            SidebarDropPath.Stroke = (Brush)FindResource("TextSecondaryBrush");
+        }
+        UpdateSidebarContext();
     }
 
     private void UpdateSidebarContext(PdfDocumentView? view = null)
@@ -337,20 +342,42 @@ public partial class MainWindow : Window
             return;
         }
 
-        SidebarFileInfoText.Text = $"{view.PageCount} pages  •  {view.FileSizeDisplay}";
+        SidebarFileInfoText.Text = $"{(view.PageCount == 1 ? "1 page" : $"{view.PageCount} pages")}  •  {view.FileSizeDisplay}";
         SidebarContextInfoPanel.Visibility = Visibility.Visible;
         SidebarUnsavedDot.Visibility = view.IsDirty ? Visibility.Visible : Visibility.Collapsed;
         SidebarUnsavedText.Visibility = view.IsDirty ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void SidebarDropZone_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        SidebarDropOutline.Stroke = (Brush)FindResource("AccentCoralBrush");
+        SidebarDropZone.Background = (Brush)FindResource("AccentSoftBrush");
+        SidebarDropPath.Stroke = (Brush)FindResource("AccentCoralBrush");
+    }
+
+    private void SidebarDropZone_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (SidebarDropZone.IsMouseOver) return;
+        SidebarDropOutline.Stroke = new SolidColorBrush(Color.FromRgb(51, 65, 85));
+        SidebarDropZone.Background = (Brush)FindResource("SurfaceAltBrush");
+        SidebarDropPath.Stroke = (Brush)FindResource("TextSecondaryBrush");
     }
 
     private void MainWindow_PreviewDragOver(object sender, DragEventArgs e)
     {
         var paths = GetDroppedPdfPaths(e);
         e.Effects = paths.Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
-        if (paths.Length > 0)
+        if (paths.Length > 0 && SidebarDropZone.IsMouseOver)
         {
             SidebarDropOutline.Stroke = (Brush)FindResource("AccentCoralBrush");
             SidebarDropZone.Background = (Brush)FindResource("AccentSoftBrush");
+            SidebarDropPath.Stroke = (Brush)FindResource("AccentCoralBrush");
+        }
+        else if (!SidebarDropZone.IsMouseOver)
+        {
+            SidebarDropOutline.Stroke = new SolidColorBrush(Color.FromRgb(51, 65, 85));
+            SidebarDropZone.Background = (Brush)FindResource("SurfaceAltBrush");
+            SidebarDropPath.Stroke = (Brush)FindResource("TextSecondaryBrush");
         }
         e.Handled = true;
     }
@@ -360,6 +387,7 @@ public partial class MainWindow : Window
         var paths = GetDroppedPdfPaths(e);
         SidebarDropOutline.Stroke = new SolidColorBrush(Color.FromRgb(51, 65, 85));
         SidebarDropZone.Background = (Brush)FindResource("SurfaceAltBrush");
+        SidebarDropPath.Stroke = (Brush)FindResource("TextSecondaryBrush");
         if (paths.Length > 0)
         {
             e.Effects = DragDropEffects.Copy;
@@ -794,8 +822,8 @@ public partial class MainWindow : Window
             if (state == null)
                 return;
 
-            var recentEntries = state.RecentDocuments?.Count > 0
-                ? state.RecentDocuments
+            IEnumerable<WorkspaceRecentFile> recentEntries = state.RecentDocuments is { Count: > 0 } savedRecent
+                ? savedRecent
                 : state.RecentFiles.Select(path => new WorkspaceRecentFile { FilePath = path }).ToList();
             foreach (var recent in recentEntries.Where(item => !string.IsNullOrWhiteSpace(item.FilePath) && File.Exists(item.FilePath))
                          .DistinctBy(item => item.FilePath, StringComparer.OrdinalIgnoreCase)
