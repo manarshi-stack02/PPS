@@ -296,8 +296,9 @@ public partial class MainWindow : Window
         SidebarToolsLabel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         SidebarContextInfoPanel.Visibility = collapsed || ActiveDocumentView == null
             ? Visibility.Collapsed : Visibility.Visible;
-        SidebarDropZone.Width = collapsed ? 44 : double.NaN;
-        SidebarDropZone.Height = collapsed ? 44 : double.NaN;
+        SidebarDropZone.Width = collapsed ? 40 : double.NaN;
+        SidebarDropZone.Height = collapsed ? 40 : double.NaN;
+        SidebarUtilityPanel.Margin = collapsed ? new Thickness(6, 8, 6, 8) : new Thickness(12, 8, 12, 12);
         SidebarDropZone.Padding = collapsed ? new Thickness(0) : new Thickness(10);
         SidebarDropText.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         SidebarDropPath.Data = (Geometry)FindResource(collapsed ? "IconPlus" : "IconUpload");
@@ -932,7 +933,7 @@ public sealed class WorkspaceDocumentEntry
             return local.ToString("dd MMM yyyy, hh:mm tt");
         }
     }
-    public string MetadataLine => $"{FolderPath}  ·  {PageCountDisplay}  ·  {FileSizeDisplay}  ·  {LastOpenedDisplay}";
+    public string DetailsLine => $"{PageCountDisplay}  ·  {FileSizeDisplay}  ·  {LastOpenedDisplay}";
 
     public WorkspaceDocumentEntry(string filePath, int pageCount = 0, DateTime lastOpenedUtc = default, bool isBookmarked = false)
     {
