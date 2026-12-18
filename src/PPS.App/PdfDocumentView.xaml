@@ -3,103 +3,236 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Background="{DynamicResource WindowBackgroundBrush}"
              FontFamily="Segoe UI"
-             UseLayoutRounding="True">
+             UseLayoutRounding="True"
+             PreviewKeyDown="PdfDocumentView_PreviewKeyDown"
+             PreviewKeyUp="PdfDocumentView_PreviewKeyUp"
+             PreviewMouseWheel="PdfDocumentView_PreviewMouseWheel"
+             Unloaded="PdfDocumentView_Unloaded">
 
     <Grid Background="{DynamicResource WindowBackgroundBrush}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="46"/>
+            <RowDefinition Height="44"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="30"/>
         </Grid.RowDefinitions>
 
-        <!-- DOCUMENT COMMANDS -->
+        <!-- MINIMAL DOCUMENT TOOLBAR: navigation / annotation / actions -->
         <Border Grid.Row="0"
                 Background="{DynamicResource SurfaceBrush}"
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,0,0,1"
                 Padding="10,0">
-            <DockPanel LastChildFill="True">
-                <StackPanel DockPanel.Dock="Left"
+            <Grid VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- LEFT GROUP: page navigation and zoom -->
+                <StackPanel Grid.Column="0"
                             Orientation="Horizontal"
                             VerticalAlignment="Center">
                     <Button x:Name="PreviousPageButton"
-                            Content="‹" Width="32"
-                            Style="{StaticResource SecondaryButtonStyle}"
+                            Style="{StaticResource IconButtonStyle}"
                             Click="PreviousPage_Click"
-                            Margin="0,0,4,0"/>
-                    <Button x:Name="NextPageButton"
-                            Content="›" Width="32"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="NextPage_Click"
-                            Margin="0,0,8,0"/>
+                            ToolTip="Previous page">
+                        <Path Data="{StaticResource IconChevronLeft}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                    </Button>
                     <TextBlock x:Name="PageIndicatorText"
-                               Text="Page 1 of 1"
+                               Text="1 / 1"
+                               Width="48"
+                               TextAlignment="Center"
                                VerticalAlignment="Center"
                                FontSize="11"
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <Button x:Name="NextPageButton"
+                            Style="{StaticResource IconButtonStyle}"
+                            Click="NextPage_Click"
+                            ToolTip="Next page">
+                        <Path Data="{StaticResource IconChevronRight}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                    </Button>
+
+                    <Border Width="1" Height="22"
+                            Background="{DynamicResource BorderBrush}"
+                            Margin="8,0"/>
+
+                    <Button x:Name="ZoomOutButton"
+                            Style="{StaticResource IconButtonStyle}"
+                            Click="ZoomOut_Click"
+                            ToolTip="Zoom out">
+                        <Path Data="{StaticResource IconMinus}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                    </Button>
+                    <TextBlock x:Name="ZoomText"
+                               Text="100%"
+                               Width="42"
+                               TextAlignment="Center"
+                               VerticalAlignment="Center"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               ToolTip="Current zoom level"/>
+                    <Button x:Name="ZoomInButton"
+                            Style="{StaticResource IconButtonStyle}"
+                            Click="ZoomIn_Click"
+                            ToolTip="Zoom in">
+                        <Path Data="{StaticResource IconPlus}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                    </Button>
                 </StackPanel>
 
-                <StackPanel DockPanel.Dock="Right"
+                <!-- CENTER GROUP: annotation tools -->
+                <StackPanel Grid.Column="1"
+                            Orientation="Horizontal"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                    <Button x:Name="SelectToolButton"
+                            Style="{StaticResource IconButtonStyle}"
+                            Click="SelectTool_Click"
+                            ToolTip="Select tool">
+                        <Path Data="{StaticResource IconPointer}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="HighlightToolButton"
+                            Style="{StaticResource IconButtonStyle}"
+                            Click="HighlightTool_Click"
+                            ToolTip="Highlight tool">
+                        <Path Data="{StaticResource IconHighlighter}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="PenToolButton"
+                            Style="{StaticResource IconButtonStyle}"
+                            Click="PenTool_Click"
+                            ToolTip="Pen tool">
+                        <Path Data="{StaticResource IconPen}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="CoverToolButton"
+                            Style="{StaticResource IconButtonStyle}"
+                            Click="CoverTool_Click"
+                            ToolTip="Cover tool">
+                        <Path Data="{StaticResource IconCover}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                    </Button>
+
+                    <Border Width="1" Height="22"
+                            Background="{DynamicResource BorderBrush}"
+                            Margin="7,0"/>
+
+                    <Button x:Name="UndoButton"
+                            IsEnabled="False"
+                            Style="{StaticResource IconButtonStyle}"
+                            Click="Undo_Click"
+                            ToolTip="Undo (Ctrl+Z)">
+                        <Path Data="{StaticResource IconUndo}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                    </Button>
+                </StackPanel>
+
+                <!-- RIGHT GROUP: document actions -->
+                <StackPanel Grid.Column="2"
                             Orientation="Horizontal"
                             VerticalAlignment="Center">
-                    <Button x:Name="ZoomOutButton" Content="−" Width="30"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="ZoomOut_Click" Margin="0,0,3,0"/>
-                    <TextBlock x:Name="ZoomText" Text="100%" Width="42"
-                               TextAlignment="Center" VerticalAlignment="Center"
-                               FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    <Button x:Name="ZoomInButton" Content="+" Width="30"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="ZoomIn_Click" Margin="3,0,8,0"/>
-
-                    <Button x:Name="SelectToolButton" Content="Select"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="SelectTool_Click" Margin="0,0,3,0"/>
-                    <Button x:Name="HighlightToolButton" Content="Highlight"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="HighlightTool_Click" Margin="0,0,3,0"/>
-                    <Button x:Name="PenToolButton" Content="Pen"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="PenTool_Click" Margin="0,0,3,0"/>
-                    <Button x:Name="CoverToolButton" Content="Cover"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="CoverTool_Click" Margin="0,0,8,0"/>
-
-                    <Button x:Name="UndoButton" Content="Undo"
-                            IsEnabled="False"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="Undo_Click" Margin="0,0,4,0"/>
-                    <Button x:Name="PrintButton" Content="Print"
-                            Style="{StaticResource SecondaryButtonStyle}"
+                    <Button x:Name="BookmarkButton"
+                            Style="{StaticResource IconButtonStyle}"
+                            Click="Bookmark_Click"
+                            ToolTip="Bookmark this PDF">
+                        <Path Data="{StaticResource IconBookmark}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="PrintButton"
+                            Style="{StaticResource IconButtonStyle}"
                             Click="Print_Click"
-                            ToolTip="Print this PDF document, including unsaved annotation layers"
-                            Margin="0,0,4,0"/>
-                    <Button Content="Bookmark"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="Bookmark_Click" Margin="0,0,4,0"/>
-                    <Button x:Name="SaveButton" Content="Save"
+                            ToolTip="Print this PDF (including annotation layers)">
+                        <Path Data="{StaticResource IconPrinter}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="SaveButton"
                             IsEnabled="False"
-                            Style="{StaticResource PrimaryButtonStyle}"
+                            Style="{StaticResource IconButtonStyle}"
                             Click="Save_Click"
-                            Margin="0,0,4,0"/>
-                    <Button x:Name="SaveAsButton" Content="Save As"
-                            Style="{StaticResource SecondaryButtonStyle}"
+                            ToolTip="Save changes (Ctrl+S)">
+                        <Grid Width="20" Height="20">
+                            <Path Data="{StaticResource IconSave}"
+                                  Width="18" Height="18" Stretch="Uniform"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.75" StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  Fill="Transparent"/>
+                            <Ellipse x:Name="SaveDirtyDot"
+                                     Width="6" Height="6"
+                                     Fill="{DynamicResource AccentBrush}"
+                                     Stroke="{DynamicResource SurfaceBrush}"
+                                     StrokeThickness="1"
+                                     HorizontalAlignment="Right"
+                                     VerticalAlignment="Top"
+                                     Visibility="Collapsed"/>
+                        </Grid>
+                    </Button>
+                    <Button x:Name="SaveAsButton"
+                            Style="{StaticResource IconButtonStyle}"
                             Click="SaveAs_Click"
-                            ToolTip="Save a new copy of this PDF"/>
+                            ToolTip="Save a copy as…">
+                        <Path Data="{StaticResource IconSaveAs}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                    </Button>
                 </StackPanel>
-
-                <TextBlock x:Name="DocumentNameText"
-                           Text="PDF document"
-                           Margin="14,0"
-                           VerticalAlignment="Center"
-                           HorizontalAlignment="Center"
-                           FontSize="12"
-                           FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextPrimaryBrush}"
-                           TextTrimming="CharacterEllipsis"/>
-            </DockPanel>
+            </Grid>
         </Border>
 
         <!-- HIGHLIGHT CONTEXT TOOLBAR -->
@@ -150,21 +283,24 @@
                             Click="HighlightQuickColor_Click">
                         <Border Width="18" Height="17" Background="#4C9AFF" CornerRadius="3"/>
                     </Button>
-                    <Button Content="Full colour palette"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Padding="10,6" FontSize="10"
-                            Click="HighlightMoreColors_Click"/>
+                    <Button Style="{StaticResource IconButtonStyle}"
+                            Width="30" Height="28"
+                            Click="HighlightMoreColors_Click"
+                            ToolTip="Choose any highlight colour">
+                        <Path Data="{StaticResource IconPalette}"
+                              Width="17" Height="17" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.6" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                    </Button>
                     <TextBlock x:Name="HighlightColourValueText"
                                Text="#FFFF35"
                                Margin="12,0,0,0"
                                VerticalAlignment="Center"
                                FontSize="10"
                                Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    <TextBlock Text="  ·  Draw a translucent, editable highlight. Select it later to move or resize."
-                               Margin="10,0,0,0"
-                               VerticalAlignment="Center"
-                               FontSize="10"
-                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+
                 </StackPanel>
             </ScrollViewer>
         </Border>
@@ -286,8 +422,12 @@
                       Background="{DynamicResource SurfaceAltBrush}"
                       HorizontalScrollBarVisibility="Auto"
                       VerticalScrollBarVisibility="Auto"
-                      CanContentScroll="False">
-            <Border Background="#FFFFFF"
+                      CanContentScroll="False"
+                      PreviewMouseLeftButtonDown="PageScrollViewer_PreviewMouseLeftButtonDown"
+                      PreviewMouseMove="PageScrollViewer_PreviewMouseMove"
+                      PreviewMouseLeftButtonUp="PageScrollViewer_PreviewMouseLeftButtonUp">
+            <Border x:Name="PageFrame"
+                    Background="#FFFFFF"
                     BorderBrush="#D4D4D8"
                     BorderThickness="1"
                     HorizontalAlignment="Center"
