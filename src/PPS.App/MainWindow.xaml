@@ -3,6 +3,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="PPS - Personal PDF Studio"
+        PreviewKeyDown="MainWindow_PreviewKeyDown"
         Width="1440"
         Height="800"
         MinWidth="1100"
