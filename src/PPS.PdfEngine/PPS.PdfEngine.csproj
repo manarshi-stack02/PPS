@@ -1,13 +1,15 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <ProjectReference Include="..\PPS.Core\PPS.Core.csproj" />
+    <ProjectReference Include="..\\PPS.Core\\PPS.Core.csproj" />
+    <PackageReference Include="Docnet.Core" Version="2.6.0" />
   </ItemGroup>
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <DocnetRuntime Condition="'$(RuntimeIdentifier)' == 'win-x64'">win-x64</DocnetRuntime>
   </PropertyGroup>
 
 </Project>

@@ -1,5 +1,4 @@
-﻿
-using Microsoft.Win32;
+﻿using Microsoft.Win32;
 using PPS.App.Themes;
 using System.IO;
 using System.Windows;
@@ -40,13 +39,16 @@ public partial class MainWindow : Window
 
         if (dialog.ShowDialog(this) == true)
         {
-            SelectedDocumentText.Text =
-                Path.GetFileName(dialog.FileName);
-
+            SelectedDocumentText.Text = Path.GetFileName(dialog.FileName);
             SelectedDocumentText.ToolTip = dialog.FileName;
 
-            DocumentStatusText.Text =
-                "Document selected · PDF rendering coming in Milestone 2";
+            var readerWindow = new PdfReaderWindow(dialog.FileName)
+            {
+                Owner = this
+            };
+
+            readerWindow.Show();
+            DocumentStatusText.Text = "PDF opened in PPS Reader · Offline";
         }
     }
 }
