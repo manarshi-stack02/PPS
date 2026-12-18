@@ -60,21 +60,59 @@
                                Margin="10,0,0,14"/>
 
                     <Button x:Name="HomeNavButton"
-                            Content="▣    Home"
                             Style="{StaticResource NavigationActiveButtonStyle}"
-                            HorizontalContentAlignment="Left"
                             Click="Home_Click"
-                            Margin="0,0,0,5"/>
+                            Margin="0,0,0,5">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconHome}"
+                                  Width="16" Height="16"
+                                  Margin="0,0,12,0"
+                                  Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.65"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Fill="Transparent"/>
+                            <TextBlock Text="Home" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
 
                     <Button x:Name="RecentNavButton"
-                            Content="◷    Recent Documents"
                             Style="{StaticResource NavigationButtonStyle}"
-                            Click="RecentDocuments_Click"/>
+                            Click="RecentDocuments_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconClock}"
+                                  Width="16" Height="16"
+                                  Margin="0,0,12,0"
+                                  Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.65"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Fill="Transparent"/>
+                            <TextBlock Text="Recent Documents" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
 
                     <Button x:Name="BookmarksNavButton"
-                            Content="☆    Bookmarks"
                             Style="{StaticResource NavigationButtonStyle}"
-                            Click="Bookmarks_Click"/>
+                            Click="Bookmarks_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconStar}"
+                                  Width="16" Height="16"
+                                  Margin="0,0,12,0"
+                                  Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.65"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Fill="Transparent"/>
+                            <TextBlock Text="Bookmarks" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
 
                     <TextBlock Text="TOOLS"
                                FontSize="10"
@@ -83,25 +121,77 @@
                                Margin="10,30,0,14"/>
 
                     <Button x:Name="OrganiseNavButton"
-                            Content="▤    Organise Pages"
                             Style="{StaticResource NavigationButtonStyle}"
-                            Click="OrganisePages_Click"/>
+                            Click="OrganisePages_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconPages}"
+                                  Width="16" Height="16"
+                                  Margin="0,0,12,0"
+                                  Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.65"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Fill="Transparent"/>
+                            <TextBlock Text="Organise Pages" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
 
                     <Button x:Name="PdfEditorNavButton"
-                            Content="✎    PDF Editor"
                             Style="{StaticResource NavigationButtonStyle}"
-                            Click="PdfEditor_Click"/>
+                            Click="PdfEditor_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconEdit}"
+                                  Width="16" Height="16"
+                                  Margin="0,0,12,0"
+                                  Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.65"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Fill="Transparent"/>
+                            <TextBlock Text="PDF Editor" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
 
                     <Button x:Name="SignProtectNavButton"
-                            Content="✧    Sign &amp; Protect"
                             Style="{StaticResource NavigationButtonStyle}"
-                            Click="SignProtect_Click"/>
+                            Click="SignProtect_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconShield}"
+                                  Width="16" Height="16"
+                                  Margin="0,0,12,0"
+                                  Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.65"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Fill="Transparent"/>
+                            <TextBlock Text="Sign &amp; Protect" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
 
                     <Button x:Name="SettingsNavButton"
-                            Content="⚙    Settings"
                             Style="{StaticResource NavigationButtonStyle}"
                             Click="Settings_Click"
-                            Margin="0,18,0,0"/>
+                            Margin="0,18,0,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconSettings}"
+                                  Width="16" Height="16"
+                                  Margin="0,0,12,0"
+                                  Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.65"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Fill="Transparent"/>
+                            <TextBlock Text="Settings" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
 
                 <!-- OFFLINE STATUS -->
