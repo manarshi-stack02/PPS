@@ -78,6 +78,63 @@ public partial class MainWindow : Window
         DocumentStatusText.Text = "Organise Pages · Page management tools are in development";
     }
 
+    private TabItem? GetMostRecentlyOpenedDocumentTab()
+    {
+        foreach (var recent in _recentDocuments)
+        {
+            var matchingTab = WorkspaceTabs.Items
+                .OfType<TabItem>()
+                .FirstOrDefault(tab =>
+                    string.Equals(tab.Tag as string, recent.FilePath, StringComparison.OrdinalIgnoreCase));
+
+            if (matchingTab != null)
+                return matchingTab;
+        }
+
+        return null;
+    }
+
+    private void ReaderCard_Click(object sender, MouseButtonEventArgs e)
+    {
+        var tab = ActiveDocumentView != null
+            ? WorkspaceTabs.SelectedItem as TabItem
+            : GetMostRecentlyOpenedDocumentTab();
+
+        if (tab != null)
+            WorkspaceTabs.SelectedItem = tab;
+        else
+            OpenPdf_Click(this, new RoutedEventArgs());
+
+        e.Handled = true;
+    }
+
+    private void EditorCard_Click(object sender, MouseButtonEventArgs e)
+    {
+        var tab = ActiveDocumentView != null
+            ? WorkspaceTabs.SelectedItem as TabItem
+            : GetMostRecentlyOpenedDocumentTab();
+
+        if (tab != null)
+        {
+            WorkspaceTabs.SelectedItem = tab;
+            ActiveDocumentView?.SetEditorMode();
+        }
+        else
+        {
+            OpenPdf_Click(this, new RoutedEventArgs());
+            ActiveDocumentView?.SetEditorMode();
+        }
+
+        e.Handled = true;
+    }
+
+    private void ManagePagesCard_Click(object sender, MouseButtonEventArgs e)
+    {
+        WorkspaceTabs.SelectedItem = OrganiseTab;
+        DocumentStatusText.Text = "Organise Pages · Page management tools are in development";
+        e.Handled = true;
+    }
+
     private void PdfEditor_Click(object sender, RoutedEventArgs e)
     {
         var activeView = ActiveDocumentView;
