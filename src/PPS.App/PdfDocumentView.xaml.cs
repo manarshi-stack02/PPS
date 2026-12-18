@@ -274,7 +274,9 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void PdfDocumentView_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if ((Keyboard.Modifiers & ModifierKeys.Control) != 0 && e.Key == Key.Z)
+        if ((Keyboard.Modifiers & ModifierKeys.Control) != 0 &&
+            e.Key == Key.Z &&
+            !IsTextInputFocused())
         {
             Undo_Click(this, new RoutedEventArgs());
             e.Handled = true;
@@ -322,7 +324,13 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void PageScrollViewer_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (!_isSpacePanActive || _isBusy)
+        if (!_isSpacePanActive)
+        {
+            Keyboard.Focus(this);
+            return;
+        }
+
+        if (_isBusy)
             return;
 
         _isPanning = true;
