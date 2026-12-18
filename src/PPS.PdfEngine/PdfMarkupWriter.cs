@@ -124,6 +124,7 @@ public static class PdfMarkupWriter
                 break;
 
             case PdfMarkupShape.RoundedRectangle:
+            case PdfMarkupShape.RoundedSquare:
                 graphics.DrawRoundedRectangle(border, fill, x, y, width, height, 14, 14);
                 break;
 
