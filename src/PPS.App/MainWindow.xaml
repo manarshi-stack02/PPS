@@ -95,6 +95,12 @@
                             Content="✧    Sign &amp; Protect"
                             Style="{StaticResource NavigationButtonStyle}"
                             Click="SignProtect_Click"/>
+
+                    <Button x:Name="SettingsNavButton"
+                            Content="⚙    Settings"
+                            Style="{StaticResource NavigationButtonStyle}"
+                            Click="Settings_Click"
+                            Margin="0,18,0,0"/>
                 </StackPanel>
 
                 <!-- OFFLINE STATUS -->
@@ -524,6 +530,162 @@
     </StackPanel>
 </Grid>
                         </Grid>
+
+                        <Grid x:Name="SettingsPage" Visibility="Collapsed">
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="38,34,38,36" MaxWidth="900">
+            <TextBlock Text="Settings"
+                       FontSize="29"
+                       FontWeight="Bold"
+                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+            <TextBlock Text="Personalise the PPS workspace."
+                       FontSize="13"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       Margin="0,8,0,28"/>
+
+            <Border Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="14"
+                    Padding="24"
+                    Margin="0,0,0,18">
+                <StackPanel>
+                    <TextBlock Text="Appearance"
+                               FontSize="19"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="Choose the visual theme used throughout PPS. Your choice is saved on this PC and will be restored the next time you open the application."
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,7,0,20"/>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0"
+                                Margin="0,0,9,0"
+                                Padding="16"
+                                Background="{DynamicResource SurfaceAltBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10">
+                            <StackPanel>
+                                <Border Height="92"
+                                        Background="#F4F4F0"
+                                        BorderBrush="#DCDCD4"
+                                        BorderThickness="1"
+                                        CornerRadius="7"
+                                        Padding="10">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="17"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <Border Background="#FFFFFF"
+                                                CornerRadius="3"
+                                                BorderBrush="#DCDCD4"
+                                                BorderThickness="1"/>
+                                        <Border Grid.Row="1"
+                                                Background="#A91B0D"
+                                                CornerRadius="3"
+                                                Margin="0,7,0,0"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="Light mode"
+                                           FontSize="15"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           Margin="0,13,0,5"/>
+                                <TextBlock Text="Chalk-white paper texture and dark text."
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Margin="0,0,0,12"/>
+                                <Button x:Name="LightModeButton"
+                                        Content="Use light mode"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        HorizontalAlignment="Left"
+                                        Click="ApplyLightTheme_Click"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="1"
+                                Margin="9,0,0,0"
+                                Padding="16"
+                                Background="{DynamicResource SurfaceAltBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10">
+                            <StackPanel>
+                                <Border Height="92"
+                                        Background="#0C0908"
+                                        BorderBrush="#382720"
+                                        BorderThickness="1"
+                                        CornerRadius="7"
+                                        Padding="10">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="17"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <Border Background="#15100E"
+                                                CornerRadius="3"/>
+                                        <Border Grid.Row="1"
+                                                Background="#A91B0D"
+                                                CornerRadius="3"
+                                                Margin="0,7,0,0"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="Dark mode"
+                                           FontSize="15"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           Margin="0,13,0,5"/>
+                                <TextBlock Text="Near-black textured background and light text."
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Margin="0,0,0,12"/>
+                                <Button x:Name="DarkModeButton"
+                                        Content="Use dark mode"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        HorizontalAlignment="Left"
+                                        Click="ApplyDarkTheme_Click"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <TextBlock x:Name="ThemeSettingsStatusText"
+                               Text="Theme preference is saved automatically on this PC."
+                               FontSize="11"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,17,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <Border Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="14"
+                    Padding="24">
+                <StackPanel>
+                    <TextBlock Text="Privacy and storage"
+                               FontSize="19"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="PPS processes PDF documents locally. Your recent documents, bookmarks and appearance preference are stored in your Windows user profile."
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,7,0,0"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Grid>
                     </Grid>
 
                     <ContentPresenter x:Name="DocumentContentHost"
