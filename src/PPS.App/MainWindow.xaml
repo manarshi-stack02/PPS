@@ -180,7 +180,7 @@
                         Background="{DynamicResource WindowBackgroundBrush}"
                         BorderThickness="0">
 
-                <TabItem x:Name="HomeTab" Header="Home">
+                <TabItem x:Name="HomeTab" Header="" Width="0" Height="0" Padding="0" Margin="0" BorderThickness="0" Background="Transparent" Foreground="Transparent" Focusable="False">
                     <ScrollViewer
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
@@ -410,7 +410,7 @@
             </ScrollViewer>
                 </TabItem>
 
-                <TabItem x:Name="RecentTab" Header="Recent">
+                <TabItem x:Name="RecentTab" Header="" Width="0" Height="0" Padding="0" Margin="0" BorderThickness="0" Background="Transparent" Foreground="Transparent" Focusable="False">
                     <Grid Margin="30" Background="{DynamicResource WindowBackgroundBrush}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -437,7 +437,7 @@
                     </Grid>
                 </TabItem>
 
-                <TabItem x:Name="BookmarksTab" Header="Bookmarks">
+                <TabItem x:Name="BookmarksTab" Header="" Width="0" Height="0" Padding="0" Margin="0" BorderThickness="0" Background="Transparent" Foreground="Transparent" Focusable="False">
                     <Grid Margin="30" Background="{DynamicResource WindowBackgroundBrush}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -464,7 +464,7 @@
                     </Grid>
                 </TabItem>
 
-                <TabItem x:Name="OrganiseTab" Header="Organise Pages">
+                <TabItem x:Name="OrganiseTab" Header="" Width="0" Height="0" Padding="0" Margin="0" BorderThickness="0" Background="Transparent" Foreground="Transparent" Focusable="False">
                     <Grid Margin="30" Background="{DynamicResource WindowBackgroundBrush}">
                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="600">
                             <TextBlock Text="Organise Pages"
@@ -482,7 +482,7 @@
                     </Grid>
                 </TabItem>
 
-                <TabItem x:Name="SignProtectTab" Header="Sign &amp; Protect">
+                <TabItem x:Name="SignProtectTab" Header="" Width="0" Height="0" Padding="0" Margin="0" BorderThickness="0" Background="Transparent" Foreground="Transparent" Focusable="False">
                     <Grid Margin="30" Background="{DynamicResource WindowBackgroundBrush}">
                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="600">
                             <TextBlock Text="Sign &amp; Protect"
