@@ -60,27 +60,22 @@
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Margin="10,0,0,14"/>
 
-                    <Border Background="{DynamicResource AccentBrush}"
-                            CornerRadius="9"
-                            Padding="12"
-                            Margin="0,0,0,5">
-                        <TextBlock Text="▣    Home"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="#FFFFFF"/>
-                    </Border>
+                    <Button x:Name="HomeNavButton"
+                            Content="▣    Home"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            HorizontalContentAlignment="Left"
+                            Click="Home_Click"
+                            Margin="0,0,0,5"/>
 
-                    <Border Padding="12" CornerRadius="9">
-                        <TextBlock Text="◷    Recent Documents"
-                                   FontSize="13"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    </Border>
+                    <Button x:Name="RecentNavButton"
+                            Content="◷    Recent Documents"
+                            Style="{StaticResource NavigationButtonStyle}"
+                            Click="RecentDocuments_Click"/>
 
-                    <Border Padding="12" CornerRadius="9">
-                        <TextBlock Text="☆    Bookmarks"
-                                   FontSize="13"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    </Border>
+                    <Button x:Name="BookmarksNavButton"
+                            Content="☆    Bookmarks"
+                            Style="{StaticResource NavigationButtonStyle}"
+                            Click="Bookmarks_Click"/>
 
                     <TextBlock Text="TOOLS"
                                FontSize="10"
@@ -88,23 +83,20 @@
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Margin="10,30,0,14"/>
 
-                    <Border Padding="12" CornerRadius="9">
-                        <TextBlock Text="▤    Organise Pages"
-                                   FontSize="13"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    </Border>
+                    <Button x:Name="OrganiseNavButton"
+                            Content="▤    Organise Pages"
+                            Style="{StaticResource NavigationButtonStyle}"
+                            Click="OrganisePages_Click"/>
 
-                    <Border Padding="12" CornerRadius="9">
-                        <TextBlock Text="✎    PDF Editor"
-                                   FontSize="13"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    </Border>
+                    <Button x:Name="PdfEditorNavButton"
+                            Content="✎    PDF Editor"
+                            Style="{StaticResource NavigationButtonStyle}"
+                            Click="PdfEditor_Click"/>
 
-                    <Border Padding="12" CornerRadius="9">
-                        <TextBlock Text="✧    Sign &amp; Protect"
-                                   FontSize="13"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    </Border>
+                    <Button x:Name="SignProtectNavButton"
+                            Content="✧    Sign &amp; Protect"
+                            Style="{StaticResource NavigationButtonStyle}"
+                            Click="SignProtect_Click"/>
                 </StackPanel>
 
                 <!-- OFFLINE STATUS -->
@@ -181,8 +173,14 @@
                 </Grid>
             </Border>
 
-            <!-- WORKSPACE CONTENT -->
-            <ScrollViewer Grid.Row="1"
+            <!-- WORKSPACE AND DOCUMENT TABS -->
+            <TabControl x:Name="WorkspaceTabs"
+                        Grid.Row="1"
+                        Background="{DynamicResource WindowBackgroundBrush}"
+                        BorderThickness="0">
+
+                <TabItem x:Name="HomeTab" Header="Home">
+                    <ScrollViewer
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
 
@@ -400,6 +398,98 @@
                     </Border>
                 </StackPanel>
             </ScrollViewer>
+                </TabItem>
+
+                <TabItem x:Name="RecentTab" Header="Recent">
+                    <Grid Margin="30" Background="{DynamicResource WindowBackgroundBrush}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Margin="0,0,0,18">
+                            <TextBlock Text="Recent Documents"
+                                       FontSize="25"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock Text="Open a document again from this device."
+                                       Margin="0,7,0,0"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </StackPanel>
+                        <ListBox x:Name="RecentDocumentsListBox"
+                                 Grid.Row="1"
+                                 Background="{DynamicResource SurfaceBrush}"
+                                 BorderBrush="{DynamicResource BorderBrush}"
+                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                 MouseDoubleClick="RecentDocumentsListBox_MouseDoubleClick"
+                                 DisplayMemberPath="DisplayName"
+                                 Padding="8"/>
+                    </Grid>
+                </TabItem>
+
+                <TabItem x:Name="BookmarksTab" Header="Bookmarks">
+                    <Grid Margin="30" Background="{DynamicResource WindowBackgroundBrush}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Margin="0,0,0,18">
+                            <TextBlock Text="Bookmarked PDFs"
+                                       FontSize="25"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock Text="Use the Bookmark button in a document tab to save it here."
+                                       Margin="0,7,0,0"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </StackPanel>
+                        <ListBox x:Name="BookmarksListBox"
+                                 Grid.Row="1"
+                                 Background="{DynamicResource SurfaceBrush}"
+                                 BorderBrush="{DynamicResource BorderBrush}"
+                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                 MouseDoubleClick="BookmarksListBox_MouseDoubleClick"
+                                 DisplayMemberPath="DisplayName"
+                                 Padding="8"/>
+                    </Grid>
+                </TabItem>
+
+                <TabItem x:Name="OrganiseTab" Header="Organise Pages">
+                    <Grid Margin="30" Background="{DynamicResource WindowBackgroundBrush}">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="600">
+                            <TextBlock Text="Organise Pages"
+                                       FontSize="26"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       HorizontalAlignment="Center"/>
+                            <TextBlock Text="Page thumbnails, rotate, reorder, delete, extract and merge tools are being built on the same document-tab foundation. Open a PDF and use the reader navigation while this module is being completed."
+                                       TextWrapping="Wrap"
+                                       TextAlignment="Center"
+                                       Margin="0,12,0,0"
+                                       FontSize="13"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </StackPanel>
+                    </Grid>
+                </TabItem>
+
+                <TabItem x:Name="SignProtectTab" Header="Sign &amp; Protect">
+                    <Grid Margin="30" Background="{DynamicResource WindowBackgroundBrush}">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="600">
+                            <TextBlock Text="Sign &amp; Protect"
+                                       FontSize="26"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       HorizontalAlignment="Center"/>
+                            <TextBlock Text="Signature placement, certificate-based digital signatures, password protection and permissions will be added after the reading and annotation workflow is stable."
+                                       TextWrapping="Wrap"
+                                       TextAlignment="Center"
+                                       Margin="0,12,0,0"
+                                       FontSize="13"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </StackPanel>
+                    </Grid>
+                </TabItem>
+            </TabControl>
 
             <!-- STATUS BAR -->
             <Border Grid.Row="2"
