@@ -5,56 +5,11 @@
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
     <Viewbox Stretch="Uniform">
-        <Grid Width="280" Height="100">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="84"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-
-            <!-- The same transparent brand mark is used on both themes. -->
-            <Image Grid.Column="0"
-                   Source="pack://application:,,,/PPS.App;component/Assets/pps-mark.png"
-                   Width="74"
-                   Height="96"
+        <Grid Width="560" Height="176">
+            <!-- The active theme dictionary supplies the matching transparent logo. -->
+            <Image Source="{DynamicResource PpsBrandLogo}"
                    Stretch="Uniform"
-                   HorizontalAlignment="Center"
-                   VerticalAlignment="Center"
                    SnapsToDevicePixels="True"/>
-
-            <StackPanel Grid.Column="1"
-                        VerticalAlignment="Center"
-                        Margin="7,0,0,0">
-                <TextBlock Text="PPS"
-                           FontFamily="Segoe UI"
-                           FontSize="48"
-                           FontWeight="Bold"
-                           Foreground="{DynamicResource TextPrimaryBrush}"
-                           VerticalAlignment="Center"
-                           Margin="0,-4,0,0"/>
-
-                <StackPanel Orientation="Horizontal"
-                            VerticalAlignment="Center"
-                            Margin="2,0,0,0">
-                    <Border Width="17"
-                            Height="2.5"
-                            Background="{DynamicResource AccentBrush}"
-                            CornerRadius="1"
-                            VerticalAlignment="Center"
-                            Margin="0,0,7,0"/>
-                    <TextBlock Text="PERSONAL PDF STUDIO"
-                               FontFamily="Segoe UI"
-                               FontSize="9.5"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               VerticalAlignment="Center"/>
-                    <Border Width="17"
-                            Height="2.5"
-                            Background="{DynamicResource AccentCoralBrush}"
-                            CornerRadius="1"
-                            VerticalAlignment="Center"
-                            Margin="7,0,0,0"/>
-                </StackPanel>
-            </StackPanel>
         </Grid>
     </Viewbox>
 </UserControl>
