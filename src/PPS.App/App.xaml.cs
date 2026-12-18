@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Threading;
+using PPS.App.Themes;
 
 namespace PPS.App;
 
@@ -37,6 +38,8 @@ public partial class App : System.Windows.Application
 
         try
         {
+            ThemeManager.Initialize();
+
             var mainWindow = new MainWindow();
             Log("MainWindow constructed.");
 
