@@ -792,7 +792,7 @@
             </Border>
         </StackPanel>
     </ScrollViewer>
-</Grid></Grid>
+</Grid>
                     </Grid>
 
                     <ContentPresenter x:Name="DocumentContentHost"
