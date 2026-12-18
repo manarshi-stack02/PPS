@@ -9,7 +9,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using PPS.App;
 
 namespace PPS.App;
 
@@ -17,6 +16,7 @@ public partial class MainWindow : Window
 {
     private readonly ObservableCollection<WorkspaceDocumentEntry> _recentDocuments = [];
     private readonly ObservableCollection<WorkspaceDocumentEntry> _bookmarks = [];
+    private string _activeWorkspacePage = "Home";
 
     private static readonly string WorkspaceDataDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -35,11 +35,11 @@ public partial class MainWindow : Window
 
         LoadWorkspaceState();
         UpdateThemeButton();
-        WorkspaceTabs.SelectedItem = HomeTab;
+        ShowWorkspacePage("Home");
     }
 
     private PdfDocumentView? ActiveDocumentView =>
-        (WorkspaceTabs.SelectedItem as TabItem)?.Content as PdfDocumentView;
+        (DocumentTabs.SelectedItem as TabItem)?.Content as PdfDocumentView;
 
     private void ToggleTheme_Click(object sender, RoutedEventArgs e)
     {
@@ -54,35 +54,65 @@ public partial class MainWindow : Window
             : "Dark theme";
     }
 
-    private void Home_Click(object sender, RoutedEventArgs e)
+    private void ShowWorkspacePage(string page)
     {
-        WorkspaceTabs.SelectedItem = HomeTab;
-        DocumentStatusText.Text = "Home · Offline workspace";
+        _activeWorkspacePage = page;
+
+        // Clear the active document selection without closing any open PDF tabs.
+        DocumentTabs.SelectedItem = null;
+        DocumentTabs.Visibility = DocumentTabs.Items.Count > 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        DocumentContentHost.Visibility = Visibility.Collapsed;
+        WorkspacePagesGrid.Visibility = Visibility.Visible;
+
+        HomePage.Visibility = page == "Home" ? Visibility.Visible : Visibility.Collapsed;
+        RecentPage.Visibility = page == "Recent" ? Visibility.Visible : Visibility.Collapsed;
+        BookmarksPage.Visibility = page == "Bookmarks" ? Visibility.Visible : Visibility.Collapsed;
+        OrganisePage.Visibility = page == "Organise Pages" ? Visibility.Visible : Visibility.Collapsed;
+        SignProtectPage.Visibility = page == "Sign & Protect" ? Visibility.Visible : Visibility.Collapsed;
+
+        WorkspaceBreadcrumbText.Text = $"Workspace / {page}";
+        WorkspaceTitleText.Text = page == "Home" ? "Personal PDF Studio" : page;
+
+        SetNavigationState(page);
+
+        DocumentStatusText.Text = page switch
+        {
+            "Home" => "Home · Offline workspace",
+            "Recent" => "Recent documents on this device",
+            "Bookmarks" => "Your bookmarked PDFs",
+            "Organise Pages" => "Organise Pages · Page management workspace",
+            "Sign & Protect" => "Sign & Protect · Workspace",
+            _ => "Offline workspace"
+        };
     }
 
-    private void RecentDocuments_Click(object sender, RoutedEventArgs e)
+    private void SetNavigationState(string page)
     {
-        WorkspaceTabs.SelectedItem = RecentTab;
-        DocumentStatusText.Text = "Recent documents on this device";
+        var activeStyle = (Style)FindResource("PrimaryButtonStyle");
+        var normalStyle = (Style)FindResource("NavigationButtonStyle");
+
+        HomeNavButton.Style = page == "Home" ? activeStyle : normalStyle;
+        RecentNavButton.Style = page == "Recent" ? activeStyle : normalStyle;
+        BookmarksNavButton.Style = page == "Bookmarks" ? activeStyle : normalStyle;
+        OrganiseNavButton.Style = page == "Organise Pages" ? activeStyle : normalStyle;
+        PdfEditorNavButton.Style = page == "PDF Editor" ? activeStyle : normalStyle;
+        SignProtectNavButton.Style = page == "Sign & Protect" ? activeStyle : normalStyle;
     }
 
-    private void Bookmarks_Click(object sender, RoutedEventArgs e)
-    {
-        WorkspaceTabs.SelectedItem = BookmarksTab;
-        DocumentStatusText.Text = "Your bookmarked PDFs";
-    }
-
-    private void OrganisePages_Click(object sender, RoutedEventArgs e)
-    {
-        WorkspaceTabs.SelectedItem = OrganiseTab;
-        DocumentStatusText.Text = "Organise Pages · Page management tools are in development";
-    }
+    private void Home_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Home");
+    private void RecentDocuments_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Recent");
+    private void Bookmarks_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Bookmarks");
+    private void OrganisePages_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Organise Pages");
+    private void SignProtect_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Sign & Protect");
 
     private TabItem? GetMostRecentlyOpenedDocumentTab()
     {
         foreach (var recent in _recentDocuments)
         {
-            var matchingTab = WorkspaceTabs.Items
+            var matchingTab = DocumentTabs.Items
                 .OfType<TabItem>()
                 .FirstOrDefault(tab =>
                     string.Equals(tab.Tag as string, recent.FilePath, StringComparison.OrdinalIgnoreCase));
@@ -96,12 +126,9 @@ public partial class MainWindow : Window
 
     private void ReaderCard_Click(object sender, MouseButtonEventArgs e)
     {
-        var tab = ActiveDocumentView != null
-            ? WorkspaceTabs.SelectedItem as TabItem
-            : GetMostRecentlyOpenedDocumentTab();
-
+        var tab = GetMostRecentlyOpenedDocumentTab();
         if (tab != null)
-            WorkspaceTabs.SelectedItem = tab;
+            DocumentTabs.SelectedItem = tab;
         else
             OpenPdf_Click(this, new RoutedEventArgs());
 
@@ -110,13 +137,10 @@ public partial class MainWindow : Window
 
     private void EditorCard_Click(object sender, MouseButtonEventArgs e)
     {
-        var tab = ActiveDocumentView != null
-            ? WorkspaceTabs.SelectedItem as TabItem
-            : GetMostRecentlyOpenedDocumentTab();
-
+        var tab = GetMostRecentlyOpenedDocumentTab();
         if (tab != null)
         {
-            WorkspaceTabs.SelectedItem = tab;
+            DocumentTabs.SelectedItem = tab;
             ActiveDocumentView?.SetEditorMode();
         }
         else
@@ -130,33 +154,26 @@ public partial class MainWindow : Window
 
     private void ManagePagesCard_Click(object sender, MouseButtonEventArgs e)
     {
-        WorkspaceTabs.SelectedItem = OrganiseTab;
-        DocumentStatusText.Text = "Organise Pages · Page management tools are in development";
+        ShowWorkspacePage("Organise Pages");
         e.Handled = true;
     }
 
     private void PdfEditor_Click(object sender, RoutedEventArgs e)
     {
-        var activeView = ActiveDocumentView;
-        if (activeView == null)
+        var tab = DocumentTabs.SelectedItem as TabItem ?? GetMostRecentlyOpenedDocumentTab();
+        if (tab?.Content is not PdfDocumentView view)
         {
             MessageBox.Show(
                 this,
-                "Open a PDF first. The PDF Editor tools are available inside each document tab.",
+                "Open a PDF first. The editing tools are available inside each document.",
                 "PPS - PDF Editor",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
             return;
         }
 
-        activeView.SetEditorMode();
-        DocumentStatusText.Text = "PDF Editor · Highlight, mark, cover and save in the active document tab";
-    }
-
-    private void SignProtect_Click(object sender, RoutedEventArgs e)
-    {
-        WorkspaceTabs.SelectedItem = SignProtectTab;
-        DocumentStatusText.Text = "Sign & Protect · Planned module";
+        DocumentTabs.SelectedItem = tab;
+        view.SetEditorMode();
     }
 
     private void OpenPdf_Click(object sender, RoutedEventArgs e)
@@ -181,14 +198,14 @@ public partial class MainWindow : Window
 
         var fullPath = Path.GetFullPath(filePath);
 
-        var existingTab = WorkspaceTabs.Items
+        var existingTab = DocumentTabs.Items
             .OfType<TabItem>()
             .FirstOrDefault(tab =>
                 string.Equals(tab.Tag as string, fullPath, StringComparison.OrdinalIgnoreCase));
 
         if (existingTab != null)
         {
-            WorkspaceTabs.SelectedItem = existingTab;
+            DocumentTabs.SelectedItem = existingTab;
             return;
         }
 
@@ -196,42 +213,24 @@ public partial class MainWindow : Window
         var tab = new TabItem
         {
             Content = view,
-            Tag = fullPath,
-            Header = CreateDocumentTabHeader(Path.GetFileName(fullPath))
+            Tag = fullPath
         };
+
         UpdateDocumentTabHeader(tab, Path.GetFileName(fullPath), false);
 
         view.BookmarkRequested += AddBookmark;
         view.DirtyChanged += (_, _) =>
             UpdateDocumentTabHeader(tab, Path.GetFileName(fullPath), view.IsDirty);
 
-        WorkspaceTabs.Items.Add(tab);
-        WorkspaceTabs.SelectedItem = tab;
+        DocumentTabs.Items.Add(tab);
+        DocumentTabs.Visibility = Visibility.Visible;
+        DocumentTabs.SelectedItem = tab;
 
         AddRecentDocument(fullPath);
 
         SelectedDocumentText.Text = Path.GetFileName(fullPath);
         SelectedDocumentText.ToolTip = fullPath;
         DocumentStatusText.Text = $"Opening {Path.GetFileName(fullPath)} · Offline";
-    }
-
-    private object CreateDocumentTabHeader(string displayName)
-    {
-        var panel = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-
-        panel.Children.Add(new TextBlock
-        {
-            Text = displayName,
-            VerticalAlignment = VerticalAlignment.Center,
-            MaxWidth = 220,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        });
-
-        return panel;
     }
 
     private void UpdateDocumentTabHeader(TabItem tab, string displayName, bool isDirty)
@@ -246,7 +245,7 @@ public partial class MainWindow : Window
         {
             Text = isDirty ? $"{displayName} *" : displayName,
             VerticalAlignment = VerticalAlignment.Center,
-            MaxWidth = 220,
+            MaxWidth = 230,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
 
@@ -261,12 +260,52 @@ public partial class MainWindow : Window
             Foreground = (Brush)FindResource("TextSecondaryBrush"),
             FontSize = 14,
             Cursor = Cursors.Hand,
-            ToolTip = "Close document tab"
+            ToolTip = "Close document tab",
+            Focusable = false
         };
         closeButton.Click += CloseDocumentTab_Click;
         panel.Children.Add(closeButton);
 
         tab.Header = panel;
+        tab.ToolTip = displayName;
+    }
+
+    private void DocumentTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        DocumentTabs.Visibility = DocumentTabs.Items.Count > 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        if (DocumentTabs.SelectedItem is TabItem tab &&
+            tab.Content is PdfDocumentView view)
+        {
+            WorkspacePagesGrid.Visibility = Visibility.Collapsed;
+            DocumentContentHost.Visibility = Visibility.Visible;
+            WorkspaceBreadcrumbText.Text = $"Document / {Path.GetFileName(view.FilePath)}";
+            WorkspaceTitleText.Text = Path.GetFileName(view.FilePath);
+            DocumentStatusText.Text = view.IsDirty
+                ? "Unsaved PDF annotations · Save from the document toolbar"
+                : "PDF opened · Offline";
+        }
+        else
+        {
+            DocumentContentHost.Visibility = Visibility.Collapsed;
+            WorkspacePagesGrid.Visibility = Visibility.Visible;
+            WorkspaceBreadcrumbText.Text = $"Workspace / {_activeWorkspacePage}";
+            WorkspaceTitleText.Text = _activeWorkspacePage == "Home"
+                ? "Personal PDF Studio"
+                : _activeWorkspacePage;
+        }
+
+        UpdateActionContext();
+    }
+
+    private void UpdateActionContext()
+    {
+        PdfEditorNavButton.IsEnabled = DocumentTabs.Items.Count > 0;
+        PdfEditorNavButton.ToolTip = DocumentTabs.Items.Count > 0
+            ? "Select the most recently opened PDF and activate highlighting"
+            : "Open a PDF to use the editor";
     }
 
     private void CloseDocumentTab_Click(object sender, RoutedEventArgs e)
@@ -275,6 +314,7 @@ public partial class MainWindow : Window
             return;
 
         CloseDocumentTab(tab);
+        e.Handled = true;
     }
 
     private void CloseDocumentTab(TabItem tab)
@@ -282,11 +322,14 @@ public partial class MainWindow : Window
         if (tab.Content is not PdfDocumentView view)
             return;
 
+        var documentWasActive = DocumentContentHost.Visibility == Visibility.Visible &&
+                                DocumentTabs.SelectedItem == tab;
+
         if (view.IsDirty)
         {
             var answer = MessageBox.Show(
                 this,
-                "This document has unsaved marks. Close this tab and discard those unsaved marks?",
+                "This document has unsaved annotations. Close this tab and discard those unsaved changes?",
                 "Close PDF tab",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);
@@ -296,12 +339,24 @@ public partial class MainWindow : Window
         }
 
         view.Dispose();
-        WorkspaceTabs.Items.Remove(tab);
+        DocumentTabs.Items.Remove(tab);
 
-        if (WorkspaceTabs.SelectedItem == null)
-            WorkspaceTabs.SelectedItem = HomeTab;
+        if (DocumentTabs.Items.Count == 0)
+        {
+            DocumentTabs.Visibility = Visibility.Collapsed;
+            DocumentContentHost.Visibility = Visibility.Collapsed;
+
+            if (documentWasActive)
+                ShowWorkspacePage("Home");
+        }
+        else if (documentWasActive)
+        {
+            var remaining = DocumentTabs.Items.OfType<TabItem>().LastOrDefault();
+            DocumentTabs.SelectedItem = remaining;
+        }
 
         DocumentStatusText.Text = "Ready · Offline workspace";
+        UpdateActionContext();
     }
 
     private void RecentDocumentsListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -381,7 +436,7 @@ public partial class MainWindow : Window
         }
         catch
         {
-            // A damaged workspace history file must not stop PPS from starting.
+            // A damaged local workspace history file must not stop PPS from starting.
         }
     }
 
@@ -422,7 +477,7 @@ public partial class MainWindow : Window
             e.Handled = true;
         }
         else if (e.Key == Key.W &&
-                 WorkspaceTabs.SelectedItem is TabItem selectedTab &&
+                 DocumentTabs.SelectedItem is TabItem selectedTab &&
                  selectedTab.Content is PdfDocumentView)
         {
             CloseDocumentTab(selectedTab);
@@ -433,21 +488,12 @@ public partial class MainWindow : Window
             documentView.SaveChanges();
             e.Handled = true;
         }
-        else if (e.Key == Key.Tab)
+        else if (e.Key == Key.Tab && DocumentTabs.Items.Count > 0)
         {
-            // Workspace pages are hidden tab containers; Ctrl+Tab cycles PDF documents only.
-            var documentTabs = WorkspaceTabs.Items
-                .OfType<TabItem>()
-                .Where(tab => tab.Content is PdfDocumentView)
-                .ToList();
-
-            if (documentTabs.Count > 0)
-            {
-                var currentIndex = documentTabs.IndexOf(WorkspaceTabs.SelectedItem as TabItem);
-                var nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % documentTabs.Count;
-                WorkspaceTabs.SelectedItem = documentTabs[nextIndex];
-            }
-
+            var documentTabs = DocumentTabs.Items.OfType<TabItem>().ToList();
+            var currentIndex = documentTabs.IndexOf(DocumentTabs.SelectedItem as TabItem);
+            var nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % documentTabs.Count;
+            DocumentTabs.SelectedItem = documentTabs[nextIndex];
             e.Handled = true;
         }
     }
