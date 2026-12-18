@@ -52,6 +52,38 @@ public partial class MainWindow : Window
         ThemeButton.Content = ThemeManager.IsDark
             ? "Light theme"
             : "Dark theme";
+
+        UpdateSettingsThemeState();
+    }
+
+    private void UpdateSettingsThemeState()
+    {
+        if (LightModeButton == null || DarkModeButton == null || ThemeSettingsStatusText == null)
+            return;
+
+        var activeStyle = (Style)FindResource("PrimaryButtonStyle");
+        var normalStyle = (Style)FindResource("SecondaryButtonStyle");
+
+        LightModeButton.Style = ThemeManager.IsDark ? normalStyle : activeStyle;
+        DarkModeButton.Style = ThemeManager.IsDark ? activeStyle : normalStyle;
+
+        ThemeSettingsStatusText.Text = ThemeManager.IsDark
+            ? "Dark mode is active. Your preference is saved on this PC."
+            : "Light mode is active. Your preference is saved on this PC.";
+    }
+
+    private void ApplyLightTheme_Click(object sender, RoutedEventArgs e)
+    {
+        ThemeManager.Apply(false);
+        UpdateThemeButton();
+        DocumentStatusText.Text = "Light appearance applied and saved";
+    }
+
+    private void ApplyDarkTheme_Click(object sender, RoutedEventArgs e)
+    {
+        ThemeManager.Apply(true);
+        UpdateThemeButton();
+        DocumentStatusText.Text = "Dark appearance applied and saved";
     }
 
     private void ShowWorkspacePage(string page)
@@ -72,6 +104,7 @@ public partial class MainWindow : Window
         BookmarksPage.Visibility = page == "Bookmarks" ? Visibility.Visible : Visibility.Collapsed;
         OrganisePage.Visibility = page == "Organise Pages" ? Visibility.Visible : Visibility.Collapsed;
         SignProtectPage.Visibility = page == "Sign & Protect" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = page == "Settings" ? Visibility.Visible : Visibility.Collapsed;
 
         WorkspaceBreadcrumbText.Text = $"Workspace / {page}";
         WorkspaceTitleText.Text = page == "Home" ? "Personal PDF Studio" : page;
@@ -85,6 +118,7 @@ public partial class MainWindow : Window
             "Bookmarks" => "Your bookmarked PDFs",
             "Organise Pages" => "Organise Pages · Page management workspace",
             "Sign & Protect" => "Sign & Protect · Workspace",
+            "Settings" => "PPS preferences · Stored on this PC",
             _ => "Offline workspace"
         };
     }
@@ -100,6 +134,7 @@ public partial class MainWindow : Window
         OrganiseNavButton.Style = page == "Organise Pages" ? activeStyle : normalStyle;
         PdfEditorNavButton.Style = page == "PDF Editor" ? activeStyle : normalStyle;
         SignProtectNavButton.Style = page == "Sign & Protect" ? activeStyle : normalStyle;
+        SettingsNavButton.Style = page == "Settings" ? activeStyle : normalStyle;
     }
 
     private void Home_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Home");
@@ -107,6 +142,7 @@ public partial class MainWindow : Window
     private void Bookmarks_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Bookmarks");
     private void OrganisePages_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Organise Pages");
     private void SignProtect_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Sign & Protect");
+    private void Settings_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Settings");
 
     private TabItem? GetMostRecentlyOpenedDocumentTab()
     {
