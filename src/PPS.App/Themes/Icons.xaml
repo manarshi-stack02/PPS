@@ -24,5 +24,14 @@
     <Geometry x:Key="IconShield">M 12,3 L 20,6 L 19,13 C 18.5,17 15.5,20 12,21 C 8.5,20 5.5,17 5,13 L 4,6 Z M 9,12 L 11,14 L 15,10</Geometry>
     <Geometry x:Key="IconSettings">M 12,8 A 4,4 0 1 1 12,16 A 4,4 0 1 1 12,8 Z M 19,13.5 L 21,15 L 19,18 L 16.5,17.5 L 15,19 L 15,21 L 9,21 L 9,19 L 7.5,17.5 L 5,18 L 3,15 L 5,13.5 L 5,10.5 L 3,9 L 5,6 L 7.5,6.5 L 9,5 L 9,3 L 15,3 L 15,5 L 16.5,6.5 L 19,6 L 21,9 L 19,10.5 Z</Geometry>
     <Geometry x:Key="IconPalette">M 12,3 C 7,3 3,7 3,12 C 3,17 7,21 12,21 C 14,21 15,20 15,18 C 15,17 14,16 14,15 C 14,13 16,12 18,12 C 20,12 21,11 21,9 C 21,6 17,3 12,3 Z M 7,11 L 7.1,11 M 9,7 L 9.1,7 M 14,7 L 14.1,7 M 17,9 L 17.1,9</Geometry>
+    <Geometry x:Key="IconArrowLeft">M 14.5,5.5 L 8,12 L 14.5,18.5 M 8,12 L 20,12</Geometry>
+    <Geometry x:Key="IconFilePdf">M 6,2.5 L 15,2.5 L 20,7.5 L 20,21.5 L 6,21.5 Z M 15,2.5 L 15,8 L 20,8 M 8,14 L 17,14 M 8,17 L 15,17</Geometry>
+    <Geometry x:Key="IconUpload">M 12,16 L 12,4 M 7,9 L 12,4 L 17,9 M 4,16 L 4,20 L 20,20 L 20,16</Geometry>
+    <Geometry x:Key="IconSun">M 12,3 L 12,5 M 12,19 L 12,21 M 3,12 L 5,12 M 19,12 L 21,12 M 5.6,5.6 L 7,7 M 17,17 L 18.4,18.4 M 18.4,5.6 L 17,7 M 7,17 L 5.6,18.4 M 12,8 A 4,4 0 1 1 12,16 A 4,4 0 1 1 12,8 Z</Geometry>
+    <Geometry x:Key="IconMoon">M 20,15.5 A 8.5,8.5 0 0 1 8.5,4 A 8.5,8.5 0 1 0 20,15.5 Z</Geometry>
+    <Geometry x:Key="IconPanelLeft">M 4,4 L 20,4 L 20,20 L 4,20 Z M 9,4 L 9,20</Geometry>
+    <Geometry x:Key="IconOpen">M 14,4 L 20,4 L 20,10 M 20,4 L 11,13 M 18,13 L 18,20 L 4,20 L 4,6 L 11,6</Geometry>
+    <Geometry x:Key="IconTrash">M 4,7 L 20,7 M 10,11 L 10,17 M 14,11 L 14,17 M 6,7 L 7,21 L 17,21 L 18,7 M 9,7 L 9,4 L 15,4 L 15,7</Geometry>
+    <Geometry x:Key="IconPin">M 8,4 L 16,4 L 15,10 L 19,14 L 5,14 L 9,10 Z M 12,14 L 12,21</Geometry>
 
 </ResourceDictionary>
