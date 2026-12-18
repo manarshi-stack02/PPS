@@ -421,7 +421,9 @@ public partial class MainWindow : Window
             OpenPdf_Click(this, new RoutedEventArgs());
             e.Handled = true;
         }
-        else if (e.Key == Key.W && WorkspaceTabs.SelectedItem is TabItem selectedTab)
+        else if (e.Key == Key.W &&
+                 WorkspaceTabs.SelectedItem is TabItem selectedTab &&
+                 selectedTab.Content is PdfDocumentView)
         {
             CloseDocumentTab(selectedTab);
             e.Handled = true;
@@ -433,10 +435,19 @@ public partial class MainWindow : Window
         }
         else if (e.Key == Key.Tab)
         {
-            var index = WorkspaceTabs.SelectedIndex;
-            var count = WorkspaceTabs.Items.Count;
-            if (count > 1)
-                WorkspaceTabs.SelectedIndex = (index + 1) % count;
+            // Workspace pages are hidden tab containers; Ctrl+Tab cycles PDF documents only.
+            var documentTabs = WorkspaceTabs.Items
+                .OfType<TabItem>()
+                .Where(tab => tab.Content is PdfDocumentView)
+                .ToList();
+
+            if (documentTabs.Count > 0)
+            {
+                var currentIndex = documentTabs.IndexOf(WorkspaceTabs.SelectedItem as TabItem);
+                var nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % documentTabs.Count;
+                WorkspaceTabs.SelectedItem = documentTabs[nextIndex];
+            }
+
             e.Handled = true;
         }
     }
