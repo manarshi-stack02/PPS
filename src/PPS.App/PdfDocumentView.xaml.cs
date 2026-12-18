@@ -274,6 +274,13 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void PdfDocumentView_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) != 0 && e.Key == Key.Z)
+        {
+            Undo_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key != Key.Space || IsTextInputFocused())
             return;
 
