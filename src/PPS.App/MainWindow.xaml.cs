@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<WorkspaceDocumentEntry> _recentDocuments = [];
     private readonly ObservableCollection<WorkspaceDocumentEntry> _bookmarks = [];
     private string _activeWorkspacePage = "Home";
+    private bool _isLoadingSettings;
 
     private static readonly string WorkspaceDataDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -34,26 +35,42 @@ public partial class MainWindow : Window
         BookmarksListBox.ItemsSource = _bookmarks;
 
         LoadWorkspaceState();
-        UpdateThemeButton();
+        InitializeSettingsControls();
+        UpdateSettingsThemeState();
         ShowWorkspacePage("Home");
     }
 
     private PdfDocumentView? ActiveDocumentView =>
         (DocumentTabs.SelectedItem as TabItem)?.Content as PdfDocumentView;
 
-    private void ToggleTheme_Click(object sender, RoutedEventArgs e)
+    private void InitializeSettingsControls()
     {
-        ThemeManager.Toggle();
-        UpdateThemeButton();
-    }
+        _isLoadingSettings = true;
+        try
+        {
+            DefaultZoomComboBox.SelectedItem = DefaultZoomComboBox.Items
+                .OfType<ComboBoxItem>()
+                .FirstOrDefault(item => string.Equals(
+                    item.Tag as string,
+                    ThemeManager.DefaultZoomPercent.ToString(),
+                    StringComparison.Ordinal));
 
-    private void UpdateThemeButton()
-    {
-        ThemeButton.Content = ThemeManager.IsDark
-            ? "Light theme"
-            : "Dark theme";
+            RecentDocumentsLimitComboBox.SelectedItem = RecentDocumentsLimitComboBox.Items
+                .OfType<ComboBoxItem>()
+                .FirstOrDefault(item => string.Equals(
+                    item.Tag as string,
+                    ThemeManager.RecentDocumentsLimit.ToString(),
+                    StringComparison.Ordinal));
 
-        UpdateSettingsThemeState();
+            RememberLastPageCheckBox.IsChecked = ThemeManager.RememberLastPage;
+            IncludeAnnotationsInPrintCheckBox.IsChecked = ThemeManager.IncludeAnnotationsInPrint;
+            FitToPageOnPrintCheckBox.IsChecked = ThemeManager.FitToPageOnPrint;
+            ConfirmBeforeOverwriteCheckBox.IsChecked = ThemeManager.ConfirmBeforeOverwrite;
+        }
+        finally
+        {
+            _isLoadingSettings = false;
+        }
     }
 
     private void UpdateSettingsThemeState()
@@ -75,15 +92,110 @@ public partial class MainWindow : Window
     private void ApplyLightTheme_Click(object sender, RoutedEventArgs e)
     {
         ThemeManager.Apply(false);
-        UpdateThemeButton();
+        UpdateSettingsThemeState();
         DocumentStatusText.Text = "Light appearance applied and saved";
     }
 
     private void ApplyDarkTheme_Click(object sender, RoutedEventArgs e)
     {
         ThemeManager.Apply(true);
-        UpdateThemeButton();
+        UpdateSettingsThemeState();
         DocumentStatusText.Text = "Dark appearance applied and saved";
+    }
+
+    private void DefaultZoom_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoadingSettings || DefaultZoomComboBox?.SelectedItem is not ComboBoxItem item ||
+            !int.TryParse(item.Tag as string, out var zoom))
+            return;
+
+        ThemeManager.SetDefaultZoomPercent(zoom);
+        DocumentStatusText.Text = $"Default PDF zoom set to {zoom}%";
+    }
+
+    private void RememberLastPage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isLoadingSettings)
+            return;
+
+        ThemeManager.SetRememberLastPage(RememberLastPageCheckBox.IsChecked == true);
+    }
+
+    private void IncludeAnnotationsInPrint_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isLoadingSettings)
+            return;
+
+        ThemeManager.SetIncludeAnnotationsInPrint(
+            IncludeAnnotationsInPrintCheckBox.IsChecked == true);
+    }
+
+    private void FitToPageOnPrint_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isLoadingSettings)
+            return;
+
+        ThemeManager.SetFitToPageOnPrint(FitToPageOnPrintCheckBox.IsChecked == true);
+    }
+
+    private void ConfirmBeforeOverwrite_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isLoadingSettings)
+            return;
+
+        ThemeManager.SetConfirmBeforeOverwrite(
+            ConfirmBeforeOverwriteCheckBox.IsChecked == true);
+    }
+
+    private void RecentDocumentsLimit_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoadingSettings ||
+            RecentDocumentsLimitComboBox?.SelectedItem is not ComboBoxItem item ||
+            !int.TryParse(item.Tag as string, out var limit))
+            return;
+
+        ThemeManager.SetRecentDocumentsLimit(limit);
+        while (_recentDocuments.Count > limit)
+            _recentDocuments.RemoveAt(_recentDocuments.Count - 1);
+
+        SaveWorkspaceState();
+        DocumentStatusText.Text = $"Recent documents limit set to {limit}";
+    }
+
+    private void ClearRecentDocuments_Click(object sender, RoutedEventArgs e)
+    {
+        var answer = MessageBox.Show(
+            this,
+            "Clear the recent documents list? This will not delete any PDF files or bookmarks.",
+            "Clear recent documents",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (answer != MessageBoxResult.Yes)
+            return;
+
+        _recentDocuments.Clear();
+        SaveWorkspaceState();
+        SelectedDocumentText.Text = "No recent document";
+        SelectedDocumentText.ToolTip = null;
+        DocumentStatusText.Text = "Recent documents history cleared";
+    }
+
+    private void ClearBookmarks_Click(object sender, RoutedEventArgs e)
+    {
+        var answer = MessageBox.Show(
+            this,
+            "Remove all PPS bookmarks? This will not delete any PDF files.",
+            "Clear bookmarks",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (answer != MessageBoxResult.Yes)
+            return;
+
+        _bookmarks.Clear();
+        SaveWorkspaceState();
+        DocumentStatusText.Text = "Bookmarks cleared";
     }
 
     private void ShowWorkspacePage(string page)
@@ -425,7 +537,7 @@ public partial class MainWindow : Window
 
         _recentDocuments.Insert(0, new WorkspaceDocumentEntry(path));
 
-        while (_recentDocuments.Count > 30)
+        while (_recentDocuments.Count > ThemeManager.RecentDocumentsLimit)
             _recentDocuments.RemoveAt(_recentDocuments.Count - 1);
 
         SaveWorkspaceState();
@@ -466,7 +578,7 @@ public partial class MainWindow : Window
             foreach (var path in state.RecentFiles
                          .Where(File.Exists)
                          .Distinct(StringComparer.OrdinalIgnoreCase)
-                         .Take(30))
+                         .Take(ThemeManager.RecentDocumentsLimit))
             {
                 _recentDocuments.Add(new WorkspaceDocumentEntry(path));
             }
