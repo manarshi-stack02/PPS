@@ -31,30 +31,68 @@ public partial class PdfDocumentView : UserControl, IDisposable
         CoverBorder
     }
 
+    private enum SelectionDragMode
+    {
+        None,
+        Move,
+        Resize
+    }
+
+    private enum ResizeHandle
+    {
+        None,
+        TopLeft,
+        Top,
+        TopRight,
+        Right,
+        BottomRight,
+        Bottom,
+        BottomLeft,
+        Left
+    }
+
+    private readonly record struct MarkupBounds(double Left, double Top, double Right, double Bottom)
+    {
+        public double Width => Math.Max(0, Right - Left);
+        public double Height => Math.Max(0, Bottom - Top);
+    }
+
     private readonly List<PdfMarkup> _markups = [];
+    private readonly Stack<List<PdfMarkup>> _undoSnapshots = [];
+
     private PdfDocumentSession? _session;
     private PdfRenderedPage? _renderedPage;
 
     private EditorTool _activeTool = EditorTool.Select;
-    private PdfMarkupShape _selectedCoverShape = PdfMarkupShape.Rectangle;
     private SampleTarget _sampleTarget = SampleTarget.None;
+    private SelectionDragMode _selectionDragMode = SelectionDragMode.None;
+    private ResizeHandle _activeResizeHandle = ResizeHandle.None;
 
+    private PdfMarkupShape _selectedCoverShape = PdfMarkupShape.Rectangle;
     private Color _highlightColor = Color.FromRgb(255, 255, 53);
     private Color _penColor = Color.FromRgb(220, 25, 45);
     private Color _coverFillColor = Colors.White;
     private Color _coverBorderColor = Colors.Black;
 
     private int _currentPage = 1;
+    private int _selectedMarkupIndex = -1;
+
     private bool _isBusy;
     private bool _isDirty;
     private bool _isDisposed;
-    private bool _isDragging;
+    private bool _isDrawing;
+    private bool _selectionChangedDuringDrag;
 
-    private Point _dragStart;
+    private Point _drawStart;
+    private Point _selectionDragStart;
+
     private Rectangle? _draftHighlight;
     private Shape? _draftCoverShape;
-    private Polyline? _draftPolyline;
+    private Polyline? _draftPenLine;
     private Polygon? _draftCoverPolygon;
+
+    private PdfMarkup? _selectionOriginalMarkup;
+    private List<PdfMarkup>? _selectionSnapshot;
 
     public string FilePath { get; }
     public bool IsDirty => _isDirty;
@@ -70,12 +108,12 @@ public partial class PdfDocumentView : UserControl, IDisposable
         DocumentNameText.Text = Path.GetFileName(FilePath);
 
         Loaded += PdfDocumentView_Loaded;
-        Unloaded += PdfDocumentView_Unloaded;
 
         SetTool(EditorTool.Select);
         UpdateColourButtons();
         UpdateActionButtons();
         BorderWidthText.Text = "0 pt";
+        PenWidthText.Text = $"{PenWidthSlider.Value:0.0} pt";
     }
 
     private async void PdfDocumentView_Loaded(object sender, RoutedEventArgs e)
@@ -101,24 +139,14 @@ public partial class PdfDocumentView : UserControl, IDisposable
         }
     }
 
-    private void PdfDocumentView_Unloaded(object sender, RoutedEventArgs e)
-    {
-        // The document session belongs to its tab and survives tab selection changes.
-    }
-
     public void SetEditorMode() => SetTool(EditorTool.Highlight);
-
     public void SaveChanges() => Save_Click(this, new RoutedEventArgs());
 
-    private async void PreviousPage_Click(object sender, RoutedEventArgs e)
-    {
+    private async void PreviousPage_Click(object sender, RoutedEventArgs e) =>
         await NavigateToPageAsync(_currentPage - 1);
-    }
 
-    private async void NextPage_Click(object sender, RoutedEventArgs e)
-    {
+    private async void NextPage_Click(object sender, RoutedEventArgs e) =>
         await NavigateToPageAsync(_currentPage + 1);
-    }
 
     private async Task NavigateToPageAsync(int pageNumber)
     {
@@ -132,6 +160,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
         {
             var page = await Task.Run(() => session.RenderPage(pageNumber));
             _currentPage = pageNumber;
+            _selectedMarkupIndex = -1;
             DisplayPage(page);
             PageScrollViewer.ScrollToTop();
             PageScrollViewer.ScrollToLeftEnd();
@@ -146,8 +175,11 @@ public partial class PdfDocumentView : UserControl, IDisposable
         }
     }
 
-    private async void ZoomOut_Click(object sender, RoutedEventArgs e) => await ChangeZoomAsync(-0.25);
-    private async void ZoomIn_Click(object sender, RoutedEventArgs e) => await ChangeZoomAsync(0.25);
+    private async void ZoomOut_Click(object sender, RoutedEventArgs e) =>
+        await ChangeZoomAsync(-0.25);
+
+    private async void ZoomIn_Click(object sender, RoutedEventArgs e) =>
+        await ChangeZoomAsync(0.25);
 
     private async Task ChangeZoomAsync(double change)
     {
@@ -203,6 +235,16 @@ public partial class PdfDocumentView : UserControl, IDisposable
         PenToolButton.Background = tool == EditorTool.Pen ? selectedBrush : idleBrush;
         CoverToolButton.Background = tool == EditorTool.Cover ? selectedBrush : idleBrush;
 
+        HighlightOptionsPanel.Visibility = tool == EditorTool.Highlight
+            ? Visibility.Visible : Visibility.Collapsed;
+        CoverOptionsPanel.Visibility = tool == EditorTool.Cover
+            ? Visibility.Visible : Visibility.Collapsed;
+        PenOptionsPanel.Visibility = tool == EditorTool.Pen
+            ? Visibility.Visible : Visibility.Collapsed;
+
+        SelectionCanvas.Visibility = tool == EditorTool.Select
+            ? Visibility.Visible : Visibility.Collapsed;
+
         AnnotationCanvas.Cursor = tool switch
         {
             EditorTool.Select => Cursors.Arrow,
@@ -212,25 +254,30 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
         ReaderStatusText.Text = tool switch
         {
-            EditorTool.Select => "Select tool · Ready",
-            EditorTool.Highlight => $"Highlight tool · {_highlightColor}",
-            EditorTool.Pen => "Mark tool · Drag to draw freehand",
-            EditorTool.Cover => "Cover tool · Choose a shape, fill colour and border, then drag on the page. Cover is visual only, not secure redaction.",
+            EditorTool.Select => "Selection tool · Select a mark to move or reshape it using the handles",
+            EditorTool.Highlight => $"Highlight layer · {ToHex(_highlightColor)} · Draw, then select to reshape",
+            EditorTool.Pen => $"Pen tool · {ToHex(_penColor)} · Draw freehand marks",
+            EditorTool.Cover => "Cover layer · Choose a shape, fill and border, then draw. Visual cover only; not secure redaction.",
             _ => "Ready"
         };
+
+        DrawSelectionHandles();
     }
+
+    // ---------------------------------------------------------------------
+    // Contextual highlight controls
+    // ---------------------------------------------------------------------
 
     private void HighlightQuickColor_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button button || button.Tag is not string hex)
-            return;
-
-        if (!TryParseColour(hex, out var color))
+        if (sender is not Button button || button.Tag is not string hex ||
+            !TryParseColour(hex, out var color))
             return;
 
         _highlightColor = color;
+        HighlightColourValueText.Text = ToHex(_highlightColor);
         SetTool(EditorTool.Highlight);
-        ReaderStatusText.Text = $"Highlight colour selected · {hex}";
+        ReaderStatusText.Text = $"Highlight colour · {ToHex(_highlightColor)}";
     }
 
     private void HighlightMoreColors_Click(object sender, RoutedEventArgs e)
@@ -240,9 +287,14 @@ public partial class PdfDocumentView : UserControl, IDisposable
             return;
 
         _highlightColor = selected.Value;
+        HighlightColourValueText.Text = ToHex(_highlightColor);
         SetTool(EditorTool.Highlight);
-        ReaderStatusText.Text = $"Custom highlight colour selected · {ToHex(_highlightColor)}";
+        ReaderStatusText.Text = $"Custom highlight colour · {ToHex(_highlightColor)}";
     }
+
+    // ---------------------------------------------------------------------
+    // Contextual cover controls
+    // ---------------------------------------------------------------------
 
     private void CoverShape_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -264,7 +316,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
         _coverFillColor = selected.Value;
         UpdateColourButtons();
-        ReaderStatusText.Text = $"Cover fill colour · {ToHex(_coverFillColor)}";
+        ReaderStatusText.Text = $"Cover fill · {ToHex(_coverFillColor)}";
     }
 
     private void BorderColor_Click(object sender, RoutedEventArgs e)
@@ -275,7 +327,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
         _coverBorderColor = selected.Value;
         UpdateColourButtons();
-        ReaderStatusText.Text = $"Cover border colour · {ToHex(_coverBorderColor)}";
+        ReaderStatusText.Text = $"Cover border · {ToHex(_coverBorderColor)}";
     }
 
     private void SampleFillColor_Click(object sender, RoutedEventArgs e)
@@ -288,7 +340,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
         _sampleTarget = SampleTarget.CoverFill;
         AnnotationCanvas.Cursor = Cursors.Cross;
-        ReaderStatusText.Text = "Colour picker active · Click the PDF page to sample a cover fill colour.";
+        ReaderStatusText.Text = "Colour picker · Click any point on the visible PDF page to sample the cover fill.";
     }
 
     private void SampleBorderColor_Click(object sender, RoutedEventArgs e)
@@ -301,13 +353,34 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
         _sampleTarget = SampleTarget.CoverBorder;
         AnnotationCanvas.Cursor = Cursors.Cross;
-        ReaderStatusText.Text = "Colour picker active · Click the PDF page to sample a cover border colour.";
+        ReaderStatusText.Text = "Colour picker · Click any point on the visible PDF page to sample the cover border.";
     }
 
     private void BorderWidth_Slider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (BorderWidthText != null)
             BorderWidthText.Text = $"{BorderWidthSlider.Value:0} pt";
+    }
+
+    // ---------------------------------------------------------------------
+    // Contextual pen controls
+    // ---------------------------------------------------------------------
+
+    private void PenColor_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = ChooseColor(_penColor);
+        if (selected is null)
+            return;
+
+        _penColor = selected.Value;
+        PenColorButton.Content = CreateColourButtonContent(_penColor, "Pen");
+        ReaderStatusText.Text = $"Pen colour · {ToHex(_penColor)}";
+    }
+
+    private void PenWidth_Slider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (PenWidthText != null && PenWidthSlider != null)
+            PenWidthText.Text = $"{PenWidthSlider.Value:0.0} pt";
     }
 
     private Color? ChooseColor(Color initialColor)
@@ -327,6 +400,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
         FillColorButton.Content = CreateColourButtonContent(_coverFillColor, "Fill");
         BorderColorButton.Content = CreateColourButtonContent(_coverBorderColor, "Border");
+        PenColorButton.Content = CreateColourButtonContent(_penColor, "Pen");
     }
 
     private static StackPanel CreateColourButtonContent(Color color, string label)
@@ -336,6 +410,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
             Orientation = Orientation.Horizontal,
             VerticalAlignment = VerticalAlignment.Center
         };
+
         panel.Children.Add(new Border
         {
             Width = 15,
@@ -346,17 +421,23 @@ public partial class PdfDocumentView : UserControl, IDisposable
             BorderThickness = new Thickness(0.7),
             Margin = new Thickness(0, 0, 5, 0)
         });
+
         panel.Children.Add(new TextBlock
         {
             Text = label,
             VerticalAlignment = VerticalAlignment.Center
         });
+
         return panel;
     }
 
+    // ---------------------------------------------------------------------
+    // Drawing tools
+    // ---------------------------------------------------------------------
+
     private void AnnotationCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (_session == null || _isBusy)
+        if (_session == null || _isBusy || _activeTool == EditorTool.Select)
             return;
 
         var point = e.GetPosition(AnnotationCanvas);
@@ -368,48 +449,52 @@ public partial class PdfDocumentView : UserControl, IDisposable
             return;
         }
 
-        if (_activeTool == EditorTool.Select)
-            return;
-
-        _dragStart = point;
-        _isDragging = true;
+        _drawStart = point;
+        _isDrawing = true;
         AnnotationCanvas.CaptureMouse();
 
         if (_activeTool == EditorTool.Pen)
         {
-            _draftPolyline = new Polyline
+            _draftPenLine = new Polyline
             {
                 Stroke = new SolidColorBrush(_penColor),
-                StrokeThickness = 3,
+                StrokeThickness = BorderWidthToPixels(PenWidthSlider.Value),
                 StrokeLineJoin = PenLineJoin.Round,
                 StrokeStartLineCap = PenLineCap.Round,
                 StrokeEndLineCap = PenLineCap.Round
             };
-            _draftPolyline.Points.Add(_dragStart);
-            AnnotationCanvas.Children.Add(_draftPolyline);
-        }
-        else if (_selectedCoverShape == PdfMarkupShape.Freehand)
-        {
-            _draftCoverPolygon = CreateCoverPolygon();
-            _draftCoverPolygon.Points.Add(_dragStart);
-            AnnotationCanvas.Children.Add(_draftCoverPolygon);
+            _draftPenLine.Points.Add(_drawStart);
+            AnnotationCanvas.Children.Add(_draftPenLine);
         }
         else if (_activeTool == EditorTool.Highlight)
         {
             _draftHighlight = new Rectangle
             {
-                Fill = new SolidColorBrush(Color.FromArgb(105, _highlightColor.R, _highlightColor.G, _highlightColor.B)),
+                Fill = new SolidColorBrush(Color.FromArgb(
+                    105, _highlightColor.R, _highlightColor.G, _highlightColor.B)),
                 StrokeThickness = 0
             };
-            Canvas.SetLeft(_draftHighlight, _dragStart.X);
-            Canvas.SetTop(_draftHighlight, _dragStart.Y);
+
+            Canvas.SetLeft(_draftHighlight, _drawStart.X);
+            Canvas.SetTop(_draftHighlight, _drawStart.Y);
             AnnotationCanvas.Children.Add(_draftHighlight);
+        }
+        else if (_selectedCoverShape == PdfMarkupShape.Freehand)
+        {
+            _draftCoverPolygon = CreateCoverPolygon();
+            _draftCoverPolygon.Points.Add(_drawStart);
+            AnnotationCanvas.Children.Add(_draftCoverPolygon);
         }
         else
         {
-            _draftCoverShape = CreateCoverShape(_selectedCoverShape, _coverFillColor, _coverBorderColor, BorderWidthSlider.Value);
-            Canvas.SetLeft(_draftCoverShape, _dragStart.X);
-            Canvas.SetTop(_draftCoverShape, _dragStart.Y);
+            _draftCoverShape = CreateCoverShape(
+                _selectedCoverShape,
+                _coverFillColor,
+                _coverBorderColor,
+                BorderWidthSlider.Value);
+
+            Canvas.SetLeft(_draftCoverShape, _drawStart.X);
+            Canvas.SetTop(_draftCoverShape, _drawStart.Y);
             AnnotationCanvas.Children.Add(_draftCoverShape);
         }
 
@@ -424,86 +509,74 @@ public partial class PdfDocumentView : UserControl, IDisposable
             return;
         }
 
-        if (!_isDragging || _session == null)
+        if (!_isDrawing || _session == null)
             return;
 
         var current = e.GetPosition(AnnotationCanvas);
 
-        if (_activeTool == EditorTool.Pen && _draftPolyline != null)
+        if (_activeTool == EditorTool.Pen && _draftPenLine != null)
         {
-            _draftPolyline.Points.Add(current);
+            AddPointIfMoved(_draftPenLine.Points, current, 1.5);
         }
-        else if (_activeTool == EditorTool.Cover && _selectedCoverShape == PdfMarkupShape.Freehand && _draftCoverPolygon != null)
+        else if (_activeTool == EditorTool.Highlight && _draftHighlight != null)
         {
-            _draftCoverPolygon.Points.Add(current);
+            UpdateDraftRectangle(current);
         }
-        else
+        else if (_activeTool == EditorTool.Cover &&
+                 _selectedCoverShape == PdfMarkupShape.Freehand &&
+                 _draftCoverPolygon != null)
         {
-            UpdateDraftShape(current);
+            AddPointIfMoved(_draftCoverPolygon.Points, current, 2.0);
+
+            // Close automatically when the stroke returns to its starting point.
+            if (_draftCoverPolygon.Points.Count >= 5 &&
+                Distance(current, _drawStart) <= 14)
+            {
+                CommitFreehandCover();
+            }
+        }
+        else if (_draftCoverShape != null)
+        {
+            UpdateDraftCoverShape(current);
         }
     }
 
     private void AnnotationCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (!_isDragging || _session == null)
+        if (!_isDrawing || _session == null)
             return;
 
         var end = e.GetPosition(AnnotationCanvas);
-        _isDragging = false;
+        _isDrawing = false;
         AnnotationCanvas.ReleaseMouseCapture();
 
         var pointScale = 72.0 / (96.0 * _session.Zoom);
 
-        if (_activeTool == EditorTool.Pen && _draftPolyline != null)
+        if (_activeTool == EditorTool.Pen && _draftPenLine != null)
         {
-            var points = _draftPolyline.Points
+            var points = _draftPenLine.Points
                 .Select(point => new PdfMarkupPoint(point.X * pointScale, point.Y * pointScale))
                 .ToArray();
 
-            if (points.Length > 1)
+            if (points.Length >= 2)
             {
-                _markups.Add(new PdfMarkup(
-                    _currentPage,
-                    PdfMarkupKind.Pen,
-                    0, 0, 0, 0,
-                    points)
+                AddMarkup(new PdfMarkup(
+                    _currentPage, PdfMarkupKind.Pen,
+                    0, 0, 0, 0, points)
                 {
                     BorderArgb = ToArgb(_penColor),
-                    PenWidth = 2.4
+                    PenWidth = PenWidthSlider.Value
                 });
-                MarkDocumentDirty();
-            }
-        }
-        else if (_activeTool == EditorTool.Cover && _selectedCoverShape == PdfMarkupShape.Freehand && _draftCoverPolygon != null)
-        {
-            var points = _draftCoverPolygon.Points
-                .Select(point => new PdfMarkupPoint(point.X * pointScale, point.Y * pointScale))
-                .ToArray();
-
-            if (points.Length >= 3)
-            {
-                _markups.Add(new PdfMarkup(
-                    _currentPage,
-                    PdfMarkupKind.CoverPen,
-                    0, 0, 0, 0,
-                    points)
-                {
-                    Shape = PdfMarkupShape.Freehand,
-                    FillArgb = ToArgb(_coverFillColor),
-                    BorderArgb = ToArgb(_coverBorderColor),
-                    BorderWidth = BorderWidthSlider.Value
-                });
-                MarkDocumentDirty();
             }
         }
         else if (_activeTool == EditorTool.Highlight && _draftHighlight != null)
         {
-            var bounds = GetDragBounds(_dragStart, end, false);
+            var bounds = GetDragBounds(_drawStart, end, false);
+
             if (bounds.Width >= 3 && bounds.Height >= 3)
             {
-                _markups.Add(new PdfMarkup(
-                    _currentPage,
-                    PdfMarkupKind.Highlight,
+                AddMarkup(new PdfMarkup(
+                    _currentPage, PdfMarkupKind.Highlight,
                     bounds.Left * pointScale,
                     bounds.Top * pointScale,
                     bounds.Width * pointScale,
@@ -512,19 +585,26 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 {
                     FillArgb = ToArgb(_highlightColor, 105)
                 });
-                MarkDocumentDirty();
             }
+        }
+        else if (_activeTool == EditorTool.Cover &&
+                 _selectedCoverShape == PdfMarkupShape.Freehand &&
+                 _draftCoverPolygon != null)
+        {
+            // A Polygon is closed automatically from the final point back to the first.
+            CommitFreehandCover();
+            e.Handled = true;
+            return;
         }
         else if (_activeTool == EditorTool.Cover && _draftCoverShape != null)
         {
-            var makeSquare = _selectedCoverShape is PdfMarkupShape.Square or PdfMarkupShape.Circle;
-            var bounds = GetDragBounds(_dragStart, end, makeSquare);
+            var preserveSquare = IsSquareShape(_selectedCoverShape);
+            var bounds = GetDragBounds(_drawStart, end, preserveSquare);
 
             if (bounds.Width >= 3 && bounds.Height >= 3)
             {
-                _markups.Add(new PdfMarkup(
-                    _currentPage,
-                    PdfMarkupKind.Cover,
+                AddMarkup(new PdfMarkup(
+                    _currentPage, PdfMarkupKind.Cover,
                     bounds.Left * pointScale,
                     bounds.Top * pointScale,
                     bounds.Width * pointScale,
@@ -536,7 +616,6 @@ public partial class PdfDocumentView : UserControl, IDisposable
                     BorderArgb = ToArgb(_coverBorderColor),
                     BorderWidth = BorderWidthSlider.Value
                 });
-                MarkDocumentDirty();
             }
         }
 
@@ -545,38 +624,102 @@ public partial class PdfDocumentView : UserControl, IDisposable
         UpdateActionButtons();
     }
 
-    private void UpdateDraftShape(Point current)
+    private void CommitFreehandCover()
     {
-        if (_draftHighlight != null)
+        if (_draftCoverPolygon == null || _session == null)
+            return;
+
+        var visualPoints = _draftCoverPolygon.Points.ToList();
+        if (visualPoints.Count > 1 && Distance(visualPoints[0], visualPoints[^1]) <= 14)
+            visualPoints.RemoveAt(visualPoints.Count - 1);
+
+        if (visualPoints.Count < 3)
         {
-            var bounds = GetDragBounds(_dragStart, current, false);
-            Canvas.SetLeft(_draftHighlight, bounds.Left);
-            Canvas.SetTop(_draftHighlight, bounds.Top);
-            _draftHighlight.Width = bounds.Width;
-            _draftHighlight.Height = bounds.Height;
+            _isDrawing = false;
+            AnnotationCanvas.ReleaseMouseCapture();
+            ClearDraftShapes();
+            DrawMarkupsForCurrentPage();
             return;
         }
 
+        var pointScale = 72.0 / (96.0 * _session.Zoom);
+        var pdfPoints = visualPoints
+            .Select(point => new PdfMarkupPoint(point.X * pointScale, point.Y * pointScale))
+            .ToArray();
+
+        var left = pdfPoints.Min(point => point.X);
+        var top = pdfPoints.Min(point => point.Y);
+        var right = pdfPoints.Max(point => point.X);
+        var bottom = pdfPoints.Max(point => point.Y);
+
+        _isDrawing = false;
+        AnnotationCanvas.ReleaseMouseCapture();
+
+        AddMarkup(new PdfMarkup(
+            _currentPage, PdfMarkupKind.CoverPen,
+            left, top, right - left, bottom - top, pdfPoints)
+        {
+            Shape = PdfMarkupShape.Freehand,
+            FillArgb = ToArgb(_coverFillColor),
+            BorderArgb = ToArgb(_coverBorderColor),
+            BorderWidth = BorderWidthSlider.Value
+        });
+
+        ClearDraftShapes();
+        DrawMarkupsForCurrentPage();
+        ReaderStatusText.Text = "Closed freehand cover layer · Select it to reshape";
+    }
+
+    private static void AddPointIfMoved(PointCollection points, Point current, double minimumDistance)
+    {
+        if (points.Count == 0 || Distance(points[^1], current) >= minimumDistance)
+            points.Add(current);
+    }
+
+    private static double Distance(Point first, Point second)
+    {
+        var dx = second.X - first.X;
+        var dy = second.Y - first.Y;
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
+
+    private void UpdateDraftRectangle(Point current)
+    {
+        if (_draftHighlight == null)
+            return;
+
+        var bounds = GetDragBounds(_drawStart, current, false);
+        Canvas.SetLeft(_draftHighlight, bounds.Left);
+        Canvas.SetTop(_draftHighlight, bounds.Top);
+        _draftHighlight.Width = bounds.Width;
+        _draftHighlight.Height = bounds.Height;
+    }
+
+    private void UpdateDraftCoverShape(Point current)
+    {
         if (_draftCoverShape == null)
             return;
 
-        var makeSquare = _selectedCoverShape is PdfMarkupShape.Square or PdfMarkupShape.Circle;
-        var coverBounds = GetDragBounds(_dragStart, current, makeSquare);
+        var bounds = GetDragBounds(_drawStart, current, IsSquareShape(_selectedCoverShape));
 
-        Canvas.SetLeft(_draftCoverShape, coverBounds.Left);
-        Canvas.SetTop(_draftCoverShape, coverBounds.Top);
-        _draftCoverShape.Width = coverBounds.Width;
-        _draftCoverShape.Height = coverBounds.Height;
+        Canvas.SetLeft(_draftCoverShape, bounds.Left);
+        Canvas.SetTop(_draftCoverShape, bounds.Top);
+        _draftCoverShape.Width = bounds.Width;
+        _draftCoverShape.Height = bounds.Height;
 
-        if (_draftCoverShape is Polygon polygon && _selectedCoverShape == PdfMarkupShape.Trapezium)
-            polygon.Points = CreateTrapeziumPoints(coverBounds.Width, coverBounds.Height);
+        if (_draftCoverShape is Polygon polygon &&
+            _selectedCoverShape == PdfMarkupShape.Trapezium)
+        {
+            polygon.Points = CreateTrapeziumPoints(bounds.Width, bounds.Height);
+        }
     }
 
     private Polygon CreateCoverPolygon()
     {
-        var polygon = new Polygon
+        return new Polygon
         {
-            Fill = new SolidColorBrush(_coverFillColor),
+            Fill = new SolidColorBrush(Color.FromArgb(
+                215, _coverFillColor.R, _coverFillColor.G, _coverFillColor.B)),
             Stroke = BorderWidthSlider.Value > 0
                 ? new SolidColorBrush(_coverBorderColor)
                 : Brushes.Transparent,
@@ -585,16 +728,20 @@ public partial class PdfDocumentView : UserControl, IDisposable
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round
         };
-        return polygon;
     }
 
-    private Shape CreateCoverShape(PdfMarkupShape shape, Color fill, Color border, double borderWidth)
+    private Shape CreateCoverShape(
+        PdfMarkupShape shape,
+        Color fill,
+        Color border,
+        double borderWidth)
     {
         Shape visual = shape switch
         {
             PdfMarkupShape.Circle => new Ellipse(),
             PdfMarkupShape.Trapezium => new Polygon(),
-            PdfMarkupShape.RoundedRectangle => new Rectangle { RadiusX = 14, RadiusY = 14 },
+            PdfMarkupShape.RoundedRectangle or PdfMarkupShape.RoundedSquare =>
+                new Rectangle { RadiusX = 14, RadiusY = 14 },
             _ => new Rectangle()
         };
 
@@ -604,9 +751,13 @@ public partial class PdfDocumentView : UserControl, IDisposable
             : Brushes.Transparent;
         visual.StrokeThickness = BorderWidthToPixels(borderWidth);
         visual.StrokeLineJoin = PenLineJoin.Round;
-
         return visual;
     }
+
+    private static bool IsSquareShape(PdfMarkupShape shape) =>
+        shape is PdfMarkupShape.Square or
+                 PdfMarkupShape.RoundedSquare or
+                 PdfMarkupShape.Circle;
 
     private static PointCollection CreateTrapeziumPoints(double width, double height)
     {
@@ -623,12 +774,15 @@ public partial class PdfDocumentView : UserControl, IDisposable
     private double BorderWidthToPixels(double points) =>
         points * (96.0 * (_session?.Zoom ?? 1.0) / 72.0);
 
-    private static (double Left, double Top, double Width, double Height) GetDragBounds(Point start, Point end, bool square)
+    private static (double Left, double Top, double Width, double Height) GetDragBounds(
+        Point start,
+        Point end,
+        bool square)
     {
-        var deltaX = end.X - start.X;
-        var deltaY = end.Y - start.Y;
-        var width = Math.Abs(deltaX);
-        var height = Math.Abs(deltaY);
+        var dx = end.X - start.X;
+        var dy = end.Y - start.Y;
+        var width = Math.Abs(dx);
+        var height = Math.Abs(dy);
 
         if (square)
         {
@@ -637,51 +791,553 @@ public partial class PdfDocumentView : UserControl, IDisposable
             height = size;
         }
 
-        var left = deltaX < 0 ? start.X - (square ? width : 0) : start.X;
-        var top = deltaY < 0 ? start.Y - (square ? height : 0) : start.Y;
-
-        if (!square)
-        {
-            left = Math.Min(start.X, end.X);
-            top = Math.Min(start.Y, end.Y);
-        }
+        var left = Math.Min(start.X, end.X);
+        var top = Math.Min(start.Y, end.Y);
 
         return (left, top, width, height);
     }
 
-    private void SampleColourAt(Point point)
+    // ---------------------------------------------------------------------
+    // Selection layer: move, resize and reshape any existing mark
+    // ---------------------------------------------------------------------
+
+    private void SelectionCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        var page = _renderedPage;
-        if (page == null)
+        if (_activeTool != EditorTool.Select || _session == null || _isBusy)
             return;
 
-        var x = Math.Clamp((int)Math.Round(point.X), 0, page.PixelWidth - 1);
-        var y = Math.Clamp((int)Math.Round(point.Y), 0, page.PixelHeight - 1);
-        var offset = checked(y * page.Stride + x * 4);
+        var point = e.GetPosition(SelectionCanvas);
+        var handle = _selectedMarkupIndex >= 0
+            ? GetSelectionHandle(point, GetSelectedBoundsPixels())
+            : ResizeHandle.None;
 
-        if (offset < 0 || offset + 3 >= page.BgraPixels.Length)
+        var targetIndex = handle != ResizeHandle.None
+            ? _selectedMarkupIndex
+            : FindMarkupAt(point);
+
+        if (targetIndex < 0)
+        {
+            _selectedMarkupIndex = -1;
+            _selectionDragMode = SelectionDragMode.None;
+            DrawSelectionHandles();
+            ReaderStatusText.Text = "No mark selected · Click a highlight or cover to select it";
+            e.Handled = true;
             return;
-
-        var b = page.BgraPixels[offset];
-        var g = page.BgraPixels[offset + 1];
-        var r = page.BgraPixels[offset + 2];
-        var sampled = Color.FromRgb(r, g, b);
-
-        if (_sampleTarget == SampleTarget.CoverFill)
-        {
-            _coverFillColor = sampled;
-            ReaderStatusText.Text = $"Sampled cover fill colour · {ToHex(sampled)}";
-        }
-        else if (_sampleTarget == SampleTarget.CoverBorder)
-        {
-            _coverBorderColor = sampled;
-            ReaderStatusText.Text = $"Sampled cover border colour · {ToHex(sampled)}";
         }
 
-        _sampleTarget = SampleTarget.None;
-        AnnotationCanvas.Cursor = _activeTool == EditorTool.Select ? Cursors.Arrow : Cursors.Cross;
-        UpdateColourButtons();
+        _selectedMarkupIndex = targetIndex;
+        _selectionOriginalMarkup = CloneMarkup(_markups[targetIndex]);
+        _selectionSnapshot = CloneMarkups();
+        _selectionDragStart = point;
+        _activeResizeHandle = handle;
+        _selectionDragMode = handle == ResizeHandle.None
+            ? SelectionDragMode.Move
+            : SelectionDragMode.Resize;
+        _selectionChangedDuringDrag = false;
+
+        SelectionCanvas.CaptureMouse();
+        DrawSelectionHandles();
+
+        ReaderStatusText.Text = _selectionDragMode == SelectionDragMode.Resize
+            ? "Reshape layer · Drag a selection handle"
+            : "Selected layer · Drag to move, or drag a handle to reshape";
+
+        e.Handled = true;
     }
+
+    private void SelectionCanvas_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_activeTool != EditorTool.Select ||
+            _selectionDragMode == SelectionDragMode.None ||
+            _selectionOriginalMarkup == null ||
+            _selectionSnapshot == null ||
+            _selectedMarkupIndex < 0 ||
+            _session == null)
+            return;
+
+        var current = e.GetPosition(SelectionCanvas);
+        var pointScale = 72.0 / (96.0 * _session.Zoom);
+        var dx = (current.X - _selectionDragStart.X) * pointScale;
+        var dy = (current.Y - _selectionDragStart.Y) * pointScale;
+
+        PdfMarkup updated;
+
+        if (_selectionDragMode == SelectionDragMode.Move)
+        {
+            updated = TranslateMarkup(_selectionOriginalMarkup, dx, dy);
+        }
+        else
+        {
+            updated = ResizeMarkup(
+                _selectionOriginalMarkup,
+                _activeResizeHandle,
+                _selectionDragStart,
+                current,
+                pointScale);
+        }
+
+        _markups[_selectedMarkupIndex] = updated;
+        _selectionChangedDuringDrag = !MarkupEquals(_selectionOriginalMarkup, updated);
+
+        DrawMarkupsForCurrentPage();
+        DrawSelectionHandles();
+    }
+
+    private void SelectionCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_selectionDragMode == SelectionDragMode.None)
+            return;
+
+        SelectionCanvas.ReleaseMouseCapture();
+
+        if (_selectionChangedDuringDrag && _selectionSnapshot != null)
+        {
+            _undoSnapshots.Push(_selectionSnapshot);
+            _isDirty = true;
+            DirtyChanged?.Invoke(this, EventArgs.Empty);
+            ReaderStatusText.Text = "Layer reshaped · Move or resize again, undo, or save";
+        }
+
+        _selectionDragMode = SelectionDragMode.None;
+        _activeResizeHandle = ResizeHandle.None;
+        _selectionOriginalMarkup = null;
+        _selectionSnapshot = null;
+        _selectionChangedDuringDrag = false;
+
+        UpdateActionButtons();
+        DrawSelectionHandles();
+        e.Handled = true;
+    }
+
+    private int FindMarkupAt(Point point)
+    {
+        for (var index = _markups.Count - 1; index >= 0; index--)
+        {
+            var markup = _markups[index];
+            if (markup.PageNumber != _currentPage)
+                continue;
+
+            var bounds = MarkupBoundsToPixels(markup);
+            const double tolerance = 5;
+
+            if (point.X >= bounds.Left - tolerance &&
+                point.X <= bounds.Right + tolerance &&
+                point.Y >= bounds.Top - tolerance &&
+                point.Y <= bounds.Bottom + tolerance)
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    private MarkupBounds GetSelectedBoundsPixels()
+    {
+        if (_selectedMarkupIndex < 0 || _selectedMarkupIndex >= _markups.Count)
+            return new MarkupBounds(0, 0, 0, 0);
+
+        return MarkupBoundsToPixels(_markups[_selectedMarkupIndex]);
+    }
+
+    private MarkupBounds MarkupBoundsToPixels(PdfMarkup markup)
+    {
+        var bounds = GetMarkupBounds(markup);
+        var scale = (96.0 * (_session?.Zoom ?? 1.0)) / 72.0;
+
+        return new MarkupBounds(
+            bounds.Left * scale,
+            bounds.Top * scale,
+            bounds.Right * scale,
+            bounds.Bottom * scale);
+    }
+
+    private static MarkupBounds GetMarkupBounds(PdfMarkup markup)
+    {
+        if (markup.Width > 0.001 || markup.Height > 0.001)
+        {
+            return new MarkupBounds(
+                markup.X,
+                markup.Y,
+                markup.X + markup.Width,
+                markup.Y + markup.Height);
+        }
+
+        if (markup.Points.Count > 0)
+        {
+            return new MarkupBounds(
+                markup.Points.Min(point => point.X),
+                markup.Points.Min(point => point.Y),
+                markup.Points.Max(point => point.X),
+                markup.Points.Max(point => point.Y));
+        }
+
+        return new MarkupBounds(markup.X, markup.Y, markup.X, markup.Y);
+    }
+
+    private static ResizeHandle GetSelectionHandle(Point point, MarkupBounds bounds)
+    {
+        const double radius = 8;
+        var middleX = (bounds.Left + bounds.Right) / 2;
+        var middleY = (bounds.Top + bounds.Bottom) / 2;
+
+        var handles = new[]
+        {
+            (ResizeHandle.TopLeft, new Point(bounds.Left, bounds.Top)),
+            (ResizeHandle.Top, new Point(middleX, bounds.Top)),
+            (ResizeHandle.TopRight, new Point(bounds.Right, bounds.Top)),
+            (ResizeHandle.Right, new Point(bounds.Right, middleY)),
+            (ResizeHandle.BottomRight, new Point(bounds.Right, bounds.Bottom)),
+            (ResizeHandle.Bottom, new Point(middleX, bounds.Bottom)),
+            (ResizeHandle.BottomLeft, new Point(bounds.Left, bounds.Bottom)),
+            (ResizeHandle.Left, new Point(bounds.Left, middleY))
+        };
+
+        foreach (var (handle, center) in handles)
+        {
+            if (Math.Abs(point.X - center.X) <= radius &&
+                Math.Abs(point.Y - center.Y) <= radius)
+                return handle;
+        }
+
+        return ResizeHandle.None;
+    }
+
+    private void DrawSelectionHandles()
+    {
+        if (SelectionCanvas == null)
+            return;
+
+        SelectionCanvas.Children.Clear();
+
+        if (_activeTool != EditorTool.Select ||
+            _selectedMarkupIndex < 0 ||
+            _selectedMarkupIndex >= _markups.Count ||
+            _markups[_selectedMarkupIndex].PageNumber != _currentPage ||
+            _session == null)
+            return;
+
+        var bounds = GetSelectedBoundsPixels();
+        if (bounds.Width < 1 || bounds.Height < 1)
+            return;
+
+        var outline = new Rectangle
+        {
+            Width = bounds.Width,
+            Height = bounds.Height,
+            Fill = Brushes.Transparent,
+            Stroke = (Brush)FindResource("AccentBrush"),
+            StrokeThickness = 1.2,
+            StrokeDashArray = new DoubleCollection { 4, 2 },
+            IsHitTestVisible = false
+        };
+        Canvas.SetLeft(outline, bounds.Left);
+        Canvas.SetTop(outline, bounds.Top);
+        SelectionCanvas.Children.Add(outline);
+
+        const double handleSize = 8;
+        var middleX = (bounds.Left + bounds.Right) / 2;
+        var middleY = (bounds.Top + bounds.Bottom) / 2;
+
+        var centers = new[]
+        {
+            new Point(bounds.Left, bounds.Top),
+            new Point(middleX, bounds.Top),
+            new Point(bounds.Right, bounds.Top),
+            new Point(bounds.Right, middleY),
+            new Point(bounds.Right, bounds.Bottom),
+            new Point(middleX, bounds.Bottom),
+            new Point(bounds.Left, bounds.Bottom),
+            new Point(bounds.Left, middleY)
+        };
+
+        foreach (var center in centers)
+        {
+            var handle = new Rectangle
+            {
+                Width = handleSize,
+                Height = handleSize,
+                Fill = Brushes.White,
+                Stroke = (Brush)FindResource("AccentBrush"),
+                StrokeThickness = 1.2,
+                IsHitTestVisible = false
+            };
+
+            Canvas.SetLeft(handle, center.X - handleSize / 2);
+            Canvas.SetTop(handle, center.Y - handleSize / 2);
+            SelectionCanvas.Children.Add(handle);
+        }
+    }
+
+    private static PdfMarkup TranslateMarkup(PdfMarkup original, double dx, double dy)
+    {
+        var bounds = GetMarkupBounds(original);
+
+        var points = original.Points
+            .Select(point => new PdfMarkupPoint(point.X + dx, point.Y + dy))
+            .ToArray();
+
+        return original with
+        {
+            X = bounds.Left + dx,
+            Y = bounds.Top + dy,
+            Width = bounds.Width,
+            Height = bounds.Height,
+            Points = points
+        };
+    }
+
+    private PdfMarkup ResizeMarkup(
+        PdfMarkup original,
+        ResizeHandle handle,
+        Point dragStart,
+        Point current,
+        double pointScale)
+    {
+        var bounds = GetMarkupBounds(original);
+        var startX = dragStart.X * pointScale;
+        var startY = dragStart.Y * pointScale;
+        var currentX = current.X * pointScale;
+        var currentY = current.Y * pointScale;
+
+        var left = bounds.Left;
+        var top = bounds.Top;
+        var right = bounds.Right;
+        var bottom = bounds.Bottom;
+
+        const double minimumSize = 2;
+
+        var horizontalDelta = currentX - startX;
+        var verticalDelta = currentY - startY;
+
+        if (handle is ResizeHandle.Left or ResizeHandle.TopLeft or ResizeHandle.BottomLeft)
+            left = Math.Min(right - minimumSize, bounds.Left + horizontalDelta);
+        if (handle is ResizeHandle.Right or ResizeHandle.TopRight or ResizeHandle.BottomRight)
+            right = Math.Max(left + minimumSize, bounds.Right + horizontalDelta);
+        if (handle is ResizeHandle.Top or ResizeHandle.TopLeft or ResizeHandle.TopRight)
+            top = Math.Min(bottom - minimumSize, bounds.Top + verticalDelta);
+        if (handle is ResizeHandle.Bottom or ResizeHandle.BottomLeft or ResizeHandle.BottomRight)
+            bottom = Math.Max(top + minimumSize, bounds.Bottom + verticalDelta);
+
+        if (IsSquareShape(original.Shape) && original.Kind == PdfMarkupKind.Cover)
+        {
+            var size = Math.Max(right - left, bottom - top);
+            var centerX = handle is ResizeHandle.Left or ResizeHandle.TopLeft or ResizeHandle.BottomLeft
+                ? right - size
+                : left;
+            var centerY = handle is ResizeHandle.Top or ResizeHandle.TopLeft or ResizeHandle.TopRight
+                ? bottom - size
+                : top;
+
+            left = centerX;
+            top = centerY;
+            right = centerX + size;
+            bottom = centerY + size;
+        }
+
+        var newBounds = new MarkupBounds(left, top, right, bottom);
+        return TransformMarkup(original, bounds, newBounds);
+    }
+
+    private static PdfMarkup TransformMarkup(
+        PdfMarkup original,
+        MarkupBounds oldBounds,
+        MarkupBounds newBounds)
+    {
+        var scaleX = oldBounds.Width > 0.001
+            ? newBounds.Width / oldBounds.Width
+            : 1.0;
+        var scaleY = oldBounds.Height > 0.001
+            ? newBounds.Height / oldBounds.Height
+            : 1.0;
+
+        var points = original.Points
+            .Select(point => new PdfMarkupPoint(
+                newBounds.Left + (point.X - oldBounds.Left) * scaleX,
+                newBounds.Top + (point.Y - oldBounds.Top) * scaleY))
+            .ToArray();
+
+        return original with
+        {
+            X = newBounds.Left,
+            Y = newBounds.Top,
+            Width = newBounds.Width,
+            Height = newBounds.Height,
+            Points = points
+        };
+    }
+
+    private List<PdfMarkup> CloneMarkups() =>
+        _markups.Select(CloneMarkup).ToList();
+
+    private static PdfMarkup CloneMarkup(PdfMarkup markup) =>
+        markup with { Points = markup.Points.ToArray() };
+
+    private static bool MarkupEquals(PdfMarkup first, PdfMarkup second)
+    {
+        return first.PageNumber == second.PageNumber &&
+               first.Kind == second.Kind &&
+               Math.Abs(first.X - second.X) < 0.001 &&
+               Math.Abs(first.Y - second.Y) < 0.001 &&
+               Math.Abs(first.Width - second.Width) < 0.001 &&
+               Math.Abs(first.Height - second.Height) < 0.001 &&
+               first.FillArgb == second.FillArgb &&
+               first.BorderArgb == second.BorderArgb &&
+               Math.Abs(first.BorderWidth - second.BorderWidth) < 0.001 &&
+               first.Shape == second.Shape &&
+               Math.Abs(first.PenWidth - second.PenWidth) < 0.001 &&
+               first.Points.SequenceEqual(second.Points);
+    }
+
+    private static bool MarkupListsEqual(IReadOnlyList<PdfMarkup> first, IReadOnlyList<PdfMarkup> second)
+    {
+        if (first.Count != second.Count)
+            return false;
+
+        for (var index = 0; index < first.Count; index++)
+        {
+            if (!MarkupEquals(first[index], second[index]))
+                return false;
+        }
+
+        return true;
+    }
+
+    // ---------------------------------------------------------------------
+    // Markup layer management and undo history
+    // ---------------------------------------------------------------------
+
+    private void AddMarkup(PdfMarkup markup)
+    {
+        PushUndoSnapshot();
+        _markups.Add(markup);
+        _selectedMarkupIndex = _markups.Count - 1;
+        MarkDocumentDirty();
+        UpdateActionButtons();
+    }
+
+    private void PushUndoSnapshot() => _undoSnapshots.Push(CloneMarkups());
+
+    private void MarkDocumentDirty()
+    {
+        _isDirty = _undoSnapshots.Count > 0;
+        UpdateActionButtons();
+        DirtyChanged?.Invoke(this, EventArgs.Empty);
+
+        if (_isDirty)
+            ReaderStatusText.Text = "Editable mark layer · Undo, select to reshape, or save to commit";
+    }
+
+    private void Undo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_undoSnapshots.Count == 0 || _isBusy)
+            return;
+
+        _markups.Clear();
+        _markups.AddRange(_undoSnapshots.Pop());
+        _selectedMarkupIndex = -1;
+        _isDirty = _undoSnapshots.Count > 0;
+
+        DrawMarkupsForCurrentPage();
+        DrawSelectionHandles();
+        UpdateActionButtons();
+        DirtyChanged?.Invoke(this, EventArgs.Empty);
+
+        ReaderStatusText.Text = _isDirty
+            ? "Last action undone · Earlier unsaved changes remain"
+            : "All unsaved annotation changes undone";
+    }
+
+    private void Bookmark_Click(object sender, RoutedEventArgs e)
+    {
+        BookmarkRequested?.Invoke(FilePath);
+        ReaderStatusText.Text = "Added to PPS bookmarks";
+    }
+
+    // ---------------------------------------------------------------------
+    // Saving
+    // ---------------------------------------------------------------------
+
+    private async void Save_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session == null || _isBusy || !_isDirty || _markups.Count == 0)
+            return;
+
+        var answer = MessageBox.Show(
+            Window.GetWindow(this),
+            "Save the annotation layers into the current PDF? This commits the visible marks to the PDF page. Existing digital signatures may become invalid. Cover shapes are visual overlays and do not securely remove the covered content.",
+            "Save PDF changes",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+
+        if (answer != MessageBoxResult.Yes)
+            return;
+
+        SetBusy(true, "Saving annotation layers into the PDF...");
+
+        var temporaryPath = Path.Combine(
+            Path.GetDirectoryName(FilePath)!,
+            $".{Path.GetFileNameWithoutExtension(FilePath)}.{Guid.NewGuid():N}.pps-tmp.pdf");
+
+        var snapshot = CloneMarkups();
+
+        try
+        {
+            await Task.Run(() => PdfMarkupWriter.SaveWithMarkups(FilePath, temporaryPath, snapshot));
+
+            _session.Dispose();
+            _session = null;
+
+            File.Move(temporaryPath, FilePath, true);
+
+            _session = await Task.Run(() => new PdfDocumentSession(FilePath));
+            _markups.Clear();
+            _undoSnapshots.Clear();
+            _selectedMarkupIndex = -1;
+            _isDirty = false;
+
+            var page = await Task.Run(() => _session.RenderPage(_currentPage));
+            DisplayPage(page);
+
+            SetBusy(false, "Saved into the original PDF · Offline");
+            DirtyChanged?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            if (_session == null && File.Exists(FilePath))
+            {
+                try
+                {
+                    _session = await Task.Run(() => new PdfDocumentSession(FilePath));
+                }
+                catch
+                {
+                    // Keep the original save error for the diagnostic message.
+                }
+            }
+
+            ShowReaderError("Could not save changes into this PDF. The original PDF has been retained where possible.", ex);
+            SetBusy(false, "Save failed · Original file retained where possible");
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(temporaryPath))
+                    File.Delete(temporaryPath);
+            }
+            catch
+            {
+                // Best-effort cleanup of the temporary PDF.
+            }
+
+            UpdateActionButtons();
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Display and visual state
+    // ---------------------------------------------------------------------
 
     private void DrawMarkupsForCurrentPage()
     {
@@ -720,7 +1376,9 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 var polygon = new Polygon
                 {
                     Fill = new SolidColorBrush(fillColor),
-                    Stroke = markup.BorderWidth > 0 ? new SolidColorBrush(borderColor) : Brushes.Transparent,
+                    Stroke = markup.BorderWidth > 0
+                        ? new SolidColorBrush(borderColor)
+                        : Brushes.Transparent,
                     StrokeThickness = borderThickness,
                     StrokeLineJoin = PenLineJoin.Round
                 };
@@ -755,121 +1413,46 @@ public partial class PdfDocumentView : UserControl, IDisposable
         }
     }
 
+    private void SampleColourAt(Point point)
+    {
+        var page = _renderedPage;
+        if (page == null)
+            return;
+
+        var x = Math.Clamp((int)Math.Round(point.X), 0, page.PixelWidth - 1);
+        var y = Math.Clamp((int)Math.Round(point.Y), 0, page.PixelHeight - 1);
+        var offset = checked(y * page.Stride + x * 4);
+
+        if (offset < 0 || offset + 3 >= page.BgraPixels.Length)
+            return;
+
+        var sampled = Color.FromRgb(
+            page.BgraPixels[offset + 2],
+            page.BgraPixels[offset + 1],
+            page.BgraPixels[offset]);
+
+        if (_sampleTarget == SampleTarget.CoverFill)
+        {
+            _coverFillColor = sampled;
+            ReaderStatusText.Text = $"Sampled cover fill · {ToHex(sampled)}";
+        }
+        else if (_sampleTarget == SampleTarget.CoverBorder)
+        {
+            _coverBorderColor = sampled;
+            ReaderStatusText.Text = $"Sampled cover border · {ToHex(sampled)}";
+        }
+
+        _sampleTarget = SampleTarget.None;
+        AnnotationCanvas.Cursor = _activeTool == EditorTool.Select ? Cursors.Arrow : Cursors.Cross;
+        UpdateColourButtons();
+    }
+
     private void ClearDraftShapes()
     {
         _draftHighlight = null;
         _draftCoverShape = null;
-        _draftPolyline = null;
+        _draftPenLine = null;
         _draftCoverPolygon = null;
-    }
-
-    private void MarkDocumentDirty()
-    {
-        _isDirty = _markups.Count > 0;
-        UpdateActionButtons();
-
-        if (_isDirty)
-            ReaderStatusText.Text = "Unsaved PDF marks · Undo or Save to write the changes into this PDF";
-
-        DirtyChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void Undo_Click(object sender, RoutedEventArgs e)
-    {
-        if (_markups.Count == 0 || _isBusy)
-            return;
-
-        _markups.RemoveAt(_markups.Count - 1);
-        _isDirty = _markups.Count > 0;
-
-        DrawMarkupsForCurrentPage();
-        UpdateActionButtons();
-        DirtyChanged?.Invoke(this, EventArgs.Empty);
-
-        ReaderStatusText.Text = _isDirty
-            ? "Last mark undone · Other unsaved marks remain"
-            : "All unsaved marks undone";
-    }
-
-    private void Bookmark_Click(object sender, RoutedEventArgs e)
-    {
-        BookmarkRequested?.Invoke(FilePath);
-        ReaderStatusText.Text = "Added to PPS bookmarks";
-    }
-
-    private async void Save_Click(object sender, RoutedEventArgs e)
-    {
-        if (_session == null || _isBusy || !_isDirty || _markups.Count == 0)
-            return;
-
-        var answer = MessageBox.Show(
-            Window.GetWindow(this),
-            "Save the marks into the current PDF file? This modifies the original PDF. Existing digital signatures may become invalid. Cover shapes are visual overlays and do not securely remove the covered content.",
-            "Save PDF changes",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-
-        if (answer != MessageBoxResult.Yes)
-            return;
-
-        SetBusy(true, "Saving marks into the PDF...");
-
-        var temporaryPath = Path.Combine(
-            Path.GetDirectoryName(FilePath)!,
-            $".{Path.GetFileNameWithoutExtension(FilePath)}.{Guid.NewGuid():N}.pps-tmp.pdf");
-
-        var snapshot = _markups.ToArray();
-
-        try
-        {
-            await Task.Run(() => PdfMarkupWriter.SaveWithMarkups(FilePath, temporaryPath, snapshot));
-
-            _session.Dispose();
-            _session = null;
-
-            File.Move(temporaryPath, FilePath, true);
-
-            _session = await Task.Run(() => new PdfDocumentSession(FilePath));
-            _markups.Clear();
-            _isDirty = false;
-
-            var page = await Task.Run(() => _session.RenderPage(_currentPage));
-            DisplayPage(page);
-
-            SetBusy(false, "Saved into the original PDF · Offline");
-            DirtyChanged?.Invoke(this, EventArgs.Empty);
-        }
-        catch (Exception ex)
-        {
-            if (_session == null && File.Exists(FilePath))
-            {
-                try
-                {
-                    _session = await Task.Run(() => new PdfDocumentSession(FilePath));
-                }
-                catch
-                {
-                    // Keep the original save exception for the diagnostic message.
-                }
-            }
-
-            ShowReaderError("Could not save changes into this PDF. The original PDF has been retained where possible.", ex);
-            SetBusy(false, "Save failed · Original file retained where possible");
-        }
-        finally
-        {
-            try
-            {
-                if (File.Exists(temporaryPath))
-                    File.Delete(temporaryPath);
-            }
-            catch
-            {
-                // Best-effort cleanup of the temporary PDF.
-            }
-
-            UpdateActionButtons();
-        }
     }
 
     private void DisplayPage(PdfRenderedPage page)
@@ -894,9 +1477,12 @@ public partial class PdfDocumentView : UserControl, IDisposable
         PageImage.Height = page.PixelHeight;
         AnnotationCanvas.Width = page.PixelWidth;
         AnnotationCanvas.Height = page.PixelHeight;
+        SelectionCanvas.Width = page.PixelWidth;
+        SelectionCanvas.Height = page.PixelHeight;
         PageImage.Source = bitmap;
 
         DrawMarkupsForCurrentPage();
+        DrawSelectionHandles();
 
         PageIndicatorText.Text = $"Page {page.PageNumber} of {_session?.PageCount ?? 0}";
         ZoomText.Text = $"{(_session?.Zoom ?? 1.0):P0}";
@@ -929,7 +1515,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
         if (SaveButton == null || UndoButton == null)
             return;
 
-        UndoButton.IsEnabled = !_isBusy && _markups.Count > 0;
+        UndoButton.IsEnabled = !_isBusy && _undoSnapshots.Count > 0;
         SaveButton.IsEnabled = !_isBusy && _isDirty && _markups.Count > 0;
         SaveButton.Content = _isDirty ? "Save *" : "Save";
     }
