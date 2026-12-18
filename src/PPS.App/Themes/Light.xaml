@@ -1,6 +1,9 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
+    <BitmapImage x:Key="PpsBrandLogo"
+                 UriSource="pack://application:,,,/PPS.App;component/Assets/pps-logo-light-horizontal.png"/>
+
     <!-- PPS LIGHT: clean white paper with a subtle cool-gray grain. -->
     <DrawingBrush x:Key="WindowBackgroundBrush"
                   TileMode="Tile"
