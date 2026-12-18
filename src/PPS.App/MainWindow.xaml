@@ -62,11 +62,15 @@
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                    TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="{Binding MetadataLine}" FontSize="10.5"
+                        <TextBlock Text="{Binding FolderPath}" FontSize="10"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    Margin="0,4,0,0"
                                    TextTrimming="CharacterEllipsis"
                                    ToolTip="{Binding FolderPath}"/>
+                        <TextBlock Text="{Binding DetailsLine}" FontSize="10.5"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Margin="0,2,0,0"
+                                   TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal"
                                 VerticalAlignment="Center">
@@ -255,7 +259,7 @@
                 </StackPanel>
 
                 <!-- CONTEXTUAL PDF INFO, DROP TARGET AND MINI UTILITY FOOTER -->
-                <StackPanel Grid.Row="2" Margin="12,8,12,12">
+                <StackPanel x:Name="SidebarUtilityPanel" Grid.Row="2" Margin="12,8,12,12">
                     <Border x:Name="SidebarContextInfoPanel" Visibility="Collapsed"
                             Background="Transparent" Padding="4,0,4,10">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
