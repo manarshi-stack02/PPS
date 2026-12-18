@@ -94,10 +94,11 @@ public partial class PdfDocumentView : UserControl, IDisposable
     private PdfMarkup? _selectionOriginalMarkup;
     private List<PdfMarkup>? _selectionSnapshot;
 
-    public string FilePath { get; }
+    public string FilePath { get; private set; }
     public bool IsDirty => _isDirty;
 
     public event EventHandler? DirtyChanged;
+    public event EventHandler? FilePathChanged;
     public event Action<string>? BookmarkRequested;
 
     public PdfDocumentView(string filePath)
@@ -1260,46 +1261,139 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
-        if (_session == null || _isBusy || !_isDirty || _markups.Count == 0)
+        await SaveToPathAsync(FilePath, isSaveAs: false);
+    }
+
+    private async void SaveAs_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session == null || _isBusy)
             return;
 
-        var answer = MessageBox.Show(
-            Window.GetWindow(this),
-            "Save the annotation layers into the current PDF? This commits the visible marks to the PDF page. Existing digital signatures may become invalid. Cover shapes are visual overlays and do not securely remove the covered content.",
-            "Save PDF changes",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Save PDF As",
+            FileName = Path.GetFileName(FilePath),
+            InitialDirectory = Path.GetDirectoryName(FilePath),
+            Filter = "PDF documents (*.pdf)|*.pdf",
+            DefaultExt = ".pdf",
+            AddExtension = true,
+            OverwritePrompt = true,
+            CheckPathExists = true
+        };
 
-        if (answer != MessageBoxResult.Yes)
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true)
             return;
 
-        SetBusy(true, "Saving annotation layers into the PDF...");
+        await SaveToPathAsync(dialog.FileName, isSaveAs: true);
+    }
+
+    private async Task SaveToPathAsync(string destinationPath, bool isSaveAs)
+    {
+        var hasPendingEdits = _isDirty && _markups.Count > 0;
+
+        if (_session == null || _isBusy || (!hasPendingEdits && !isSaveAs))
+            return;
+
+        var sourcePath = FilePath;
+        var destinationFullPath = Path.GetFullPath(destinationPath);
+        var destinationIsCurrentFile = string.Equals(
+            Path.GetFullPath(sourcePath),
+            destinationFullPath,
+            StringComparison.OrdinalIgnoreCase);
+
+        if (!hasPendingEdits && destinationIsCurrentFile)
+        {
+            ReaderStatusText.Text = "This is already the current PDF file · No changes to save";
+            return;
+        }
+
+        if (hasPendingEdits)
+        {
+            var prompt = destinationIsCurrentFile
+                ? "Save the annotation layers into the current PDF? This updates the original file. Existing digital signatures may become invalid. Cover patches are visual overlays, not secure redaction."
+                : "Save a new PDF copy with the current annotation layers? The original PDF will remain unchanged. Cover patches are visual overlays, not secure redaction.";
+
+            var answer = MessageBox.Show(
+                Window.GetWindow(this),
+                prompt,
+                isSaveAs ? "Save PDF As" : "Save PDF changes",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+
+            if (answer != MessageBoxResult.Yes)
+                return;
+        }
+
+        var destinationDirectory = Path.GetDirectoryName(destinationFullPath);
+        if (string.IsNullOrWhiteSpace(destinationDirectory))
+        {
+            ShowReaderError("The destination folder is invalid.", new IOException("A destination folder could not be determined."));
+            return;
+        }
+
+        Directory.CreateDirectory(destinationDirectory);
 
         var temporaryPath = Path.Combine(
-            Path.GetDirectoryName(FilePath)!,
-            $".{Path.GetFileNameWithoutExtension(FilePath)}.{Guid.NewGuid():N}.pps-tmp.pdf");
+            destinationDirectory,
+            $".{Path.GetFileNameWithoutExtension(destinationFullPath)}.{Guid.NewGuid():N}.pps-tmp.pdf");
 
         var snapshot = CloneMarkups();
 
+        SetBusy(true, isSaveAs
+            ? "Creating your PDF copy..."
+            : "Saving annotation layers into the PDF...");
+
         try
         {
-            await Task.Run(() => PdfMarkupWriter.SaveWithMarkups(FilePath, temporaryPath, snapshot));
+            if (snapshot.Count > 0)
+            {
+                await Task.Run(() => PdfMarkupWriter.SaveWithMarkups(
+                    sourcePath,
+                    temporaryPath,
+                    snapshot));
+            }
+            else
+            {
+                // Save As without edits should be a byte-for-byte copy, not a needless PDF rewrite.
+                await Task.Run(() => File.Copy(sourcePath, temporaryPath, overwrite: true));
+            }
 
-            _session.Dispose();
-            _session = null;
+            if (destinationIsCurrentFile)
+            {
+                _session.Dispose();
+                _session = null;
+            }
 
-            File.Move(temporaryPath, FilePath, true);
+            File.Move(temporaryPath, destinationFullPath, overwrite: true);
+
+            if (!destinationIsCurrentFile)
+            {
+                _session?.Dispose();
+                _session = null;
+            }
+
+            if (!destinationIsCurrentFile)
+            {
+                FilePath = destinationFullPath;
+                FilePathChanged?.Invoke(this, EventArgs.Empty);
+            }
 
             _session = await Task.Run(() => new PdfDocumentSession(FilePath));
+
             _markups.Clear();
             _undoSnapshots.Clear();
             _selectedMarkupIndex = -1;
             _isDirty = false;
 
+            var pageNumber = Math.Clamp(_currentPage, 1, _session.PageCount);
+            _currentPage = pageNumber;
             var page = await Task.Run(() => _session.RenderPage(_currentPage));
             DisplayPage(page);
 
-            SetBusy(false, "Saved into the original PDF · Offline");
+            SetBusy(false, isSaveAs
+                ? $"Saved PDF copy · {Path.GetFileName(FilePath)}"
+                : "Saved into the current PDF · Offline");
+
             DirtyChanged?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
@@ -1309,14 +1403,23 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 try
                 {
                     _session = await Task.Run(() => new PdfDocumentSession(FilePath));
+                    var pageNumber = Math.Clamp(_currentPage, 1, _session.PageCount);
+                    _currentPage = pageNumber;
+                    var restoredPage = await Task.Run(() => _session.RenderPage(_currentPage));
+                    DisplayPage(restoredPage);
                 }
                 catch
                 {
-                    // Keep the original save error for the diagnostic message.
+                    // Retain the original error and preserve the last known document path.
                 }
             }
 
-            ShowReaderError("Could not save changes into this PDF. The original PDF has been retained where possible.", ex);
+            ShowReaderError(
+                isSaveAs
+                    ? "Could not create the new PDF copy. The original PDF has been kept."
+                    : "Could not save changes into this PDF. The original PDF has been kept where possible.",
+                ex);
+
             SetBusy(false, "Save failed · Original file retained where possible");
         }
         finally
@@ -1328,7 +1431,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
             }
             catch
             {
-                // Best-effort cleanup of the temporary PDF.
+                // Best-effort temporary-file cleanup.
             }
 
             UpdateActionButtons();
@@ -1518,6 +1621,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
         UndoButton.IsEnabled = !_isBusy && _undoSnapshots.Count > 0;
         SaveButton.IsEnabled = !_isBusy && _isDirty && _markups.Count > 0;
         SaveButton.Content = _isDirty ? "Save *" : "Save";
+        SaveAsButton.IsEnabled = !_isBusy;
     }
 
     private void ShowReaderError(string heading, Exception exception)
