@@ -41,6 +41,29 @@ jobs:
           --self-contained true
           --output artifacts/PPS-win-x64
 
+      - name: Smoke test PPS Windows startup
+        shell: pwsh
+        run: |
+          $exePath = Join-Path $PWD "artifacts\\PPS-win-x64\\PPS.App.exe"
+          if (-not (Test-Path $exePath)) {
+            throw "Published PPS executable not found: $exePath"
+          }
+
+          $process = Start-Process -FilePath $exePath -PassThru
+          Start-Sleep -Seconds 6
+          $process.Refresh()
+
+          if ($process.HasExited) {
+            $logPath = Join-Path $env:LOCALAPPDATA "PPS\\Logs\\startup.log"
+            if (Test-Path $logPath) {
+              Get-Content $logPath
+            }
+            throw "PPS exited during the Windows startup smoke test (exit code: $($process.ExitCode))."
+          }
+
+          Stop-Process -Id $process.Id -Force
+          Write-Host "PPS remained running for the startup smoke-test window."
+
       - name: Upload PPS Windows application
         uses: actions/upload-artifact@v4
         with:
