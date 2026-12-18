@@ -295,7 +295,10 @@
                                 Background="{DynamicResource SurfaceBrush}"
                                 BorderBrush="{DynamicResource BorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="12">
+                                CornerRadius="12"
+                                Cursor="Hand"
+                                ToolTip="Open a PDF in the PPS reader"
+                                MouseLeftButtonUp="ReaderCard_Click">
 
                             <StackPanel>
                                 <TextBlock Text="01  READER"
@@ -322,7 +325,10 @@
                                 Background="{DynamicResource SurfaceBrush}"
                                 BorderBrush="{DynamicResource BorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="12">
+                                CornerRadius="12"
+                                Cursor="Hand"
+                                ToolTip="Activate the PDF editing tools for an open document"
+                                MouseLeftButtonUp="EditorCard_Click">
 
                             <StackPanel>
                                 <TextBlock Text="02  EDITOR"
@@ -349,7 +355,10 @@
                                 Background="{DynamicResource SurfaceBrush}"
                                 BorderBrush="{DynamicResource BorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="12">
+                                CornerRadius="12"
+                                Cursor="Hand"
+                                ToolTip="Open the page organisation workspace"
+                                MouseLeftButtonUp="ManagePagesCard_Click">
 
                             <StackPanel>
                                 <TextBlock Text="03  ORGANISE"
