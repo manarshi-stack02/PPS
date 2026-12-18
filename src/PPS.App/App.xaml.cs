@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using System.Threading.Tasks;
+using System.Linq;
 using System.Windows;
 using System.Windows.Threading;
 
@@ -16,20 +16,24 @@ public partial class App : System.Windows.Application
     private static readonly string StartupLogPath =
         Path.Combine(LogDirectory, "startup.log");
 
+    private bool _isSmokeTest;
+
     public App()
     {
-        // Hook process-level handlers as early as possible. The constructor
-        // runs before generated WPF startup code loads App.xaml resources.
         AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
         DispatcherUnhandledException += Current_DispatcherUnhandledException;
         TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
-
         Log("App object created.");
     }
 
     private void Application_Startup(object sender, StartupEventArgs e)
     {
-        Log("WPF Startup event entered.");
+        _isSmokeTest = e.Args.Any(
+            arg => string.Equals(arg, "--smoke-test", StringComparison.OrdinalIgnoreCase));
+
+        Log(_isSmokeTest
+            ? "WPF Startup event entered in smoke-test mode."
+            : "WPF Startup event entered.");
 
         try
         {
@@ -37,10 +41,20 @@ public partial class App : System.Windows.Application
             Log("MainWindow constructed.");
 
             MainWindow = mainWindow;
+
+            if (_isSmokeTest)
+            {
+                mainWindow.Loaded += (_, _) =>
+                {
+                    Log("SMOKE TEST PASSED: MainWindow reached Loaded.");
+                    mainWindow.Close();
+                    Shutdown(0);
+                };
+            }
+
             mainWindow.Show();
             mainWindow.Activate();
-
-            Log("MainWindow shown successfully.");
+            Log("MainWindow shown.");
         }
         catch (Exception ex)
         {
@@ -77,24 +91,31 @@ public partial class App : System.Windows.Application
         e.SetObserved();
     }
 
-    private static void ReportFatalError(string heading, Exception exception)
+    private void ReportFatalError(string heading, Exception exception)
     {
         WriteException(exception);
+
+        if (_isSmokeTest)
+        {
+            Log("SMOKE TEST FAILED during startup.");
+            Shutdown(-1);
+            return;
+        }
 
         try
         {
             MessageBox.Show(
-                $"{heading}\n\nA diagnostic log was saved here:\n{StartupLogPath}\n\n{exception.Message}",
+                $"{heading}\n\nA diagnostic log was saved here:\n{StartupLogPath}\n\n{exception}",
                 "PPS - Startup Error",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
         catch
         {
-            // Logging is still available when a UI message cannot be shown.
+            // Logging remains available if a UI message cannot be shown.
         }
 
-        Current?.Shutdown(-1);
+        Shutdown(-1);
     }
 
     private static void Log(string message)
