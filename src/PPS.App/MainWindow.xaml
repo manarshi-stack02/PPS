@@ -254,7 +254,6 @@
                         </StackPanel>
                     </Button>
 
-utton>
                 </StackPanel>
 
                 <!-- CONTEXTUAL PDF INFO, DROP TARGET AND MINI UTILITY FOOTER -->
@@ -265,7 +264,7 @@ utton>
                             <TextBlock x:Name="SidebarFileInfoText" Text="PDF details"
                                        FontSize="11" Foreground="#94A3B8"
                                        TextTrimming="CharacterEllipsis"
-                                       ToolTip="{Binding FilePath, ElementName=DocumentContentHost}"/>
+                                       ToolTip="Current PDF page count and file size"/>
                             <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                                 <Ellipse x:Name="SidebarUnsavedDot" Width="6" Height="6"
                                          Fill="#D12534" VerticalAlignment="Center"
@@ -411,7 +410,6 @@ utton>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-abControl>
 
                 <Grid Grid.Row="1">
                     <Grid x:Name="WorkspacePagesGrid"
@@ -615,7 +613,6 @@ abControl>
            Margin="0,0,0,13"/>
 
 <ItemsControl x:Name="HomeRecentDocumentsItemsControl"
-              ItemsSource="{Binding HomeRecentDocuments, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
               ItemTemplate="{StaticResource RecentDocumentCardTemplate}"/>
                 </StackPanel>
             </ScrollViewer>
@@ -997,7 +994,6 @@ abControl>
             </Grid>
 
             <TextBlock x:Name="DocumentStatusText" Visibility="Collapsed"/>
-order>
         </Grid>
     </Grid>
 </Window>
