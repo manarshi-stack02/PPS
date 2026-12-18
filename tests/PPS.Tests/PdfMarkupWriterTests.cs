@@ -51,6 +51,78 @@ public class PdfMarkupWriterTests
                     100,
                     32,
                     Array.Empty<PdfMarkupPoint>())
+                {
+                    Shape = PdfMarkupShape.Rectangle,
+                    FillArgb = 0xFFFFF4CC,
+                    BorderArgb = 0xFF234567,
+                    BorderWidth = 2
+                },
+
+                new PdfMarkup(
+                    1,
+                    PdfMarkupKind.Cover,
+                    145,
+                    130,
+                    60,
+                    60,
+                    Array.Empty<PdfMarkupPoint>())
+                {
+                    Shape = PdfMarkupShape.Circle,
+                    FillArgb = 0xFFBDE7FF,
+                    BorderArgb = 0xFF003366,
+                    BorderWidth = 1.5
+                },
+
+                new PdfMarkup(
+                    1,
+                    PdfMarkupKind.Cover,
+                    35,
+                    180,
+                    120,
+                    44,
+                    Array.Empty<PdfMarkupPoint>())
+                {
+                    Shape = PdfMarkupShape.RoundedRectangle,
+                    FillArgb = 0xFFFFD7E7,
+                    BorderArgb = 0xFF880044,
+                    BorderWidth = 3
+                },
+
+                new PdfMarkup(
+                    1,
+                    PdfMarkupKind.Cover,
+                    170,
+                    180,
+                    100,
+                    44,
+                    Array.Empty<PdfMarkupPoint>())
+                {
+                    Shape = PdfMarkupShape.Trapezium,
+                    FillArgb = 0xFFDAF5D8,
+                    BorderArgb = 0xFF246B36,
+                    BorderWidth = 1
+                },
+
+                new PdfMarkup(
+                    1,
+                    PdfMarkupKind.CoverPen,
+                    0,
+                    0,
+                    0,
+                    0,
+                    new[]
+                    {
+                        new PdfMarkupPoint(35, 250),
+                        new PdfMarkupPoint(80, 235),
+                        new PdfMarkupPoint(110, 270),
+                        new PdfMarkupPoint(65, 295)
+                    })
+                {
+                    Shape = PdfMarkupShape.Freehand,
+                    FillArgb = 0xFFFFE0A8,
+                    BorderArgb = 0xFF8B4513,
+                    BorderWidth = 2
+                }
             };
 
             PdfMarkupWriter.SaveWithMarkups(sourcePath, outputPath, markups);
