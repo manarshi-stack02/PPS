@@ -105,6 +105,24 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     public string FilePath { get; private set; }
     public bool IsDirty => _isDirty;
+    public int PageCount => _session?.PageCount ?? 0;
+    public string FileSizeDisplay
+    {
+        get
+        {
+            try
+            {
+                var bytes = new FileInfo(FilePath).Length;
+                if (bytes < 1024) return $"{bytes} B";
+                if (bytes < 1024 * 1024) return $"{bytes / 1024d:0.#} KB";
+                return $"{bytes / (1024d * 1024d):0.#} MB";
+            }
+            catch
+            {
+                return "Unknown size";
+            }
+        }
+    }
 
     public event EventHandler? DirtyChanged;
     public event EventHandler? FilePathChanged;
