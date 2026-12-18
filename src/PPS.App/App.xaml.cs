@@ -82,7 +82,16 @@ public partial class App : System.Windows.Application
                 };
             }
 
-            if (_isSmokeTest)
+            if (_isSmokeTest && requestedPdfPaths.Length > 0)
+            {
+                mainWindow.ExternalPdfReady += openedPath =>
+                {
+                    Log($"SMOKE TEST PASSED: PDF opened in its reader tab: {openedPath}");
+                    mainWindow.Close();
+                    Shutdown(0);
+                };
+            }
+            else if (_isSmokeTest)
             {
                 mainWindow.Loaded += (_, _) =>
                 {
