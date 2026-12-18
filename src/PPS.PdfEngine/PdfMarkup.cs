@@ -13,6 +13,7 @@ public enum PdfMarkupShape
     Rectangle,
     Square,
     RoundedRectangle,
+    RoundedSquare,
     Circle,
     Trapezium,
     Freehand
