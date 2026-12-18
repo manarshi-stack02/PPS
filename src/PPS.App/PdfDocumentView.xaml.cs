@@ -52,6 +52,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
         Unloaded += PdfDocumentView_Unloaded;
 
         SetTool(EditorTool.Select);
+        SaveButton.IsEnabled = false;
+        UndoButton.IsEnabled = false;
     }
 
     private async void PdfDocumentView_Loaded(object sender, RoutedEventArgs e)
@@ -90,6 +92,11 @@ public partial class PdfDocumentView : UserControl, IDisposable
     public void SetEditorMode()
     {
         SetTool(EditorTool.Highlight);
+    }
+
+    public void SaveChanges()
+    {
+        Save_Click(this, new RoutedEventArgs());
     }
 
     private async void PreviousPage_Click(object sender, RoutedEventArgs e)
@@ -511,6 +518,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
         ZoomText.Text = $"{(_session?.Zoom ?? 1.0):P0}";
         PreviousPageButton.IsEnabled = page.PageNumber > 1;
         NextPageButton.IsEnabled = page.PageNumber < (_session?.PageCount ?? 0);
+        UndoButton.IsEnabled = _markups.Count > 0;
+        SaveButton.IsEnabled = _isDirty;
         ZoomOutButton.IsEnabled = (_session?.Zoom ?? 1.0) > PdfDocumentSession.MinimumZoom;
         ZoomInButton.IsEnabled = (_session?.Zoom ?? 1.0) < PdfDocumentSession.MaximumZoom;
 
