@@ -17,11 +17,10 @@ public partial class App : System.Windows.Application
 
     private void Application_Startup(object sender, StartupEventArgs e)
     {
+        DispatcherUnhandledException += Application_DispatcherUnhandledException;
+
         try
         {
-            // Start the main application window directly while diagnosing
-            // first-run startup. The branded splash can be re-enabled once
-            // the installed application has been verified on Windows.
             var mainWindow = new MainWindow();
             MainWindow = mainWindow;
             mainWindow.Show();
@@ -41,7 +40,8 @@ public partial class App : System.Windows.Application
         }
     }
 
-    protected override void OnDispatcherUnhandledException(
+    private void Application_DispatcherUnhandledException(
+        object sender,
         DispatcherUnhandledExceptionEventArgs e)
     {
         WriteStartupLog(e.Exception);
