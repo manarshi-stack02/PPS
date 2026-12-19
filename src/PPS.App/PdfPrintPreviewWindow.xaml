@@ -71,7 +71,6 @@
                 BorderThickness="1">
             <DocumentViewer x:Name="DocumentPreviewViewer"
                             Background="{DynamicResource SurfaceAltBrush}"
-                            IsToolBarVisible="True"
                             HorizontalContentAlignment="Center"/>
         </Border>
     </Grid>
