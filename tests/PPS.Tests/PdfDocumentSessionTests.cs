@@ -34,6 +34,32 @@ public class PdfDocumentSessionTests
     }
 
     [Fact]
+    public void ExtractsEmbeddedTextAndCharacterBoundsThroughPdfium()
+    {
+        var path = CreateTemporaryPdf();
+
+        try
+        {
+            using var session = new PdfDocumentSession(path);
+
+            var extracted = session.GetPageText(1);
+            var characters = session.GetPageCharacters(1);
+
+            Assert.Contains("PPS PDF Engine Test", extracted);
+            Assert.Contains(characters, character => character.Value == 'P');
+            Assert.All(characters, character =>
+            {
+                Assert.True(character.Right >= character.Left);
+                Assert.True(character.Bottom >= character.Top);
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void IncreasingZoomProducesHigherResolutionPage()
     {
         var path = CreateTemporaryPdf();
