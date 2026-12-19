@@ -10,6 +10,8 @@
                 <ResourceDictionary Source="Themes/Icons.xaml"/>
                 <ResourceDictionary Source="Themes/Light.xaml"/>
             </ResourceDictionary.MergedDictionaries>
+            <!-- Safe first-frame fallback; ThemeManager replaces this before MainWindow is shown. -->
+            <SolidColorBrush x:Key="StartupWindowBackgroundBrush" Color="#F8FAFC"/>
         </ResourceDictionary>
     </Application.Resources>
 

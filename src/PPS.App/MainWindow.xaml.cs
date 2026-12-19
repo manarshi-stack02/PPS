@@ -37,6 +37,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Loaded += MainWindow_EnsureStartupVisuals;
 
         RecentDocumentsItemsControl.ItemsSource = _recentDocuments;
         HomeRecentDocumentsItemsControl.ItemsSource = _homeRecentDocuments;
@@ -49,6 +50,14 @@ public partial class MainWindow : Window
         ShowWorkspacePage("Home");
         SetSidebarCollapsed(true);
         UpdateActionContext();
+    }
+
+    private void MainWindow_EnsureStartupVisuals(object sender, RoutedEventArgs e)
+    {
+        // Re-apply the compact rail after WPF has measured and loaded its templates.
+        // This prevents the first collapsed layout from inheriting an empty-width icon host.
+        SetSidebarCollapsed(_isSidebarCollapsed);
+        RefreshHomeRecentDocuments();
     }
 
     private PdfDocumentView? ActiveDocumentView =>
@@ -293,7 +302,21 @@ public partial class MainWindow : Window
     private void SetSidebarCollapsed(bool collapsed)
     {
         _isSidebarCollapsed = collapsed;
+
+        // Keep the sidebar as a permanently painted navy surface. The rail width is
+        // constrained in XAML and here so a first-layout pass cannot collapse it to zero.
+        SidebarSurface.Visibility = Visibility.Visible;
+        SidebarSurface.Background = new SolidColorBrush(Color.FromRgb(15, 27, 47));
+        SidebarSurface.Opacity = 1;
+        SidebarWidthColumn.MinWidth = 64;
+        SidebarWidthColumn.MaxWidth = 248;
         SidebarWidthColumn.Width = new GridLength(collapsed ? 64 : 248);
+        SidebarNavigationPanel.Visibility = Visibility.Visible;
+        SidebarUtilityPanel.Visibility = Visibility.Visible;
+        SidebarUtilityButtons.Visibility = Visibility.Visible;
+        SidebarDropZone.Visibility = Visibility.Visible;
+        SidebarDropPath.Visibility = Visibility.Visible;
+        SidebarCollapsedLogo.Visibility = collapsed ? Visibility.Visible : Visibility.Collapsed;
         SidebarBrandPanel.Visibility = Visibility.Visible;
         SidebarExpandedLogo.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         SidebarCollapsedLogo.Visibility = collapsed ? Visibility.Visible : Visibility.Collapsed;
@@ -316,22 +339,54 @@ public partial class MainWindow : Window
             : new Thickness(0, 0, 0, 12);
         SidebarDropText.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         SidebarDropPath.Data = (Geometry)FindResource(collapsed ? "IconPlus" : "IconUpload");
+        SidebarDropOutline.Visibility = Visibility.Visible;
+        SidebarDropPath.Opacity = 1;
         SidebarUtilityButtons.Orientation = collapsed ? Orientation.Vertical : Orientation.Horizontal;
         SidebarUtilityButtons.HorizontalAlignment = HorizontalAlignment.Center;
+        foreach (var utilityButton in SidebarUtilityButtons.Children.OfType<Button>())
+        {
+            utilityButton.Visibility = Visibility.Visible;
+            utilityButton.Opacity = 1;
+            utilityButton.MinWidth = 32;
+            utilityButton.MinHeight = 32;
+            utilityButton.Width = 32;
+            utilityButton.Height = 32;
+            utilityButton.HorizontalContentAlignment = HorizontalAlignment.Center;
+            utilityButton.VerticalContentAlignment = VerticalAlignment.Center;
+            if (utilityButton.Content is System.Windows.Shapes.Path utilityIcon)
+            {
+                utilityIcon.Visibility = Visibility.Visible;
+                utilityIcon.Opacity = 1;
+            }
+        }
         SidebarToggleButton.ToolTip = collapsed ? "Expand sidebar" : "Collapse sidebar";
 
         var navButtons = new[] { HomeNavButton, RecentNavButton, BookmarksNavButton,
             OrganiseNavButton, PdfEditorNavButton, SignProtectNavButton };
         foreach (var button in navButtons)
         {
+            button.Visibility = Visibility.Visible;
+            button.Opacity = 1;
+            button.MinWidth = collapsed ? 44 : 0;
+            button.MinHeight = 42;
             button.Width = collapsed ? 44 : double.NaN;
             button.Height = collapsed ? 42 : double.NaN;
             button.Padding = collapsed ? new Thickness(0) : new Thickness(12, 11, 12, 11);
             button.HorizontalContentAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Left;
             var stack = button.Content as StackPanel;
             if (stack == null) continue;
+            stack.Orientation = Orientation.Horizontal;
+            stack.HorizontalAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            stack.VerticalAlignment = VerticalAlignment.Center;
             var path = stack.Children.OfType<System.Windows.Shapes.Path>().FirstOrDefault();
-            if (path != null) path.Margin = collapsed ? new Thickness(0) : new Thickness(0, 0, 12, 0);
+            if (path != null)
+            {
+                path.Visibility = Visibility.Visible;
+                path.Opacity = 1;
+                path.Width = 16;
+                path.Height = 16;
+                path.Margin = collapsed ? new Thickness(0) : new Thickness(0, 0, 12, 0);
+            }
             var label = stack.Children.OfType<TextBlock>().FirstOrDefault();
             if (label != null)
             {
@@ -775,9 +830,22 @@ public partial class MainWindow : Window
     private void RefreshHomeRecentDocuments()
     {
         _homeRecentDocuments.Clear();
-        foreach (var item in _recentDocuments.Take(5))
+
+        // Recent entries are stored newest-first; retain the five most recently opened
+        // PDFs on Home, using the same metadata-bearing model as the Recent page.
+        foreach (var item in _recentDocuments.Where(item => File.Exists(item.FilePath)).Take(5))
             _homeRecentDocuments.Add(item);
-        RecentEmptyText.Visibility = _recentDocuments.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        var hasRecentDocuments = _homeRecentDocuments.Count > 0;
+        HomeRecentDocumentsItemsControl.Visibility = hasRecentDocuments
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        HomeRecentEmptyState.Visibility = hasRecentDocuments
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+        RecentEmptyText.Visibility = hasRecentDocuments
+            ? Visibility.Collapsed
+            : Visibility.Visible;
     }
 
     private void RecentDocumentCard_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)

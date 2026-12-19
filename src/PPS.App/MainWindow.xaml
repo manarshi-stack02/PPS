@@ -18,7 +18,7 @@
         ResizeMode="CanResize"
         WindowState="Normal"
         ShowInTaskbar="True"
-        Background="{DynamicResource WindowBackgroundBrush}"
+        Background="{DynamicResource StartupWindowBackgroundBrush}"
         FontFamily="Segoe UI"
         UseLayoutRounding="True">
 
@@ -110,17 +110,21 @@
 
     <Grid Background="{DynamicResource WindowBackgroundBrush}">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="SidebarWidthColumn" Width="248"/>
+            <ColumnDefinition x:Name="SidebarWidthColumn" Width="64" MinWidth="64" MaxWidth="248"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
         <!-- LEFT SIDEBAR -->
-        <Border Grid.Column="0"
+        <Border x:Name="SidebarSurface"
+                Grid.Column="0"
                 Background="#0F1B2F"
                 BorderBrush="{DynamicResource SidebarDividerBrush}"
-                BorderThickness="0,0,1,0">
+                BorderThickness="0,0,1,0"
+                Panel.ZIndex="20"
+                SnapsToDevicePixels="True"
+                UseLayoutRounding="True">
 
-            <Grid>
+            <Grid Background="#0F1B2F" ClipToBounds="True">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
@@ -129,6 +133,7 @@
 
                 <!-- PPS BRAND -->
                 <Border x:Name="SidebarBrandPanel" Grid.Row="0"
+                        MinHeight="68"
                         Background="Transparent"
                         BorderThickness="0"
                         Padding="0"
@@ -637,7 +642,25 @@
            Foreground="{DynamicResource TextSecondaryBrush}"
            Margin="0,0,0,13"/>
 
+<Border x:Name="HomeRecentEmptyState"
+        Background="{DynamicResource SurfaceBrush}"
+        BorderBrush="{DynamicResource BorderBrush}"
+        BorderThickness="1"
+        CornerRadius="10"
+        Padding="22,20"
+        Margin="0,0,0,8"
+        Visibility="Visible">
+    <TextBlock Text="No recent documents yet — open or drop a PDF to get started."
+               FontSize="12"
+               Foreground="{DynamicResource TextSecondaryBrush}"
+               TextAlignment="Center"
+               HorizontalAlignment="Center"
+               VerticalAlignment="Center"
+               TextWrapping="Wrap"/>
+</Border>
+
 <ItemsControl x:Name="HomeRecentDocumentsItemsControl"
+              Visibility="Collapsed"
               ItemTemplate="{StaticResource RecentDocumentCardTemplate}"/>
                 </StackPanel>
             </ScrollViewer>

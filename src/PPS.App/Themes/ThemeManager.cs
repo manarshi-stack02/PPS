@@ -162,8 +162,12 @@ public static class ThemeManager
         if (app == null)
             return;
 
-        app.Resources["StartupWindowBackgroundBrush"] = new System.Windows.Media.SolidColorBrush(
-            isDark ? System.Windows.Media.Color.FromRgb(15, 27, 47) : System.Windows.Media.Colors.White);
+        var startupBackground = new System.Windows.Media.SolidColorBrush(
+            isDark
+                ? System.Windows.Media.Color.FromRgb(15, 27, 47)
+                : System.Windows.Media.Color.FromRgb(248, 250, 252));
+        startupBackground.Freeze();
+        app.Resources["StartupWindowBackgroundBrush"] = startupBackground;
 
         var dictionaries = app.Resources.MergedDictionaries;
 
