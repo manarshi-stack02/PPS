@@ -28,10 +28,24 @@ public sealed class PdfDocumentSession : IDisposable
     private IDocReader? _reader;
     private string? _password;
     private double _zoom = 1.0;
+    private double _renderDpi = BaseDpi;
     private bool _disposed;
 
     public string FilePath => _filePath;
     public int PageCount { get; }
+
+    /// <summary>The PDFium raster density used for the current reader, before zoom is applied.</summary>
+    public double RenderDpi
+    {
+        get
+        {
+            lock (_sync)
+            {
+                ThrowIfDisposed();
+                return _renderDpi;
+            }
+        }
+    }
 
     public double Zoom
     {
@@ -45,12 +59,16 @@ public sealed class PdfDocumentSession : IDisposable
         }
     }
 
-    public PdfDocumentSession(string filePath, Func<bool, string?>? requestPassword = null)
+    public PdfDocumentSession(
+        string filePath,
+        Func<bool, string?>? requestPassword = null,
+        double renderDpi = BaseDpi)
     {
         if (string.IsNullOrWhiteSpace(filePath))
             throw new ArgumentException("A PDF file path is required.", nameof(filePath));
 
         _filePath = Path.GetFullPath(filePath);
+        _renderDpi = NormalizeRenderDpi(renderDpi);
 
         if (!File.Exists(_filePath))
             throw new FileNotFoundException("The selected PDF file could not be found.", _filePath);
@@ -68,7 +86,8 @@ public sealed class PdfDocumentSession : IDisposable
 
     /// <summary>
     /// Reads source page dimensions without applying the session's display rotation
-    /// when applyRotation is false. Dimensions are in rendered pixels at current zoom.
+    /// when applyRotation is false. Dimensions are WPF DIPs at the current logical
+    /// zoom and remain independent of the high-DPI raster density used by PDFium.
     /// </summary>
     public (int Width, int Height) GetPageDimensions(int pageNumber, bool applyRotation = true)
     {
@@ -84,11 +103,15 @@ public sealed class PdfDocumentSession : IDisposable
             if (width < 1 || height < 1)
                 throw new InvalidDataException("PDFium returned invalid page dimensions.");
 
+            var logicalScale = BaseDpi / _renderDpi;
+            var logicalWidth = Math.Max(1, (int)Math.Round(width * logicalScale));
+            var logicalHeight = Math.Max(1, (int)Math.Round(height * logicalScale));
+
             var rotation = GetPageRotationCore(pageNumber);
             if (applyRotation && rotation is 90 or 270)
-                return (height, width);
+                return (logicalHeight, logicalWidth);
 
-            return (width, height);
+            return (logicalWidth, logicalHeight);
         }
     }
 
@@ -247,13 +270,14 @@ public sealed class PdfDocumentSession : IDisposable
                 if (pageText.Length == 0)
                     continue;
 
+                var characterScale = BaseDpi / _renderDpi;
                 var characters = pageReader.GetCharacters()
                     .Select(character => new PdfTextCharacter(
                         character.Char,
-                        character.Box.Left,
-                        character.Box.Top,
-                        character.Box.Right,
-                        character.Box.Bottom))
+                        character.Box.Left * characterScale,
+                        character.Box.Top * characterScale,
+                        character.Box.Right * characterScale,
+                        character.Box.Bottom * characterScale))
                     .ToArray();
 
                 var searchFrom = 0;
@@ -301,7 +325,9 @@ public sealed class PdfDocumentSession : IDisposable
             ThrowIfDisposed();
             ValidatePageNumber(pageNumber);
 
-            using var reader = CreateReader(zoom, _password);
+            // OCR/export uses the stable 96-DPI coordinate system, independent
+            // of the active monitor's UI scaling.
+            using var reader = CreateReader(zoom, _password, BaseDpi);
             using var pageReader = reader.GetPageReader(pageNumber - 1);
 
             var width = pageReader.GetPageWidth();
@@ -320,9 +346,16 @@ public sealed class PdfDocumentSession : IDisposable
 
             var rotation = GetPageRotationCore(pageNumber);
             if (applyRotation && rotation != 0)
-                return RotateRenderedPage(pageNumber, width, height, stride, pixels, rotation);
+                return RotateRenderedPage(pageNumber, width, height, stride, pixels, rotation, width, height);
 
-            return new PdfRenderedPage(pageNumber, width, height, stride, pixels);
+            return new PdfRenderedPage(
+                pageNumber,
+                width,
+                height,
+                stride,
+                pixels,
+                DisplayWidthDip: width,
+                DisplayHeightDip: height);
         }
     }
 
@@ -405,13 +438,14 @@ public sealed class PdfDocumentSession : IDisposable
             ValidatePageNumber(pageNumber);
 
             using var pageReader = _reader!.GetPageReader(pageNumber - 1);
+            var logicalScale = BaseDpi / _renderDpi;
             return pageReader.GetCharacters()
                 .Select(character => new PdfTextCharacter(
                     character.Char,
-                    character.Box.Left,
-                    character.Box.Top,
-                    character.Box.Right,
-                    character.Box.Bottom))
+                    character.Box.Left * logicalScale,
+                    character.Box.Top * logicalScale,
+                    character.Box.Right * logicalScale,
+                    character.Box.Bottom * logicalScale))
                 .ToArray();
         }
     }
@@ -445,11 +479,29 @@ public sealed class PdfDocumentSession : IDisposable
             if (stride < checked(width * 4))
                 throw new InvalidDataException("The rendered PDF page has an invalid pixel stride.");
 
+            var logicalScale = BaseDpi / _renderDpi;
             var rotation = GetPageRotationCore(pageNumber);
             if (applyRotation && rotation != 0)
-                return RotateRenderedPage(pageNumber, width, height, stride, pixels, rotation);
+            {
+                return RotateRenderedPage(
+                    pageNumber,
+                    width,
+                    height,
+                    stride,
+                    pixels,
+                    rotation,
+                    width * logicalScale,
+                    height * logicalScale);
+            }
 
-            return new PdfRenderedPage(pageNumber, width, height, stride, pixels);
+            return new PdfRenderedPage(
+                pageNumber,
+                width,
+                height,
+                stride,
+                pixels,
+                DisplayWidthDip: width * logicalScale,
+                DisplayHeightDip: height * logicalScale);
         }
     }
 
@@ -467,6 +519,36 @@ public sealed class PdfDocumentSession : IDisposable
         {
             ThrowIfDisposed();
             PdfMarkupWriter.SaveWithMarkups(_filePath, outputPath, markups, _password, formValues);
+        }
+    }
+
+    /// <summary>
+    /// Reopens PDFium at a new raster density while preserving logical page size and zoom.
+    /// This is used when the top-level WPF window moves between monitors.
+    /// </summary>
+    public void SetRenderDpi(double renderDpi)
+    {
+        renderDpi = NormalizeRenderDpi(renderDpi);
+
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+
+            if (Math.Abs(_renderDpi - renderDpi) < 0.5)
+                return;
+
+            var replacement = CreateReader(_zoom, _password, renderDpi);
+            var replacementPageCount = replacement.GetPageCount();
+            if (replacementPageCount != PageCount)
+            {
+                replacement.Dispose();
+                throw new InvalidDataException("The PDF page count changed while changing display DPI.");
+            }
+
+            var previous = _reader;
+            _reader = replacement;
+            _renderDpi = renderDpi;
+            previous?.Dispose();
         }
     }
 
@@ -530,9 +612,9 @@ public sealed class PdfDocumentSession : IDisposable
         }
     }
 
-    private IDocReader CreateReader(double zoom, string? password)
+    private IDocReader CreateReader(double zoom, string? password, double? renderDpi = null)
     {
-        var pixelsPerPoint = (BaseDpi * zoom) / 72.0;
+        var pixelsPerPoint = ((renderDpi ?? _renderDpi) * zoom) / 72.0;
         var dimensions = new PageDimensions(pixelsPerPoint);
 
         return password is null
@@ -555,7 +637,9 @@ public sealed class PdfDocumentSession : IDisposable
         int sourceHeight,
         int sourceStride,
         byte[] sourcePixels,
-        int rotation)
+        int rotation,
+        double sourceDisplayWidthDip,
+        double sourceDisplayHeightDip)
     {
         var swapsDimensions = rotation is 90 or 270;
         var targetWidth = swapsDimensions ? sourceHeight : sourceWidth;
@@ -601,7 +685,17 @@ public sealed class PdfDocumentSession : IDisposable
             targetWidth,
             targetHeight,
             targetStride,
-            targetPixels);
+            targetPixels,
+            DisplayWidthDip: swapsDimensions ? sourceDisplayHeightDip : sourceDisplayWidthDip,
+            DisplayHeightDip: swapsDimensions ? sourceDisplayWidthDip : sourceDisplayHeightDip);
+    }
+
+    private static double NormalizeRenderDpi(double renderDpi)
+    {
+        if (double.IsNaN(renderDpi) || double.IsInfinity(renderDpi) || renderDpi < BaseDpi)
+            throw new ArgumentOutOfRangeException(nameof(renderDpi), "Render DPI must be a finite value of at least 96.");
+
+        return Math.Clamp(renderDpi, BaseDpi, 384.0);
     }
 
     private void ThrowIfDisposed()

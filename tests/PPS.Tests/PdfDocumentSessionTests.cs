@@ -82,6 +82,35 @@ public class PdfDocumentSessionTests
         }
     }
 
+    [Fact]
+    public void HighDpiRenderingKeepsLogicalPageSizeWhileIncreasingRasterResolution()
+    {
+        var path = CreateTemporaryPdf();
+
+        try
+        {
+            using var session = new PdfDocumentSession(path);
+            var normalLogicalSize = session.GetPageDimensions(1, applyRotation: false);
+            var normalPage = session.RenderPage(1);
+
+            session.SetRenderDpi(192.0);
+
+            var highDpiLogicalSize = session.GetPageDimensions(1, applyRotation: false);
+            var highDpiPage = session.RenderPage(1);
+
+            Assert.Equal(normalLogicalSize.Width, highDpiLogicalSize.Width);
+            Assert.Equal(normalLogicalSize.Height, highDpiLogicalSize.Height);
+            Assert.InRange(highDpiPage.PixelWidth / (double)normalPage.PixelWidth, 1.95, 2.05);
+            Assert.InRange(highDpiPage.PixelHeight / (double)normalPage.PixelHeight, 1.95, 2.05);
+            Assert.Equal(normalLogicalSize.Width, highDpiPage.LayoutWidthDip, 0);
+            Assert.Equal(normalLogicalSize.Height, highDpiPage.LayoutHeightDip, 0);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static string CreateTemporaryPdf()
     {
         const string pageContent = "BT /F1 18 Tf 40 320 Td (PPS PDF Engine Test) Tj ET\n";

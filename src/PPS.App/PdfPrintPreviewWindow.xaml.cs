@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Printing;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace PPS.App;
@@ -25,12 +28,19 @@ public partial class PdfPrintPreviewWindow : Window
         }
     }
 
-    private sealed record PreviewPage(int PageNumber, BitmapSource Bitmap);
+    private sealed record PreviewPage(int PageNumber, Size PageSize, BitmapSource Bitmap);
 
-    private readonly IReadOnlyList<PreviewPage> _pages;
+    private readonly IReadOnlyList<Size> _pageSizes;
     private readonly int _currentPageNumber;
+    private readonly Func<IReadOnlyList<int>, double, CancellationToken, Task<IReadOnlyDictionary<int, BitmapSource>>> _renderPagesAsync;
+    private readonly double _previewZoom;
     private readonly double _printZoom;
+    private readonly List<PreviewPage> _previewPages = [];
+    private readonly CancellationTokenSource _lifetimeCancellation = new();
+
+    private CancellationTokenSource? _previewCancellation;
     private LocalPrintServer? _printServer;
+    private int _previewGeneration;
     private bool _isInitializing;
 
     public bool PrintRequested { get; private set; }
@@ -40,22 +50,24 @@ public partial class PdfPrintPreviewWindow : Window
     public FixedDocument? SelectedDocument { get; private set; }
 
     public PdfPrintPreviewWindow(
-        IReadOnlyList<BitmapSource> pageBitmaps,
+        IReadOnlyList<Size> pageSizes,
         string documentName,
         int currentPageNumber,
+        Func<IReadOnlyList<int>, double, CancellationToken, Task<IReadOnlyDictionary<int, BitmapSource>>> renderPagesAsync,
+        double previewZoom = 0.75,
         double printZoom = 2.5)
     {
         InitializeComponent();
 
-        _pages = pageBitmaps
-            .Select((bitmap, index) => new PreviewPage(index + 1, bitmap))
-            .ToList();
+        _pageSizes = pageSizes ?? throw new ArgumentNullException(nameof(pageSizes));
+        _renderPagesAsync = renderPagesAsync ?? throw new ArgumentNullException(nameof(renderPagesAsync));
         _currentPageNumber = currentPageNumber;
-        _printZoom = printZoom;
+        _previewZoom = Math.Clamp(previewZoom, 0.25, 1.0);
+        _printZoom = Math.Clamp(printZoom, 1.0, 4.0);
 
         PreviewDocumentText.Text = documentName;
-        CurrentPageRadio.IsEnabled = currentPageNumber >= 1 && currentPageNumber <= _pages.Count;
-        PageRangeTextBox.Text = _pages.Count == 0 ? string.Empty : $"1-{_pages.Count}";
+        CurrentPageRadio.IsEnabled = currentPageNumber >= 1 && currentPageNumber <= _pageSizes.Count;
+        PageRangeTextBox.Text = _pageSizes.Count == 0 ? string.Empty : $"1-{_pageSizes.Count}";
 
         Loaded += PdfPrintPreviewWindow_Loaded;
     }
@@ -84,21 +96,12 @@ public partial class PdfPrintPreviewWindow : Window
 
             var preferred = choices.FirstOrDefault(choice =>
                 defaultQueue != null &&
-                string.Equals(
-                    choice.Queue.FullName,
-                    defaultQueue.FullName,
-                    StringComparison.OrdinalIgnoreCase));
+                string.Equals(choice.Queue.FullName, defaultQueue.FullName, StringComparison.OrdinalIgnoreCase));
 
             PrinterComboBox.SelectedItem = preferred ?? choices.FirstOrDefault();
-
-            if (PrinterComboBox.SelectedItem is PrinterChoice selected)
-            {
-                PrinterStatusText.Text = $"Ready · {selected.DisplayName}";
-            }
-            else
-            {
-                PrinterStatusText.Text = "No installed printers were found.";
-            }
+            PrinterStatusText.Text = PrinterComboBox.SelectedItem is PrinterChoice selected
+                ? $"Ready · {selected.DisplayName}"
+                : "No installed printers were found.";
         }
         catch (Exception ex)
         {
@@ -137,9 +140,13 @@ public partial class PdfPrintPreviewWindow : Window
         e.Handled = e.Text.Any(character => !char.IsDigit(character));
     }
 
-    private void RefreshPreview()
+    private async void RefreshPreview()
     {
-        if (_pages.Count == 0)
+        _previewCancellation?.Cancel();
+        ReleasePreviewBitmaps();
+        var generation = Interlocked.Increment(ref _previewGeneration);
+
+        if (_pageSizes.Count == 0)
         {
             PreviewStatusText.Text = "There are no pages to preview.";
             PrintNowButton.IsEnabled = false;
@@ -150,7 +157,6 @@ public partial class PdfPrintPreviewWindow : Window
         {
             PreviewStatusText.Text = "Select an installed printer to preview print settings.";
             PrintNowButton.IsEnabled = false;
-            DocumentPreviewViewer.Document = null;
             return;
         }
 
@@ -168,31 +174,89 @@ public partial class PdfPrintPreviewWindow : Window
             return;
         }
 
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCancellation.Token);
+        _previewCancellation = cancellation;
+        PrintNowButton.IsEnabled = false;
+        PreviewStatusText.Text = $"Rendering {selectedPages.Count} selected page(s) at lightweight preview quality…";
+
         try
         {
-            var ticket = BuildSelectedPrintTicket(SelectedPrinter, copies, selectedPages[0]);
-            var pageSize = GetPaperSize(ticket, selectedPages[0]);
-            SelectedPrintTicket = ticket;
-            SelectedDocument = CreatePrintDocument(selectedPages, ticket, pageSize);
+            var bitmaps = await _renderPagesAsync(selectedPages, _previewZoom, cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (generation != Volatile.Read(ref _previewGeneration) || !IsLoaded)
+                return;
 
+            foreach (var pageNumber in selectedPages)
+            {
+                cancellation.Token.ThrowIfCancellationRequested();
+                if (!bitmaps.TryGetValue(pageNumber, out var bitmap))
+                    throw new InvalidOperationException($"Preview rendering did not return page {pageNumber}.");
+
+                _previewPages.Add(new PreviewPage(pageNumber, _pageSizes[pageNumber - 1], bitmap));
+            }
+
+            var ticket = BuildSelectedPrintTicket(SelectedPrinter, copies, selectedPages[0]);
+            SelectedDocument = CreatePrintDocument(_previewPages, ticket, _previewZoom);
+            SelectedPrintTicket = ticket;
             DocumentPreviewViewer.Document = SelectedDocument;
+
             PreviewPageCountText.Text = selectedPages.Count == 1
                 ? "1 page selected"
                 : $"{selectedPages.Count} pages selected";
-            PaperSizeText.Text =
-                $"Paper: {pageSize.Width / 96.0:0.##} × {pageSize.Height / 96.0:0.##} inches";
+
+            var firstPageSize = GetPaperSize(ticket, selectedPages[0]);
+            var pageSizes = selectedPages.Select(number => GetPaperSize(ticket, number)).ToArray();
+            var hasMixedSizes = pageSizes.Any(size =>
+                Math.Abs(size.Width - firstPageSize.Width) > 1 ||
+                Math.Abs(size.Height - firstPageSize.Height) > 1);
+            PaperSizeText.Text = hasMixedSizes
+                ? "Paper: Mixed page sizes"
+                : $"Paper: {firstPageSize.Width / 96.0:0.##} × {firstPageSize.Height / 96.0:0.##} inches";
+
             PrinterStatusText.Text = $"Ready · {SelectedPrinter.Name}";
+            var hasMixedOrientations = pageSizes
+                .Select(size => size.Width >= size.Height)
+                .Distinct()
+                .Count() > 1;
+            var orientationText = hasMixedOrientations
+                ? "Mixed orientation"
+                : firstPageSize.Width >= firstPageSize.Height ? "Landscape" : "Portrait";
+
             PreviewStatusText.Text =
                 $"{(FitPageRadio.IsChecked == true ? "Fit to printable page" : "Actual size")} · " +
-                $"{(ticket.PageOrientation == PageOrientation.Landscape ? "Landscape" : "Portrait")} · " +
-                $"{copies} copy/copies";
+                $"{orientationText} · {copies} copy/copies";
             PrintNowButton.IsEnabled = true;
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer page range or setting replaced this preview.
         }
         catch (Exception ex)
         {
-            PreviewStatusText.Text = $"Preview could not be updated: {ex.Message}";
-            PrintNowButton.IsEnabled = false;
+            if (generation == Volatile.Read(ref _previewGeneration))
+            {
+                PreviewStatusText.Text = $"Preview could not be updated: {ex.Message}";
+                PrintNowButton.IsEnabled = false;
+            }
         }
+        finally
+        {
+            if (ReferenceEquals(_previewCancellation, cancellation))
+                _previewCancellation = null;
+
+            cancellation.Dispose();
+        }
+    }
+
+    private void ReleasePreviewBitmaps()
+    {
+        DocumentPreviewViewer.Document = null;
+        SelectedDocument = null;
+        SelectedPrintTicket = null;
+
+        // BitmapSource does not expose Dispose; clear WPF and collection references
+        // so the previous page rasters can be reclaimed after a range change.
+        _previewPages.Clear();
     }
 
     private bool TryGetCopies(out int copies)
@@ -205,27 +269,26 @@ public partial class PdfPrintPreviewWindow : Window
                copies is >= 1 and <= 999;
     }
 
-    private bool TryGetSelectedPages(out List<PreviewPage> selectedPages, out string error)
+    private bool TryGetSelectedPages(out List<int> selectedPages, out string error)
     {
-        selectedPages = new List<PreviewPage>();
+        selectedPages = [];
         error = string.Empty;
 
         if (AllPagesRadio.IsChecked == true)
         {
-            selectedPages = _pages.ToList();
+            selectedPages = Enumerable.Range(1, _pageSizes.Count).ToList();
             return true;
         }
 
         if (CurrentPageRadio.IsChecked == true)
         {
-            var current = _pages.FirstOrDefault(page => page.PageNumber == _currentPageNumber);
-            if (current == null)
+            if (_currentPageNumber < 1 || _currentPageNumber > _pageSizes.Count)
             {
                 error = "The current page is not available.";
                 return false;
             }
 
-            selectedPages.Add(current);
+            selectedPages.Add(_currentPageNumber);
             return true;
         }
 
@@ -258,9 +321,9 @@ public partial class PdfPrintPreviewWindow : Window
                 return false;
             }
 
-            if (first < 1 || last < first || last > _pages.Count)
+            if (first < 1 || last < first || last > _pageSizes.Count)
             {
-                error = $"Page range {part} is outside 1–{_pages.Count}.";
+                error = $"Page range {part} is outside 1–{_pageSizes.Count}.";
                 return false;
             }
 
@@ -268,10 +331,7 @@ public partial class PdfPrintPreviewWindow : Window
                 requestedPages.Add(pageNumber);
         }
 
-        selectedPages = _pages
-            .Where(page => requestedPages.Contains(page.PageNumber))
-            .ToList();
-
+        selectedPages = requestedPages.ToList();
         if (selectedPages.Count == 0)
         {
             error = "No pages were selected.";
@@ -281,25 +341,15 @@ public partial class PdfPrintPreviewWindow : Window
         return true;
     }
 
-    private PrintTicket BuildSelectedPrintTicket(PrintQueue queue, int copies, PreviewPage page)
+    private PrintTicket BuildSelectedPrintTicket(PrintQueue queue, int copies, int firstSelectedPage)
     {
         var ticket = queue.UserPrintTicket ?? queue.DefaultPrintTicket ?? new PrintTicket();
+        var firstPageSize = GetPaperSize(ticket, firstSelectedPage);
 
-        if (ticket.PageMediaSize?.Width is null || ticket.PageMediaSize.Height is null)
-            ticket.PageMediaSize = new PageMediaSize(PageMediaSizeName.ISOA4);
-
-        var media = ticket.PageMediaSize;
-        var width = media?.Width ?? 793.7;
-        var height = media?.Height ?? 1122.5;
-
-        bool landscape = LandscapeRadio.IsChecked == true ||
-                         (AutoOrientationRadio.IsChecked == true &&
-                          page.Bitmap.PixelWidth > page.Bitmap.PixelHeight);
-
-        if (landscape && width < height || !landscape && width > height)
-            (width, height) = (height, width);
-
-        ticket.PageOrientation = landscape
+        // The first page sets the job ticket; FixedPage dimensions below carry the
+        // actual individual page size for every subsequent page in a mixed-size PDF.
+        ticket.PageMediaSize = new PageMediaSize(firstPageSize.Width, firstPageSize.Height);
+        ticket.PageOrientation = firstPageSize.Width >= firstPageSize.Height
             ? PageOrientation.Landscape
             : PageOrientation.Portrait;
         ticket.CopyCount = copies;
@@ -307,20 +357,19 @@ public partial class PdfPrintPreviewWindow : Window
             ? Duplexing.TwoSidedLongEdge
             : Duplexing.OneSided;
 
-        if (media?.Width is null || media.Height is null)
-            ticket.PageMediaSize = new PageMediaSize(width, height);
-
         return ticket;
     }
 
-    private Size GetPaperSize(PrintTicket ticket, PreviewPage firstPage)
+    private Size GetPaperSize(PrintTicket ticket, int pageNumber)
     {
-        var media = ticket.PageMediaSize;
-        var width = media?.Width ?? 793.7;
-        var height = media?.Height ?? 1122.5;
+        var sourceSize = _pageSizes[pageNumber - 1];
+        var landscape = LandscapeRadio.IsChecked == true ||
+                        (AutoOrientationRadio.IsChecked == true &&
+                         sourceSize.Width > sourceSize.Height);
 
-        if (ticket.PageOrientation == PageOrientation.Landscape && width < height ||
-            ticket.PageOrientation != PageOrientation.Landscape && width > height)
+        var width = sourceSize.Width;
+        var height = sourceSize.Height;
+        if (landscape && width < height || !landscape && width > height)
             (width, height) = (height, width);
 
         return new Size(Math.Max(1, width), Math.Max(1, height));
@@ -329,44 +378,48 @@ public partial class PdfPrintPreviewWindow : Window
     private FixedDocument CreatePrintDocument(
         IReadOnlyList<PreviewPage> pages,
         PrintTicket ticket,
-        Size pageSize)
+        double bitmapZoom)
     {
         var document = new FixedDocument();
-        document.DocumentPaginator.PageSize = pageSize;
+        var firstPageSize = pages.Count == 0
+            ? new Size(816, 1056)
+            : GetPaperSize(ticket, pages[0].PageNumber);
+        document.DocumentPaginator.PageSize = firstPageSize;
 
         foreach (var previewPage in pages)
         {
+            var pageSize = GetPaperSize(ticket, previewPage.PageNumber);
             var bitmap = previewPage.Bitmap;
-            var pageWidthDip = bitmap.PixelWidth / _printZoom;
-            var pageHeightDip = bitmap.PixelHeight / _printZoom;
+            var pageWidthDip = bitmap.PixelWidth / bitmapZoom;
+            var pageHeightDip = bitmap.PixelHeight / bitmapZoom;
             const double pageMargin = 24;
 
             var availableWidth = Math.Max(1, pageSize.Width - (pageMargin * 2));
             var availableHeight = Math.Max(1, pageSize.Height - (pageMargin * 2));
             var scale = FitPageRadio.IsChecked == true
                 ? Math.Min(
-                    availableWidth / pageWidthDip,
-                    availableHeight / pageHeightDip)
+                    availableWidth / Math.Max(1, pageWidthDip),
+                    availableHeight / Math.Max(1, pageHeightDip))
                 : 1.0;
 
             var imageWidth = pageWidthDip * scale;
             var imageHeight = pageHeightDip * scale;
-
             var fixedPage = new FixedPage
             {
                 Width = pageSize.Width,
                 Height = pageSize.Height,
-                Background = System.Windows.Media.Brushes.White
+                Background = Brushes.White
             };
 
-            var image = new System.Windows.Controls.Image
+            var image = new Image
             {
                 Source = bitmap,
                 Width = imageWidth,
                 Height = imageHeight,
-                Stretch = System.Windows.Media.Stretch.Fill,
+                Stretch = Stretch.Fill,
                 SnapsToDevicePixels = true
             };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
 
             FixedPage.SetLeft(image, (pageSize.Width - imageWidth) / 2);
             FixedPage.SetTop(image, (pageSize.Height - imageHeight) / 2);
@@ -378,7 +431,7 @@ public partial class PdfPrintPreviewWindow : Window
         return document;
     }
 
-    private void PrintNow_Click(object sender, RoutedEventArgs e)
+    private async void PrintNow_Click(object sender, RoutedEventArgs e)
     {
         var queue = SelectedPrinter;
         if (queue == null)
@@ -399,17 +452,42 @@ public partial class PdfPrintPreviewWindow : Window
             return;
         }
 
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCancellation.Token);
         try
         {
+            PrintNowButton.IsEnabled = false;
+            PreviewStatusText.Text = $"Rendering {selectedPages.Count} selected page(s) at 240 DPI for printing…";
+            ReleasePreviewBitmaps();
+
+            var printBitmaps = await _renderPagesAsync(
+                selectedPages,
+                _printZoom,
+                cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+
+            var printPages = new List<PreviewPage>(selectedPages.Count);
+            foreach (var pageNumber in selectedPages)
+            {
+                if (!printBitmaps.TryGetValue(pageNumber, out var bitmap))
+                    throw new InvalidOperationException($"Print rendering did not return page {pageNumber}.");
+
+                printPages.Add(new PreviewPage(pageNumber, _pageSizes[pageNumber - 1], bitmap));
+            }
+
             SelectedPrintTicket = BuildSelectedPrintTicket(queue, copies, selectedPages[0]);
-            var paperSize = GetPaperSize(SelectedPrintTicket, selectedPages[0]);
-            SelectedDocument = CreatePrintDocument(selectedPages, SelectedPrintTicket, paperSize);
+            SelectedDocument = CreatePrintDocument(printPages, SelectedPrintTicket, _printZoom);
             PrintRequested = true;
             DialogResult = true;
         }
+        catch (OperationCanceledException)
+        {
+            PreviewStatusText.Text = "Printing cancelled.";
+            PrintNowButton.IsEnabled = true;
+        }
         catch (Exception ex)
         {
-            PreviewStatusText.Text = $"Print settings could not be applied: {ex.Message}";
+            PreviewStatusText.Text = $"Print pages could not be prepared: {ex.Message}";
+            PrintNowButton.IsEnabled = true;
         }
     }
 
@@ -417,5 +495,21 @@ public partial class PdfPrintPreviewWindow : Window
     {
         PrintRequested = false;
         DialogResult = false;
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _lifetimeCancellation.Cancel();
+        _previewCancellation?.Cancel();
+        DocumentPreviewViewer.Document = null;
+        _previewPages.Clear();
+
+        if (!PrintRequested)
+            SelectedDocument = null;
+
+        _previewCancellation = null;
+        _printServer?.Dispose();
+        _lifetimeCancellation.Dispose();
+        base.OnClosed(e);
     }
 }

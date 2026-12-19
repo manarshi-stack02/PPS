@@ -12,6 +12,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
@@ -100,6 +101,10 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private PdfDocumentSession? _session;
     private PdfRenderedPage? _renderedPage;
+    private HwndSource? _dpiHookSource;
+    private double _activeRenderDpi = 96.0;
+    private int _dpiRefreshGeneration;
+    private const int WmDpiChanged = 0x02E0;
 
     private EditorTool _activeTool = EditorTool.Select;
     private SampleTarget _sampleTarget = SampleTarget.None;
@@ -225,14 +230,165 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private PdfDocumentSession CreateDocumentSession(
         string path,
-        IReadOnlyList<int>? pageRotations = null)
+        IReadOnlyList<int>? pageRotations = null,
+        double? renderDpi = null)
     {
-        var session = new PdfDocumentSession(path, RequestPdfPassword);
+        ValidatePdfFileBeforeOpen(path);
+        var session = new PdfDocumentSession(
+            path,
+            RequestPdfPassword,
+            renderDpi ?? _activeRenderDpi);
 
         if (pageRotations is not null && pageRotations.Count == session.PageCount)
             session.SetPageRotationsSnapshot(pageRotations);
 
         return session;
+    }
+
+    private static void ValidatePdfFileBeforeOpen(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            throw new FileNotFoundException("The selected PDF file could not be found.", path);
+
+        var fileInfo = new FileInfo(path);
+        if (fileInfo.Length == 0)
+            throw new InvalidDataException("The selected file is empty (0 bytes). It is not a readable PDF.");
+
+        var headerBytes = new byte[(int)Math.Min(fileInfo.Length, 1024)];
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var bytesRead = stream.Read(headerBytes, 0, headerBytes.Length);
+        var header = Encoding.ASCII.GetString(headerBytes, 0, bytesRead);
+        if (!header.Contains("%PDF-", StringComparison.Ordinal))
+            throw new InvalidDataException("The selected file does not contain a PDF header. Choose a valid .pdf document.");
+    }
+
+    private string GetPdfOpenFailureHeading(Exception exception)
+    {
+        if (!File.Exists(FilePath))
+            return "The PDF file could not be found. It may have been moved or deleted.";
+
+        try
+        {
+            var fileInfo = new FileInfo(FilePath);
+            if (fileInfo.Length == 0)
+                return "This file is empty and cannot be opened as a PDF.";
+
+            var header = new byte[(int)Math.Min(fileInfo.Length, 1024)];
+            using var stream = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var count = stream.Read(header, 0, header.Length);
+            if (!Encoding.ASCII.GetString(header, 0, count).Contains("%PDF-", StringComparison.Ordinal))
+                return "This file is not a valid PDF. Please choose a PDF document.";
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return "PPS cannot access this file. Check the file permissions and try again.";
+        }
+        catch (IOException)
+        {
+            return "PPS could not read this file. It may be in use or unavailable.";
+        }
+
+        return exception is InvalidDataException
+            ? "This PDF appears to be corrupted, incomplete or unsupported."
+            : "PPS could not read this PDF. Check that the file is intact and try again.";
+    }
+
+    private void DisposeSessionAfterOpenFailure()
+    {
+        var failedSession = _session;
+        _session = null;
+        failedSession?.Dispose();
+
+        ClearPageBitmapCache();
+        _pageItems.Clear();
+        _pageTopOffsets.Clear();
+        _pageLinks.Clear();
+        _formFields.Clear();
+        _formValues.Clear();
+        _pageTextCharacters.Clear();
+        _renderedPage = null;
+    }
+
+    private double GetEffectiveRenderDpi()
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        return Math.Clamp(
+            96.0 * Math.Max(dpi.DpiScaleX, dpi.DpiScaleY),
+            96.0,
+            384.0);
+    }
+
+    private void AttachDpiChangeListener()
+    {
+        if (PresentationSource.FromVisual(this) is not HwndSource source ||
+            ReferenceEquals(_dpiHookSource, source))
+        {
+            return;
+        }
+
+        DetachDpiChangeListener();
+        _dpiHookSource = source;
+        source.AddHook(WindowDpiChangedHook);
+    }
+
+    private void DetachDpiChangeListener()
+    {
+        if (_dpiHookSource == null)
+            return;
+
+        _dpiHookSource.RemoveHook(WindowDpiChangedHook);
+        _dpiHookSource = null;
+    }
+
+    private IntPtr WindowDpiChangedHook(
+        IntPtr hwnd,
+        int message,
+        IntPtr wParam,
+        IntPtr lParam,
+        ref bool handled)
+    {
+        if (message == WmDpiChanged && !_isDisposed)
+        {
+            Dispatcher.BeginInvoke(
+                new Action(() => _ = RefreshRenderDpiAsync()),
+                DispatcherPriority.ContextIdle);
+        }
+
+        return IntPtr.Zero;
+    }
+
+    private async Task RefreshRenderDpiAsync()
+    {
+        var session = _session;
+        if (session == null || _isDisposed)
+            return;
+
+        var targetDpi = GetEffectiveRenderDpi();
+        if (Math.Abs(targetDpi - _activeRenderDpi) < 0.5)
+            return;
+
+        var generation = Interlocked.Increment(ref _dpiRefreshGeneration);
+        try
+        {
+            await Task.Run(() => session.SetRenderDpi(targetDpi));
+
+            if (_isDisposed ||
+                generation != Volatile.Read(ref _dpiRefreshGeneration) ||
+                !ReferenceEquals(session, _session))
+            {
+                return;
+            }
+
+            _activeRenderDpi = targetDpi;
+            ClearPageBitmapCache();
+            RequestVisiblePageRenders();
+            ReaderStatusText.Text = $"Display changed · PDF pages refreshed at {targetDpi:0} DPI";
+        }
+        catch (Exception ex)
+        {
+            if (!_isDisposed && generation == Volatile.Read(ref _dpiRefreshGeneration))
+                ReaderStatusText.Text = $"Could not refresh PDF display resolution: {ex.Message}";
+        }
     }
 
     public void ShowPrintPreview() => Print_Click(this, new RoutedEventArgs());
@@ -656,16 +812,19 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private async void PdfDocumentView_Loaded(object sender, RoutedEventArgs e)
     {
+        AttachDpiChangeListener();
+
         if (_session != null || _isDisposed)
             return;
 
+        _activeRenderDpi = GetEffectiveRenderDpi();
         SetBusy(true, "Opening PDF and preparing continuous pages...");
 
         try
         {
             _session = await Task.Run(() =>
             {
-                var session = CreateDocumentSession(FilePath);
+                var session = CreateDocumentSession(FilePath, renderDpi: _activeRenderDpi);
                 session.SetZoom(ThemeManager.DefaultZoomPercent / 100.0);
                 return session;
             });
@@ -730,14 +889,16 @@ public partial class PdfDocumentView : UserControl, IDisposable
         }
         catch (OperationCanceledException)
         {
+            DisposeSessionAfterOpenFailure();
             InitialLoadingOverlay.Visibility = Visibility.Collapsed;
             SetBusy(false, "Opening cancelled · PDF was not opened");
         }
         catch (Exception ex)
         {
+            DisposeSessionAfterOpenFailure();
             InitialLoadingOverlay.Visibility = Visibility.Collapsed;
             SetBusy(false, "Could not open this PDF.");
-            ShowReaderError("PPS could not read this PDF.", ex);
+            ShowReaderError(GetPdfOpenFailureHeading(ex), ex);
         }
     }
 
@@ -2744,19 +2905,18 @@ public partial class PdfDocumentView : UserControl, IDisposable
         if (_session == null || _isBusy)
             return;
 
-        const double printZoom = 2.5; // 240 DPI from the PDFium 96-DPI base.
+        const double previewZoom = 0.75; // 72 DPI for lightweight preview.
+        const double printZoom = 2.5;    // 240 DPI only after Print is confirmed.
         var markupSnapshot = ThemeManager.IncludeAnnotationsInPrint
             ? CloneMarkups()
             : new List<PdfMarkup>();
         string? temporaryPdfPath = null;
 
-        SetBusy(true, "Preparing print preview...");
+        SetBusy(true, "Preparing print workspace...");
 
         try
         {
             var printSourcePath = FilePath;
-
-            // Include unsaved annotation layers in both the preview and print job.
             if (markupSnapshot.Count > 0 || _hasFormEdits)
             {
                 temporaryPdfPath = Path.Combine(
@@ -2775,46 +2935,69 @@ public partial class PdfDocumentView : UserControl, IDisposable
             }
 
             var pageRotations = _session.GetPageRotationsSnapshot();
-            var renderedPages = await Task.Run(() =>
+            var pageSizes = await Task.Run(() =>
             {
-                using var printSession = CreateDocumentSession(printSourcePath, pageRotations);
-                printSession.SetZoom(printZoom);
+                using var metadataSession = CreateDocumentSession(
+                    printSourcePath,
+                    pageRotations,
+                    renderDpi: 96.0);
+                metadataSession.SetZoom(1.0);
 
-                var pages = new List<PdfRenderedPage>(printSession.PageCount);
-                for (var pageNumber = 1; pageNumber <= printSession.PageCount; pageNumber++)
-                    pages.Add(printSession.RenderPage(pageNumber, applyRotation: true));
+                var sizes = new List<Size>(metadataSession.PageCount);
+                for (var pageNumber = 1; pageNumber <= metadataSession.PageCount; pageNumber++)
+                {
+                    var dimensions = metadataSession.GetPageDimensions(
+                        pageNumber,
+                        applyRotation: true);
+                    sizes.Add(new Size(dimensions.Width, dimensions.Height));
+                }
 
-                return pages;
+                return sizes;
             });
 
-            // Freeze the rendered pages once. The PPS print workspace uses these
-            // same bitmaps for its live preview and the final printer document.
-            var pageBitmaps = renderedPages.Select(page =>
-            {
-                var bitmap = BitmapSource.Create(
-                    page.PixelWidth,
-                    page.PixelHeight,
-                    96,
-                    96,
-                    PixelFormats.Bgra32,
-                    null,
-                    page.BgraPixels,
-                    page.Stride);
-                bitmap.Freeze();
-                return bitmap;
-            }).ToList();
+            Func<IReadOnlyList<int>, double, CancellationToken, Task<IReadOnlyDictionary<int, BitmapSource>>> renderPagesAsync =
+                (pageNumbers, zoom, cancellationToken) => Task.Run<IReadOnlyDictionary<int, BitmapSource>>(() =>
+                {
+                    using var renderSession = CreateDocumentSession(
+                        printSourcePath,
+                        pageRotations,
+                        renderDpi: 96.0);
+                    renderSession.SetZoom(zoom);
+
+                    var bitmaps = new Dictionary<int, BitmapSource>();
+                    foreach (var pageNumber in pageNumbers)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+
+                        var renderedPage = renderSession.RenderPage(pageNumber, applyRotation: true);
+                        var bitmap = BitmapSource.Create(
+                            renderedPage.PixelWidth,
+                            renderedPage.PixelHeight,
+                            96,
+                            96,
+                            PixelFormats.Bgra32,
+                            null,
+                            renderedPage.BgraPixels,
+                            renderedPage.Stride);
+                        bitmap.Freeze();
+                        bitmaps.Add(pageNumber, bitmap);
+                    }
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return bitmaps;
+                }, cancellationToken);
 
             var printWindow = new PdfPrintPreviewWindow(
-                pageBitmaps,
+                pageSizes,
                 Path.GetFileName(FilePath),
                 _currentPage,
+                renderPagesAsync,
+                previewZoom,
                 printZoom)
             {
                 Owner = Window.GetWindow(this)
             };
 
-            // PPS now owns the complete print experience: printer settings and
-            // the document preview are visible together, like a PDF desktop editor.
             if (printWindow.ShowDialog() != true || !printWindow.PrintRequested)
             {
                 SetBusy(false, "Print preview closed · No print job was sent");
@@ -2828,8 +3011,6 @@ public partial class PdfDocumentView : UserControl, IDisposable
             var selectedDocument = printWindow.SelectedDocument
                 ?? throw new InvalidOperationException("The print document could not be prepared.");
 
-            // Send directly to the printer selected in the PPS print workspace.
-            // This avoids opening a second, separate Windows Print dialog.
             selectedQueue.Refresh();
             var documentWriter = PrintQueue.CreateXpsDocumentWriter(selectedQueue);
             documentWriter.Write(selectedDocument.DocumentPaginator, selectedTicket);
@@ -3122,8 +3303,10 @@ public partial class PdfDocumentView : UserControl, IDisposable
         if (page == null)
             return;
 
-        var x = Math.Clamp((int)Math.Round(point.X), 0, page.PixelWidth - 1);
-        var y = Math.Clamp((int)Math.Round(point.Y), 0, page.PixelHeight - 1);
+        var rasterScaleX = page.PixelWidth / Math.Max(1.0, page.LayoutWidthDip);
+        var rasterScaleY = page.PixelHeight / Math.Max(1.0, page.LayoutHeightDip);
+        var x = Math.Clamp((int)Math.Round(point.X * rasterScaleX), 0, page.PixelWidth - 1);
+        var y = Math.Clamp((int)Math.Round(point.Y * rasterScaleY), 0, page.PixelHeight - 1);
         var offset = checked(y * page.Stride + x * 4);
 
         if (offset < 0 || offset + 3 >= page.BgraPixels.Length)
@@ -3617,6 +3800,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
             return;
 
         _isDisposed = true;
+        DetachDpiChangeListener();
+        Interlocked.Increment(ref _dpiRefreshGeneration);
         Interlocked.Increment(ref _textExtractionRunId);
         Interlocked.Increment(ref _searchRunId);
         _searchCancellation?.Cancel();

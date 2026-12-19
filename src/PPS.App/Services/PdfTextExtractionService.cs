@@ -239,18 +239,75 @@ public sealed class PdfTextExtractionService
             TotalPages: 1);
     }
 
-    private static bool ContainsUsefulSelectableText(string? text)
+    internal static bool ContainsUsefulSelectableText(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
             return false;
 
-        var visibleCharacters = text.Count(character => !char.IsWhiteSpace(character));
-        if (visibleCharacters < 18)
+        var visible = text.Where(character => !char.IsWhiteSpace(character)).ToArray();
+        if (visible.Length < 18)
             return false;
 
-        var readableCharacters = text.Count(character =>
-            !char.IsControl(character) && character != '\uFFFD');
+        if (visible.Any(character => character == '\uFFFD'))
+            return false;
 
-        return readableCharacters / (double)Math.Max(1, text.Length) >= 0.82;
+        var invalidCount = visible.Count(character =>
+        {
+            var category = char.GetUnicodeCategory(character);
+            return char.IsControl(character) ||
+                   category is System.Globalization.UnicodeCategory.PrivateUse or
+                       System.Globalization.UnicodeCategory.Surrogate or
+                       System.Globalization.UnicodeCategory.OtherNotAssigned or
+                       System.Globalization.UnicodeCategory.Format;
+        });
+        if (invalidCount / (double)visible.Length > 0.01)
+            return false;
+
+        var lettersAndDigits = visible.Count(char.IsLetterOrDigit);
+        if (lettersAndDigits / (double)visible.Length < 0.52)
+            return false;
+
+        var tokens = new List<int>();
+        var currentTokenLength = 0;
+        foreach (var character in text)
+        {
+            if (char.IsLetterOrDigit(character))
+                currentTokenLength++;
+            else if (currentTokenLength > 0)
+            {
+                tokens.Add(currentTokenLength);
+                currentTokenLength = 0;
+            }
+        }
+
+        if (currentTokenLength > 0)
+            tokens.Add(currentTokenLength);
+        if (tokens.Count == 0)
+            return false;
+
+        // Broken font encodings commonly produce isolated single-character fragments.
+        // Keep scripts that do not use spaces eligible for native text extraction.
+        var singleCharacterTokenRatio =
+            tokens.Count(length => length == 1) / (double)tokens.Count;
+        if (text.Any(char.IsWhiteSpace) &&
+            tokens.Count >= 8 &&
+            singleCharacterTokenRatio > 0.70)
+        {
+            return false;
+        }
+
+        var suspiciousSymbols = visible.Count(character =>
+        {
+            if (char.IsLetterOrDigit(character))
+                return false;
+
+            var category = char.GetUnicodeCategory(character);
+            return category is System.Globalization.UnicodeCategory.OtherSymbol or
+                System.Globalization.UnicodeCategory.PrivateUse or
+                System.Globalization.UnicodeCategory.Surrogate or
+                System.Globalization.UnicodeCategory.OtherNotAssigned;
+        });
+
+        return suspiciousSymbols / (double)visible.Length <= 0.08;
     }
 }

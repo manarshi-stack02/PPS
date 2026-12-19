@@ -83,18 +83,20 @@ public partial class PdfPageViewport : UserControl
             page.Stride);
         bitmap.Freeze();
 
-        PageImage.Width = page.PixelWidth;
-        PageImage.Height = page.PixelHeight;
-        AnnotationCanvas.Width = page.PixelWidth;
-        AnnotationCanvas.Height = page.PixelHeight;
-        SelectionCanvas.Width = page.PixelWidth;
-        SelectionCanvas.Height = page.PixelHeight;
-        SearchHighlightCanvas.Width = page.PixelWidth;
-        SearchHighlightCanvas.Height = page.PixelHeight;
-        LinkOverlay.Width = page.PixelWidth;
-        LinkOverlay.Height = page.PixelHeight;
-        FormFieldOverlay.Width = page.PixelWidth;
-        FormFieldOverlay.Height = page.PixelHeight;
+        // Raster pixels can exceed the WPF layout size on high-DPI monitors.
+        // Keep annotations, forms, links and scrolling in device-independent pixels.
+        PageImage.Width = page.LayoutWidthDip;
+        PageImage.Height = page.LayoutHeightDip;
+        AnnotationCanvas.Width = page.LayoutWidthDip;
+        AnnotationCanvas.Height = page.LayoutHeightDip;
+        SelectionCanvas.Width = page.LayoutWidthDip;
+        SelectionCanvas.Height = page.LayoutHeightDip;
+        SearchHighlightCanvas.Width = page.LayoutWidthDip;
+        SearchHighlightCanvas.Height = page.LayoutHeightDip;
+        LinkOverlay.Width = page.LayoutWidthDip;
+        LinkOverlay.Height = page.LayoutHeightDip;
+        FormFieldOverlay.Width = page.LayoutWidthDip;
+        FormFieldOverlay.Height = page.LayoutHeightDip;
 
         rotationDegrees %= 360;
         if (rotationDegrees < 0)
