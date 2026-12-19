@@ -38,11 +38,12 @@ public static class TermsAcceptanceService
             var json = File.ReadAllText(AcceptanceFilePath, Encoding.UTF8);
             var record = JsonSerializer.Deserialize<TermsAcceptanceRecord>(json);
 
-            return string.Equals(
-                       record?.AcceptedTermsVersion,
+            return record is not null &&
+                   string.Equals(
+                       record.AcceptedTermsVersion,
                        CurrentTermsVersion,
                        StringComparison.Ordinal) &&
-                   record.AcceptedAt != default;
+                   !string.IsNullOrWhiteSpace(record.AcceptedAt);
         }
         catch (Exception ex) when (
             ex is IOException ||
@@ -62,7 +63,7 @@ public static class TermsAcceptanceService
         var record = new TermsAcceptanceRecord
         {
             AcceptedTermsVersion = CurrentTermsVersion,
-            AcceptedAt = DateTimeOffset.UtcNow
+            AcceptedAt = DateTimeOffset.UtcNow.ToString("O")
         };
 
         var json = JsonSerializer.Serialize(record, JsonOptions);
@@ -101,6 +102,6 @@ public static class TermsAcceptanceService
         public string AcceptedTermsVersion { get; init; } = string.Empty;
 
         [JsonPropertyName("acceptedAt")]
-        public DateTimeOffset AcceptedAt { get; init; }
+        public string AcceptedAt { get; init; } = string.Empty;
     }
 }
