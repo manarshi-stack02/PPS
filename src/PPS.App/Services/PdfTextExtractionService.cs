@@ -132,7 +132,7 @@ public sealed class PdfTextExtractionService
                         index + 1, pageNumbers.Count, pageNumber, $"Embedded text extracted · page {pageNumber}"));
                 }
 
-                if (index > 0)
+                if (pageNumbers.Count > 1)
                     output.AppendLine().AppendLine($"--- Page {pageNumber} ---");
 
                 output.Append(extractedText.Trim());
