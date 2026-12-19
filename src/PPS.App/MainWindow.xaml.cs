@@ -108,6 +108,10 @@ public partial class MainWindow : Window
         {
             view.Dispose();
         }
+
+        foreach (var certificate in _signingCertificates)
+            certificate.Dispose();
+        _signingCertificates.Clear();
     }
 
     private void MainWindow_EnsureStartupVisuals(object sender, RoutedEventArgs e)
