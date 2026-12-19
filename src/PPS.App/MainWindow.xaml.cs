@@ -3,11 +3,13 @@ using PPS.App.Themes;
 using System.Collections.Generic;
 using System;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -744,8 +746,10 @@ public partial class MainWindow : Window
             _recentDocuments.Remove(existing);
 
         var pageCount = existing?.PageCount ?? 0;
+        var wasSelected = existing?.IsSelected ?? false;
         _recentDocuments.Insert(0, new WorkspaceDocumentEntry(path, pageCount, DateTime.UtcNow,
-            _bookmarks.Any(item => string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase))));
+            _bookmarks.Any(item => string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase)),
+            wasSelected));
 
         while (_recentDocuments.Count > ThemeManager.RecentDocumentsLimit)
             _recentDocuments.RemoveAt(_recentDocuments.Count - 1);
@@ -761,7 +765,9 @@ public partial class MainWindow : Window
         if (index < 0) return;
         var existing = _recentDocuments[index];
         _recentDocuments[index] = new WorkspaceDocumentEntry(existing.FilePath, pageCount,
-            existing.LastOpenedUtc, _bookmarks.Any(item => string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase)));
+            existing.LastOpenedUtc,
+            _bookmarks.Any(item => string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase)),
+            existing.IsSelected);
         RefreshHomeRecentDocuments();
         SaveWorkspaceState();
     }
@@ -774,13 +780,47 @@ public partial class MainWindow : Window
         RecentEmptyText.Visibility = _recentDocuments.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void RecentDocumentCard_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (IsWithinRecentActionButton(e.OriginalSource as DependencyObject))
+            return;
+        if (sender is not Border { Tag: WorkspaceDocumentEntry entry })
+            return;
+
+        foreach (var recent in _recentDocuments)
+            recent.IsSelected = string.Equals(
+                recent.FilePath, entry.FilePath, StringComparison.OrdinalIgnoreCase);
+
+        if (e.ClickCount >= 2)
+        {
+            e.Handled = true;
+            OpenPdfInTab(entry.FilePath);
+        }
+    }
+
+    private static bool IsWithinRecentActionButton(DependencyObject? source)
+    {
+        while (source != null)
+        {
+            if (source is ButtonBase)
+                return true;
+            source = source is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(source)
+                : LogicalTreeHelper.GetParent(source);
+        }
+        return false;
+    }
+
     private void RecentOpen_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: WorkspaceDocumentEntry entry }) OpenPdfInTab(entry.FilePath);
+        if (sender is Button { Tag: WorkspaceDocumentEntry entry })
+            OpenPdfInTab(entry.FilePath);
+        e.Handled = true;
     }
 
     private void RecentBookmark_Click(object sender, RoutedEventArgs e)
     {
+        e.Handled = true;
         if (sender is not Button { Tag: WorkspaceDocumentEntry entry }) return;
         var existing = _bookmarks.FirstOrDefault(item =>
             string.Equals(item.FilePath, entry.FilePath, StringComparison.OrdinalIgnoreCase));
@@ -792,6 +832,7 @@ public partial class MainWindow : Window
 
     private void RecentRemove_Click(object sender, RoutedEventArgs e)
     {
+        e.Handled = true;
         if (sender is not Button { Tag: WorkspaceDocumentEntry entry }) return;
         var existing = _recentDocuments.FirstOrDefault(item =>
             string.Equals(item.FilePath, entry.FilePath, StringComparison.OrdinalIgnoreCase));
@@ -922,7 +963,7 @@ public partial class MainWindow : Window
     }
 }
 
-public sealed class WorkspaceDocumentEntry
+public sealed class WorkspaceDocumentEntry : INotifyPropertyChanged
 {
     public string FilePath { get; }
     public string DisplayName { get; }
@@ -930,6 +971,18 @@ public sealed class WorkspaceDocumentEntry
     public int PageCount { get; }
     public DateTime LastOpenedUtc { get; }
     public bool IsBookmarked { get; set; }
+    private bool _isSelected;
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value) return;
+            _isSelected = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+        }
+    }
+    public event PropertyChangedEventHandler? PropertyChanged;
     public string PageCountDisplay => PageCount == 1 ? "1 page" : PageCount > 1 ? $"{PageCount} pages" : "Page count pending";
     public string FileSizeDisplay => FormatSize(File.Exists(FilePath) ? new FileInfo(FilePath).Length : 0);
     public string LastOpenedDisplay
@@ -945,7 +998,7 @@ public sealed class WorkspaceDocumentEntry
     }
     public string DetailsLine => $"{PageCountDisplay}  ·  {FileSizeDisplay}  ·  {LastOpenedDisplay}";
 
-    public WorkspaceDocumentEntry(string filePath, int pageCount = 0, DateTime lastOpenedUtc = default, bool isBookmarked = false)
+    public WorkspaceDocumentEntry(string filePath, int pageCount = 0, DateTime lastOpenedUtc = default, bool isBookmarked = false, bool isSelected = false)
     {
         FilePath = Path.GetFullPath(filePath);
         DisplayName = Path.GetFileName(filePath);
@@ -953,6 +1006,7 @@ public sealed class WorkspaceDocumentEntry
         PageCount = Math.Max(0, pageCount);
         LastOpenedUtc = lastOpenedUtc;
         IsBookmarked = isBookmarked;
+        _isSelected = isSelected;
     }
 
     private static string FormatSize(long bytes)

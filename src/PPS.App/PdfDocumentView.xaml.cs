@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -103,6 +105,24 @@ public partial class PdfDocumentView : UserControl, IDisposable
     private PdfMarkup? _selectionOriginalMarkup;
     private List<PdfMarkup>? _selectionSnapshot;
 
+    // Continuous reader state: virtualized page controls plus a bounded bitmap cache.
+    private const int MaximumCachedPageBitmaps = 7;
+    private readonly ObservableCollection<PdfPageItem> _pageItems = [];
+    private readonly List<double> _pageTopOffsets = [];
+    private readonly Dictionary<int, PdfPageViewport> _realizedPageViewports = [];
+    private readonly Dictionary<int, PdfRenderedPage> _pageBitmapCache = [];
+    private readonly Dictionary<int, LinkedListNode<int>> _pageCacheNodes = [];
+    private readonly LinkedList<int> _pageCacheLru = [];
+    private readonly Dictionary<int, Task<PdfRenderedPage?>> _pageRenderTasks = [];
+    private readonly Canvas _emptyAnnotationCanvas = new();
+    private readonly Canvas _emptySelectionCanvas = new();
+    private PdfPageViewport? _activePageViewport;
+    private int _renderGeneration;
+    private int _scrollAnimationVersion;
+
+    private Canvas AnnotationCanvas => _activePageViewport?.MarkupCanvas ?? _emptyAnnotationCanvas;
+    private Canvas SelectionCanvas => _activePageViewport?.SelectionLayer ?? _emptySelectionCanvas;
+
     public string FilePath { get; private set; }
     public bool IsDirty => _isDirty;
     public int PageCount => _session?.PageCount ?? 0;
@@ -133,6 +153,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
         InitializeComponent();
 
         FilePath = Path.GetFullPath(filePath);
+        PdfPagesItemsControl.ItemsSource = _pageItems;
         Loaded += PdfDocumentView_Loaded;
 
         InitializeFloatingToolOptions();
@@ -149,7 +170,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
         if (_session != null || _isDisposed)
             return;
 
-        SetBusy(true, "Opening PDF and rendering page 1...");
+        SetBusy(true, "Opening PDF and preparing continuous pages...");
 
         try
         {
@@ -160,14 +181,28 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 return session;
             });
 
+            var session = _session ?? throw new InvalidOperationException("PDF session was not created.");
+            var dimensions = await Task.Run(() => ReadPageDimensions(session));
+            SetPageGeometry(dimensions);
+
             _currentPage = Math.Clamp(
                 ThemeManager.GetLastPage(FilePath),
                 1,
-                _session.PageCount);
+                session.PageCount);
 
-            var page = await Task.Run(() => _session.RenderPage(_currentPage));
-            DisplayPage(page);
-            SetBusy(false, "PDF opened · Offline");
+            await Dispatcher.InvokeAsync(() =>
+            {
+                PdfPagesItemsControl.UpdateLayout();
+                PageScrollViewer.UpdateLayout();
+            }, DispatcherPriority.Loaded);
+
+            await NavigateToPageAsync(_currentPage, smooth: false);
+            var firstPage = await EnsurePageRenderedAsync(_currentPage);
+            if (firstPage == null)
+                throw new InvalidDataException("The first visible page could not be rendered.");
+
+            UpdateCurrentPageToolbar();
+            SetBusy(false, "PDF opened · Continuous scroll · Offline");
             DocumentReady?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
@@ -186,32 +221,50 @@ public partial class PdfDocumentView : UserControl, IDisposable
     private async void NextPage_Click(object sender, RoutedEventArgs e) =>
         await NavigateToPageAsync(_currentPage + 1);
 
-    private async Task NavigateToPageAsync(int pageNumber)
+    private async Task NavigateToPageAsync(int pageNumber, bool smooth = true)
     {
         var session = _session;
-        if (session == null || _isBusy || pageNumber < 1 || pageNumber > session.PageCount)
+        if (session == null || (_isBusy && smooth) ||
+            pageNumber < 1 || pageNumber > session.PageCount)
             return;
 
-        SetBusy(true, $"Rendering page {pageNumber}...");
+        var targetOffset = Math.Max(0, GetPageTopOffset(pageNumber));
+        if (smooth)
+            await AnimateScrollToOffsetAsync(targetOffset);
+        else
+            PageScrollViewer.ScrollToVerticalOffset(targetOffset);
 
-        try
+        await Dispatcher.InvokeAsync(() => UpdateCurrentPageFromViewport(), DispatcherPriority.Render);
+        await EnsurePageRenderedAsync(pageNumber);
+    }
+
+    private async Task AnimateScrollToOffsetAsync(double targetOffset)
+    {
+        var version = ++_scrollAnimationVersion;
+        var startOffset = PageScrollViewer.VerticalOffset;
+        var distance = targetOffset - startOffset;
+
+        if (Math.Abs(distance) < 1.0)
         {
-            var page = await Task.Run(() => session.RenderPage(pageNumber));
-            _currentPage = pageNumber;
-            ThemeManager.RecordLastPage(FilePath, _currentPage);
-            _selectedMarkupIndex = -1;
-            DisplayPage(page);
-            PageScrollViewer.ScrollToTop();
-            PageScrollViewer.ScrollToLeftEnd();
+            PageScrollViewer.ScrollToVerticalOffset(targetOffset);
+            return;
         }
-        catch (Exception ex)
+
+        var stopwatch = Stopwatch.StartNew();
+        const double durationMilliseconds = 240;
+
+        while (stopwatch.Elapsed.TotalMilliseconds < durationMilliseconds &&
+               version == _scrollAnimationVersion &&
+               !_isDisposed)
         {
-            ShowReaderError("Could not render this page.", ex);
+            var progress = Math.Clamp(stopwatch.Elapsed.TotalMilliseconds / durationMilliseconds, 0, 1);
+            var eased = 1 - Math.Pow(1 - progress, 3);
+            PageScrollViewer.ScrollToVerticalOffset(startOffset + distance * eased);
+            await Task.Delay(16);
         }
-        finally
-        {
-            SetBusy(false, "PDF opened · Offline");
-        }
+
+        if (version == _scrollAnimationVersion && !_isDisposed)
+            PageScrollViewer.ScrollToVerticalOffset(targetOffset);
     }
 
     private async void ZoomOut_Click(object sender, RoutedEventArgs e) =>
@@ -245,41 +298,52 @@ public partial class PdfDocumentView : UserControl, IDisposable
         if (Math.Abs(targetZoom - session.Zoom) < 0.001)
             return;
 
-        // Keep the page point under the pointer stationary while the rendered bitmap changes size.
-        var viewportPoint = viewportAnchor ?? new Point(
+        var anchor = viewportAnchor ?? new Point(
             Math.Max(0, PageScrollViewer.ViewportWidth / 2),
             Math.Max(0, PageScrollViewer.ViewportHeight / 2));
-        var pagePoint = PageScrollViewer.TranslatePoint(viewportPoint, PageLayer);
-        var previousZoom = session.Zoom;
-        var zoomRatio = targetZoom / previousZoom;
+        var anchorPage = Math.Clamp(_currentPage, 1, session.PageCount);
+        var oldItem = _pageItems.ElementAtOrDefault(anchorPage - 1);
+        var oldPageHeight = Math.Max(1, oldItem?.PixelHeight ?? 1);
+        var oldPageWidth = Math.Max(1, oldItem?.PixelWidth ?? 1);
+        var oldFrameOrigin = _activePageViewport?.Frame.TranslatePoint(
+            new Point(0, 0), PageScrollViewer) ?? new Point(0, 0);
 
-        SetBusy(true, $"Rendering at {targetZoom:P0}...");
+        var normalizedY = Math.Clamp((anchor.Y - oldFrameOrigin.Y) / oldPageHeight, 0, 1);
+        var normalizedX = Math.Clamp((anchor.X - oldFrameOrigin.X) / oldPageWidth, 0, 1);
+
+        SetBusy(true, $"Rendering continuous pages at {targetZoom:P0}...");
 
         try
         {
-            var page = await Task.Run(() =>
+            await Task.Run(() => session.SetZoom(targetZoom));
+            var dimensions = await Task.Run(() => ReadPageDimensions(session));
+
+            ClearPageBitmapCache();
+            SetPageGeometry(dimensions);
+
+            await Dispatcher.InvokeAsync(() =>
             {
-                session.SetZoom(targetZoom);
-                return session.RenderPage(_currentPage);
-            });
+                PdfPagesItemsControl.UpdateLayout();
+                PageScrollViewer.UpdateLayout();
+            }, DispatcherPriority.Loaded);
 
-            DisplayPage(page);
-            await Dispatcher.InvokeAsync(
-                () => PageScrollViewer.UpdateLayout(),
-                DispatcherPriority.Loaded);
+            var newItem = _pageItems.ElementAtOrDefault(anchorPage - 1);
+            var newPageHeight = Math.Max(1, newItem?.PixelHeight ?? oldPageHeight);
+            var newPageWidth = Math.Max(1, newItem?.PixelWidth ?? oldPageWidth);
+            var newPageTop = GetPageTopOffset(anchorPage) + 8;
+            var restoredVerticalOffset = newPageTop + normalizedY * newPageHeight - anchor.Y;
 
-            var newPageOrigin = PageLayer.TranslatePoint(new Point(0, 0), PageScrollViewer);
-            var newAnchorPosition = new Point(
-                newPageOrigin.X + (pagePoint.X * zoomRatio),
-                newPageOrigin.Y + (pagePoint.Y * zoomRatio));
+            var newFrameOriginX = _realizedPageViewports.TryGetValue(anchorPage, out var anchorViewport)
+                ? anchorViewport.Frame.TranslatePoint(new Point(0, 0), PageScrollViewer).X
+                : oldFrameOrigin.X;
+            var restoredHorizontalOffset = PageScrollViewer.HorizontalOffset +
+                newFrameOriginX + normalizedX * newPageWidth - anchor.X;
 
-            var horizontalCorrection = newAnchorPosition.X - viewportPoint.X;
-            var verticalCorrection = newAnchorPosition.Y - viewportPoint.Y;
+            PageScrollViewer.ScrollToVerticalOffset(Math.Max(0, restoredVerticalOffset));
+            PageScrollViewer.ScrollToHorizontalOffset(Math.Max(0, restoredHorizontalOffset));
 
-            PageScrollViewer.ScrollToHorizontalOffset(
-                PageScrollViewer.HorizontalOffset + horizontalCorrection);
-            PageScrollViewer.ScrollToVerticalOffset(
-                PageScrollViewer.VerticalOffset + verticalCorrection);
+            await Dispatcher.InvokeAsync(() => UpdateCurrentPageFromViewport(), DispatcherPriority.Render);
+            RequestVisiblePageRenders();
         }
         catch (Exception ex)
         {
@@ -287,7 +351,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
         }
         finally
         {
-            SetBusy(false, "PDF opened · Offline");
+            SetBusy(false, "PDF opened · Continuous scroll · Offline");
         }
     }
 
@@ -339,6 +403,18 @@ public partial class PdfDocumentView : UserControl, IDisposable
         }
 
         return false;
+    }
+
+    private void PageScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
+            _scrollAnimationVersion++;
+    }
+
+    private void PageScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
+            _scrollAnimationVersion++;
     }
 
     private void PageScrollViewer_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -405,6 +481,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
     private void PdfDocumentView_Unloaded(object sender, RoutedEventArgs e)
     {
         EndSpacePan();
+        _scrollAnimationVersion++;
+        _renderGeneration++;
     }
 
     private void SelectTool_Click(object sender, RoutedEventArgs e) => SetTool(EditorTool.Select);
@@ -432,9 +510,20 @@ public partial class PdfDocumentView : UserControl, IDisposable
         PenOptionsPanel.Visibility = tool == EditorTool.Pen
             ? Visibility.Visible : Visibility.Collapsed;
 
+        foreach (var viewport in _realizedPageViewports.Values)
+        {
+            viewport.SelectionLayer.Visibility = tool == EditorTool.Select
+                ? Visibility.Visible : Visibility.Collapsed;
+            viewport.MarkupCanvas.Cursor = tool switch
+            {
+                EditorTool.Select => Cursors.Arrow,
+                EditorTool.Pen => Cursors.Pen,
+                _ => Cursors.Cross
+            };
+        }
+
         SelectionCanvas.Visibility = tool == EditorTool.Select
             ? Visibility.Visible : Visibility.Collapsed;
-
         AnnotationCanvas.Cursor = tool switch
         {
             EditorTool.Select => Cursors.Arrow,
@@ -1776,15 +1865,18 @@ public partial class PdfDocumentView : UserControl, IDisposable
     // Display and visual state
     // ---------------------------------------------------------------------
 
-    private void DrawMarkupsForCurrentPage()
+    private void DrawMarkupsForCurrentPage() =>
+        DrawMarkupsForPage(_currentPage, AnnotationCanvas);
+
+    private void DrawMarkupsForPage(int pageNumber, Canvas targetCanvas)
     {
         if (_session == null)
             return;
 
-        AnnotationCanvas.Children.Clear();
+        targetCanvas.Children.Clear();
         var pixelScale = (96.0 * _session.Zoom) / 72.0;
 
-        foreach (var markup in _markups.Where(item => item.PageNumber == _currentPage))
+        foreach (var markup in _markups.Where(item => item.PageNumber == pageNumber))
         {
             var fillColor = FromArgb(markup.FillArgb);
             var borderColor = FromArgb(markup.BorderArgb);
@@ -1804,7 +1896,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 foreach (var point in markup.Points)
                     line.Points.Add(new Point(point.X * pixelScale, point.Y * pixelScale));
 
-                AnnotationCanvas.Children.Add(line);
+                targetCanvas.Children.Add(line);
                 continue;
             }
 
@@ -1823,7 +1915,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 foreach (var point in markup.Points)
                     polygon.Points.Add(new Point(point.X * pixelScale, point.Y * pixelScale));
 
-                AnnotationCanvas.Children.Add(polygon);
+                targetCanvas.Children.Add(polygon);
                 continue;
             }
 
@@ -1846,7 +1938,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
             Canvas.SetLeft(visual, markup.X * pixelScale);
             Canvas.SetTop(visual, markup.Y * pixelScale);
-            AnnotationCanvas.Children.Add(visual);
+            targetCanvas.Children.Add(visual);
         }
     }
 
@@ -1892,49 +1984,367 @@ public partial class PdfDocumentView : UserControl, IDisposable
         _draftCoverPolygon = null;
     }
 
+    private static (int Width, int Height)[] ReadPageDimensions(PdfDocumentSession session)
+    {
+        var values = new (int Width, int Height)[session.PageCount];
+        for (var page = 1; page <= session.PageCount; page++)
+            values[page - 1] = session.GetPageDimensions(page);
+        return values;
+    }
+
+    private void SetPageGeometry((int Width, int Height)[] dimensions)
+    {
+        _pageItems.Clear();
+        _pageTopOffsets.Clear();
+        var top = 0.0;
+
+        foreach (var size in dimensions)
+        {
+            _pageTopOffsets.Add(top);
+            _pageItems.Add(new PdfPageItem(_pageItems.Count + 1, size.Width, size.Height));
+            top += size.Height + 18.0; // 16px gap plus 2px border.
+        }
+    }
+
+    private double GetPageTopOffset(int pageNumber)
+    {
+        var index = pageNumber - 1;
+        return index >= 0 && index < _pageTopOffsets.Count ? _pageTopOffsets[index] : 0;
+    }
+
+    private int FindFirstPageAtOffset(double offset)
+    {
+        var low = 0;
+        var high = _pageItems.Count - 1;
+        while (low < high)
+        {
+            var middle = low + ((high - low) / 2);
+            var bottom = GetPageTopOffset(middle + 1) + 8 + _pageItems[middle].PixelHeight;
+            if (bottom <= offset) low = middle + 1;
+            else high = middle;
+        }
+        return Math.Clamp(low + 1, 1, Math.Max(1, _pageItems.Count));
+    }
+
+    internal void RegisterPageViewport(PdfPageViewport viewport)
+    {
+        if (viewport.PageNumber < 1 || viewport.PageNumber > PageCount) return;
+
+        _realizedPageViewports[viewport.PageNumber] = viewport;
+        viewport.SelectionLayer.Visibility = _activeTool == EditorTool.Select
+            ? Visibility.Visible : Visibility.Collapsed;
+        viewport.MarkupCanvas.Cursor = _activeTool switch
+        {
+            EditorTool.Select => Cursors.Arrow,
+            EditorTool.Pen => Cursors.Pen,
+            _ => Cursors.Cross
+        };
+
+        if (_pageBitmapCache.TryGetValue(viewport.PageNumber, out var cached))
+        {
+            TouchPageCache(viewport.PageNumber);
+            ApplyPageToViewport(viewport, cached);
+        }
+        else
+        {
+            _ = EnsurePageRenderedAsync(viewport.PageNumber);
+            DrawMarkupsForPage(viewport.PageNumber, viewport.MarkupCanvas);
+        }
+
+        if (viewport.PageNumber == _currentPage)
+            ActivatePageViewport(viewport);
+    }
+
+    internal void UnregisterPageViewport(PdfPageViewport viewport)
+    {
+        if (_realizedPageViewports.TryGetValue(viewport.PageNumber, out var current) &&
+            ReferenceEquals(current, viewport))
+            _realizedPageViewports.Remove(viewport.PageNumber);
+
+        if (ReferenceEquals(_activePageViewport, viewport))
+        {
+            _activePageViewport = null;
+            _renderedPage = null;
+        }
+    }
+
+    internal void PageViewportPageNumberChanged(PdfPageViewport viewport, int oldPage, int newPage)
+    {
+        if (_realizedPageViewports.TryGetValue(oldPage, out var existing) &&
+            ReferenceEquals(existing, viewport))
+            _realizedPageViewports.Remove(oldPage);
+
+        if (newPage > 0 && newPage <= PageCount)
+            RegisterPageViewport(viewport);
+    }
+
+    internal void ActivatePageViewport(PdfPageViewport viewport)
+    {
+        if (_session == null || viewport.PageNumber < 1 || viewport.PageNumber > PageCount) return;
+
+        _activePageViewport = viewport;
+        var changed = _currentPage != viewport.PageNumber;
+        _currentPage = viewport.PageNumber;
+        _renderedPage = viewport.RenderedPage ??
+            (_pageBitmapCache.TryGetValue(_currentPage, out var cached) ? cached : null);
+
+        if (changed)
+        {
+            _selectedMarkupIndex = -1;
+            ThemeManager.RecordLastPage(FilePath, _currentPage);
+            UpdateCurrentPageToolbar();
+            DrawSelectionHandles();
+        }
+    }
+
+    internal void HandlePageAnnotationMouseDown(PdfPageViewport viewport, MouseButtonEventArgs e)
+    {
+        ActivatePageViewport(viewport);
+        AnnotationCanvas_MouseLeftButtonDown(viewport.MarkupCanvas, e);
+    }
+    internal void HandlePageAnnotationMouseMove(PdfPageViewport viewport, MouseEventArgs e)
+    {
+        if (!ReferenceEquals(_activePageViewport, viewport)) ActivatePageViewport(viewport);
+        AnnotationCanvas_MouseMove(viewport.MarkupCanvas, e);
+    }
+    internal void HandlePageAnnotationMouseUp(PdfPageViewport viewport, MouseButtonEventArgs e)
+    {
+        if (!ReferenceEquals(_activePageViewport, viewport)) ActivatePageViewport(viewport);
+        AnnotationCanvas_MouseLeftButtonUp(viewport.MarkupCanvas, e);
+    }
+    internal void HandlePageSelectionMouseDown(PdfPageViewport viewport, MouseButtonEventArgs e)
+    {
+        ActivatePageViewport(viewport);
+        SelectionCanvas_MouseLeftButtonDown(viewport.SelectionLayer, e);
+    }
+    internal void HandlePageSelectionMouseMove(PdfPageViewport viewport, MouseEventArgs e)
+    {
+        if (!ReferenceEquals(_activePageViewport, viewport)) ActivatePageViewport(viewport);
+        SelectionCanvas_MouseMove(viewport.SelectionLayer, e);
+    }
+    internal void HandlePageSelectionMouseUp(PdfPageViewport viewport, MouseButtonEventArgs e)
+    {
+        if (!ReferenceEquals(_activePageViewport, viewport)) ActivatePageViewport(viewport);
+        SelectionCanvas_MouseLeftButtonUp(viewport.SelectionLayer, e);
+    }
+
+    private async Task<PdfRenderedPage?> EnsurePageRenderedAsync(int pageNumber)
+    {
+        if (_session == null || _isDisposed || pageNumber < 1 || pageNumber > PageCount) return null;
+
+        if (_pageBitmapCache.TryGetValue(pageNumber, out var cached))
+        {
+            TouchPageCache(pageNumber);
+            if (_realizedPageViewports.TryGetValue(pageNumber, out var realized))
+                ApplyPageToViewport(realized, cached);
+            return cached;
+        }
+
+        if (!_pageRenderTasks.TryGetValue(pageNumber, out var task))
+        {
+            var session = _session;
+            var generation = _renderGeneration;
+            task = RenderPageIntoCacheAsync(session, pageNumber, generation);
+            _pageRenderTasks[pageNumber] = task;
+        }
+
+        return await task;
+    }
+
+    private async Task<PdfRenderedPage?> RenderPageIntoCacheAsync(
+        PdfDocumentSession session, int pageNumber, int generation)
+    {
+        try
+        {
+            var page = await Task.Run(() => session.RenderPage(pageNumber));
+            if (_isDisposed || !ReferenceEquals(session, _session) || generation != _renderGeneration)
+                return null;
+
+            CacheRenderedPage(page);
+            if (_realizedPageViewports.TryGetValue(pageNumber, out var viewport))
+                ApplyPageToViewport(viewport, page);
+            return page;
+        }
+        catch (Exception ex)
+        {
+            if (pageNumber == _currentPage && !_isDisposed)
+                ReaderStatusText.Text = $"Could not render page {pageNumber}: {ex.Message}";
+            return null;
+        }
+        finally
+        {
+            _pageRenderTasks.Remove(pageNumber);
+            if (generation != _renderGeneration && IsPageVisible(pageNumber) && !_isDisposed)
+                Dispatcher.BeginInvoke(new Action(() => _ = EnsurePageRenderedAsync(pageNumber)));
+        }
+    }
+
+    private void CacheRenderedPage(PdfRenderedPage page)
+    {
+        _pageBitmapCache[page.PageNumber] = page;
+        TouchPageCache(page.PageNumber);
+        TrimPageBitmapCache();
+    }
+
+    private void TouchPageCache(int pageNumber)
+    {
+        if (_pageCacheNodes.TryGetValue(pageNumber, out var previous))
+            _pageCacheLru.Remove(previous);
+        _pageCacheNodes[pageNumber] = _pageCacheLru.AddLast(pageNumber);
+    }
+
+    private void TrimPageBitmapCache()
+    {
+        while (_pageBitmapCache.Count > MaximumCachedPageBitmaps)
+        {
+            var node = _pageCacheLru.First;
+            while (node != null && IsPageVisible(node.Value))
+                node = node.Next;
+            if (node == null) break;
+
+            var pageNumber = node.Value;
+            _pageCacheLru.Remove(node);
+            _pageCacheNodes.Remove(pageNumber);
+            _pageBitmapCache.Remove(pageNumber);
+            if (_realizedPageViewports.TryGetValue(pageNumber, out var viewport))
+                viewport.ClearRenderedPage();
+        }
+    }
+
+    private void ClearPageBitmapCache()
+    {
+        _renderGeneration++;
+        _pageBitmapCache.Clear();
+        _pageCacheNodes.Clear();
+        _pageCacheLru.Clear();
+        foreach (var viewport in _realizedPageViewports.Values)
+            viewport.ClearRenderedPage();
+        _activePageViewport = null;
+        _renderedPage = null;
+    }
+
+    private void ApplyPageToViewport(PdfPageViewport viewport, PdfRenderedPage page)
+    {
+        viewport.SetRenderedPage(page);
+        DrawMarkupsForPage(page.PageNumber, viewport.MarkupCanvas);
+        if (page.PageNumber == _currentPage)
+        {
+            _activePageViewport = viewport;
+            _renderedPage = page;
+            DrawSelectionHandles();
+        }
+    }
+
+    private bool IsPageVisible(int pageNumber)
+    {
+        if (_pageItems.Count == 0 || PageScrollViewer.ViewportHeight <= 0)
+            return pageNumber == _currentPage;
+        var top = PageScrollViewer.VerticalOffset;
+        var bottom = top + PageScrollViewer.ViewportHeight;
+        var pageTop = GetPageTopOffset(pageNumber) + 8;
+        var pageBottom = pageTop + _pageItems[pageNumber - 1].PixelHeight;
+        return pageBottom > top && pageTop < bottom;
+    }
+
+    private (int First, int Last) GetVisiblePageRange()
+    {
+        if (_pageItems.Count == 0 || PageScrollViewer.ViewportHeight <= 0)
+            return (_currentPage, _currentPage);
+
+        var top = PageScrollViewer.VerticalOffset;
+        var bottom = top + PageScrollViewer.ViewportHeight;
+        var first = FindFirstPageAtOffset(top);
+        var last = first;
+        for (var page = first; page <= _pageItems.Count; page++)
+        {
+            var pageTop = GetPageTopOffset(page) + 8;
+            if (pageTop >= bottom) break;
+            if (pageTop + _pageItems[page - 1].PixelHeight > top) last = page;
+        }
+        return (first, last);
+    }
+
+    private void RequestVisiblePageRenders()
+    {
+        if (_session == null || _pageItems.Count == 0) return;
+        var (first, last) = GetVisiblePageRange();
+        for (var page = Math.Max(1, first - 1); page <= Math.Min(PageCount, last + 1); page++)
+            _ = EnsurePageRenderedAsync(page);
+        TrimPageBitmapCache();
+    }
+
+    private void PageScrollViewer_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (_session == null || _pageItems.Count == 0) return;
+        UpdateCurrentPageFromViewport();
+        RequestVisiblePageRenders();
+    }
+
+    private void UpdateCurrentPageFromViewport()
+    {
+        if (_pageItems.Count == 0 || PageScrollViewer.ViewportHeight <= 0) return;
+
+        var viewportTop = PageScrollViewer.VerticalOffset;
+        var viewportBottom = viewportTop + PageScrollViewer.ViewportHeight;
+        var first = FindFirstPageAtOffset(viewportTop);
+        var bestPage = first;
+        var bestVisible = -1.0;
+
+        for (var page = first; page <= _pageItems.Count; page++)
+        {
+            var pageTop = GetPageTopOffset(page) + 8;
+            if (pageTop >= viewportBottom) break;
+            var pageBottom = pageTop + _pageItems[page - 1].PixelHeight;
+            var visible = Math.Max(0, Math.Min(pageBottom, viewportBottom) - Math.Max(pageTop, viewportTop));
+            if (visible > bestVisible) { bestVisible = visible; bestPage = page; }
+        }
+
+        if (bestPage < 1 || bestPage > PageCount || _currentPage == bestPage) return;
+        _currentPage = bestPage;
+        _selectedMarkupIndex = -1;
+        ThemeManager.RecordLastPage(FilePath, _currentPage);
+
+        if (_realizedPageViewports.TryGetValue(_currentPage, out var active))
+        {
+            _activePageViewport = active;
+            _renderedPage = active.RenderedPage ??
+                (_pageBitmapCache.TryGetValue(_currentPage, out var cached) ? cached : null);
+        }
+        else
+        {
+            _activePageViewport = null;
+            _renderedPage = _pageBitmapCache.TryGetValue(_currentPage, out var cached) ? cached : null;
+        }
+
+        UpdateCurrentPageToolbar();
+        DrawSelectionHandles();
+    }
+
+    private void UpdateCurrentPageToolbar()
+    {
+        if (!PageNumberInput.IsKeyboardFocusWithin)
+            PageNumberInput.Text = _currentPage.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        PageCountText.Text = PageCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        PageNumberInput.IsEnabled = !_isBusy && _session != null;
+        PreviousPageButton.IsEnabled = !_isBusy && _currentPage > 1;
+        NextPageButton.IsEnabled = !_isBusy && _currentPage < PageCount;
+        ZoomText.Text = $"{(_session?.Zoom ?? 1.0):P0}";
+        UpdatePageBookmarkButton();
+    }
+
     private void DisplayPage(PdfRenderedPage page)
     {
-        _renderedPage = page;
-
-        var bitmap = BitmapSource.Create(
-            page.PixelWidth,
-            page.PixelHeight,
-            96,
-            96,
-            PixelFormats.Bgra32,
-            null,
-            page.BgraPixels,
-            page.Stride);
-
-        bitmap.Freeze();
-
-        PageLayer.Width = page.PixelWidth;
-        PageLayer.Height = page.PixelHeight;
-        PageImage.Width = page.PixelWidth;
-        PageImage.Height = page.PixelHeight;
-        AnnotationCanvas.Width = page.PixelWidth;
-        AnnotationCanvas.Height = page.PixelHeight;
-        SelectionCanvas.Width = page.PixelWidth;
-        SelectionCanvas.Height = page.PixelHeight;
-        PageImage.Source = bitmap;
-
-        DrawMarkupsForCurrentPage();
-        DrawSelectionHandles();
-
-        PageNumberInput.Text = page.PageNumber.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        PageCountText.Text = (_session?.PageCount ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        PageNumberInput.IsEnabled = _session != null && !_isBusy;
-        UpdatePageBookmarkButton();
-        ZoomText.Text = $"{(_session?.Zoom ?? 1.0):P0}";
-        PreviousPageButton.IsEnabled = page.PageNumber > 1;
-        NextPageButton.IsEnabled = page.PageNumber < (_session?.PageCount ?? 0);
-        ZoomOutButton.IsEnabled = (_session?.Zoom ?? 1.0) > PdfDocumentSession.MinimumZoom;
-        ZoomInButton.IsEnabled = (_session?.Zoom ?? 1.0) < PdfDocumentSession.MaximumZoom;
-
-        if (!_isDirty)
-            ReaderStatusText.Text = $"{page.PixelWidth:N0} × {page.PixelHeight:N0} px · Offline";
-
-        UpdateActionButtons();
+        CacheRenderedPage(page);
+        if (_realizedPageViewports.TryGetValue(page.PageNumber, out var viewport))
+            ApplyPageToViewport(viewport, page);
+        if (page.PageNumber == _currentPage)
+        {
+            _renderedPage = page;
+            UpdateCurrentPageToolbar();
+            if (!_isDirty)
+                ReaderStatusText.Text = $"{page.PixelWidth:N0} × {page.PixelHeight:N0} px · Offline";
+            UpdateActionButtons();
+        }
     }
 
     private void SetBusy(bool busy, string status)
@@ -1944,6 +2354,9 @@ public partial class PdfDocumentView : UserControl, IDisposable
         PreviousPageButton.IsEnabled = !busy && _currentPage > 1;
         NextPageButton.IsEnabled = !busy && _currentPage < (_session?.PageCount ?? 0);
         PageNumberInput.IsEnabled = !busy && _session != null;
+        if (!PageNumberInput.IsKeyboardFocusWithin)
+            PageNumberInput.Text = _session == null ? string.Empty : _currentPage.ToString();
+        PageCountText.Text = _session?.PageCount.ToString() ?? string.Empty;
         ZoomOutButton.IsEnabled = !busy && (_session?.Zoom ?? 1.0) > PdfDocumentSession.MinimumZoom;
         ZoomInButton.IsEnabled = !busy && (_session?.Zoom ?? 1.0) < PdfDocumentSession.MaximumZoom;
 
