@@ -186,6 +186,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
     public event EventHandler? DirtyChanged;
     public event EventHandler? FilePathChanged;
     public event EventHandler? DocumentReady;
+    public event EventHandler? DocumentSaved;
 
     public PdfDocumentView(string filePath)
     {
@@ -1164,6 +1165,13 @@ public partial class PdfDocumentView : UserControl, IDisposable
         }
 
         var textInputFocused = IsTextInputFocused();
+        if (!textInputFocused && (e.Key == Key.Delete || e.Key == Key.Back))
+        {
+            DeleteSelectedMarkup();
+            e.Handled = true;
+            return;
+        }
+
         var controlPressed = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
         var shiftPressed = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
 
@@ -2002,6 +2010,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
             // Empty page space starts a native PDF text-selection drag.
             _selectedMarkupIndex = -1;
             _selectionDragMode = SelectionDragMode.None;
+            DrawSelectionHandles();
+            UpdateActionButtons();
             _isTextSelecting = true;
             _textSelectionCanvas = sourceCanvas;
             _textSelectionPageNumber = _activePageViewport?.PageNumber ?? _currentPage;
@@ -2040,6 +2050,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
             ? SelectionDragMode.Move
             : SelectionDragMode.Resize;
         _selectionChangedDuringDrag = false;
+        UpdateActionButtons();
 
         SelectionCanvas.CaptureMouse();
         DrawSelectionHandles();
@@ -2544,12 +2555,60 @@ public partial class PdfDocumentView : UserControl, IDisposable
     // Markup layer management and undo history
     // ---------------------------------------------------------------------
 
+    internal void HandlePageSelectionRightClick(PdfPageViewport viewport, MouseButtonEventArgs e)
+    {
+        if (_activeTool != EditorTool.Select || _session == null || _isBusy)
+            return;
+
+        ActivatePageViewport(viewport);
+        _selectedMarkupIndex = FindMarkupAt(e.GetPosition(viewport.SelectionLayer));
+        DrawSelectionHandles();
+        UpdateActionButtons();
+
+        ReaderStatusText.Text = _selectedMarkupIndex >= 0
+            ? "Annotation selected · Press Delete or right-click to remove"
+            : "No annotation at this location";
+    }
+
+    internal bool HasSelectedMarkupOnPage(int pageNumber) =>
+        _selectedMarkupIndex >= 0 &&
+        _selectedMarkupIndex < _markups.Count &&
+        _markups[_selectedMarkupIndex].PageNumber == pageNumber;
+
+    internal void DeleteSelectedMarkup()
+    {
+        if (_isBusy || _activeTool != EditorTool.Select ||
+            _selectedMarkupIndex < 0 || _selectedMarkupIndex >= _markups.Count ||
+            _markups[_selectedMarkupIndex].PageNumber != _currentPage)
+            return;
+
+        var deletedMarkup = _markups[_selectedMarkupIndex];
+        _markupHistory.RecordBeforeDelete(CloneMarkups());
+        _markups.RemoveAt(_selectedMarkupIndex);
+
+        _selectedMarkupIndex = -1;
+        _selectionDragMode = SelectionDragMode.None;
+        _selectionOriginalMarkup = null;
+        _selectionSnapshot = null;
+        _selectionChangedDuringDrag = false;
+
+        MarkDocumentDirty();
+        DrawMarkupsForCurrentPage();
+        DrawSelectionHandles();
+        UpdateActionButtons();
+        ReaderStatusText.Text = $"{deletedMarkup.Kind} annotation deleted · Ctrl+Z to restore";
+    }
+
+    private void DeleteSelectedMarkup_Click(object sender, RoutedEventArgs e) =>
+        DeleteSelectedMarkup();
+
     private void AddMarkup(PdfMarkup markup)
     {
         PushUndoSnapshot();
         _markups.Add(markup);
         _selectedMarkupIndex = _markups.Count - 1;
         MarkDocumentDirty();
+        DrawSelectionHandles();
         UpdateActionButtons();
     }
 
@@ -3074,14 +3133,14 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 "Save the annotation layers and filled form values into the current PDF? This updates the original file. " +
                 "Existing digital signatures may become invalid. Cover patches are visual overlays, not secure redaction.";
 
-            var answer = MessageBox.Show(
+            var confirmed = StudioDialogService.Confirm(
                 Window.GetWindow(this),
-                prompt,
                 "Save PDF changes",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
+                prompt,
+                "Save changes",
+                "Cancel");
 
-            if (answer != MessageBoxResult.Yes)
+            if (!confirmed)
                 return;
         }
 
@@ -3168,6 +3227,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 : "Saved into the current PDF · Offline");
 
             DirtyChanged?.Invoke(this, EventArgs.Empty);
+            DocumentSaved?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
         {
@@ -3749,6 +3809,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
         UndoButton.IsEnabled = !_isBusy && _markupHistory.CanUndo;
         RedoButton.IsEnabled = !_isBusy && _markupHistory.CanRedo;
+        DeleteSelectedMarkupButton.IsEnabled =
+            !_isBusy && _activeTool == EditorTool.Select && HasSelectedMarkupOnPage(_currentPage);
         TextExtractionButton.IsEnabled = !_isBusy && _session != null;
         SaveButton.IsEnabled = !_isBusy && _isDirty && (_markups.Count > 0 || _hasFormEdits);
         SaveDirtyDot.Visibility = _isDirty ? Visibility.Visible : Visibility.Collapsed;
@@ -3757,12 +3819,11 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void ShowReaderError(string heading, Exception exception)
     {
-        MessageBox.Show(
+        StudioDialogService.ShowToast(
             Window.GetWindow(this),
-            $"{heading}\n\n{exception.Message}",
-            "PPS - PDF Reader",
-            MessageBoxButton.OK,
-            MessageBoxImage.Warning);
+            $"{heading} {exception.Message}",
+            StudioNotificationKind.Error,
+            duration: TimeSpan.FromSeconds(7));
     }
 
     private static uint ToArgb(Color color, byte? alpha = null)

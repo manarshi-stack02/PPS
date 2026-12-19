@@ -45,7 +45,15 @@
                     Visibility="Collapsed"
                     MouseLeftButtonDown="SelectionCanvas_MouseLeftButtonDown"
                     MouseMove="SelectionCanvas_MouseMove"
-                    MouseLeftButtonUp="SelectionCanvas_MouseLeftButtonUp"/>
+                    MouseLeftButtonUp="SelectionCanvas_MouseLeftButtonUp"
+                    PreviewMouseRightButtonDown="SelectionCanvas_PreviewMouseRightButtonDown">
+                <Canvas.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Delete selected annotation"
+                                  Click="DeleteMarkupMenuItem_Click"/>
+                    </ContextMenu>
+                </Canvas.ContextMenu>
+            </Canvas>
             <Canvas x:Name="LinkOverlay"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Top"/>

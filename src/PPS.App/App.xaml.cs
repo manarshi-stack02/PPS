@@ -141,11 +141,10 @@ public partial class App : System.Windows.Application
             // acceptance record exists. This protects portable deployments as well.
             if (!File.Exists(TermsAcceptanceService.TermsFilePath))
             {
-                MessageBox.Show(
-                    $"PPS cannot start because the required Terms file is missing:\n{TermsAcceptanceService.TermsFilePath}\n\nRestore PPS_Terms_and_Conditions.txt beside PPS.App.exe or reinstall PPS.",
-                    "PPS - Terms & Conditions",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
+                StudioDialogService.ShowNotice(
+                    Application.Current?.MainWindow,
+                    "Terms & Conditions unavailable",
+                    $"PPS cannot start because the required Terms file is missing:\n{TermsAcceptanceService.TermsFilePath}\n\nRestore PPS_Terms_and_Conditions.txt beside PPS.App.exe or reinstall PPS.");
                 Log("Startup blocked because PPS_Terms_and_Conditions.txt is missing.");
                 return false;
             }
@@ -172,11 +171,10 @@ public partial class App : System.Windows.Application
         catch (Exception ex)
         {
             Log($"Could not complete the mandatory Terms agreement: {ex}");
-            MessageBox.Show(
-                $"PPS could not load or save the Terms & Conditions agreement. The application will close.\n\n{ex.Message}",
-                "PPS - Terms & Conditions",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            StudioDialogService.ShowNotice(
+                Application.Current?.MainWindow,
+                "Terms agreement could not be completed",
+                $"PPS could not load or save the Terms & Conditions agreement. The application will close.\n\n{ex.Message}");
             return false;
         }
     }
@@ -385,11 +383,10 @@ public partial class App : System.Windows.Application
 
         try
         {
-            MessageBox.Show(
-                $"{heading}\n\nA diagnostic log was saved here:\n{StartupLogPath}\n\n{exception}",
-                "PPS - Startup Error",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            StudioDialogService.ShowNotice(
+                Application.Current?.MainWindow,
+                "PPS startup error",
+                $"{heading}\n\nA diagnostic log was saved here:\n{StartupLogPath}\n\n{exception}");
         }
         catch
         {

@@ -38,6 +38,12 @@ public sealed class PdfMarkupHistory
         _redo.Clear();
     }
 
+    /// <summary>Records a deep copy of the current state immediately before deletion.</summary>
+    public void RecordBeforeDelete(IReadOnlyList<PdfMarkup> current)
+    {
+        RecordBeforeChange(current);
+    }
+
     /// <summary>
     /// Records an already captured before-edit snapshot, for operations such
     /// as move/resize that commit only when the pointer is released.

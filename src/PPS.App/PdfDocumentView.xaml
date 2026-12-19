@@ -240,6 +240,19 @@
                               StrokeEndLineCap="Round" StrokeLineJoin="Round"
                               Fill="Transparent"/>
                     </Button>
+                    <Button x:Name="DeleteSelectedMarkupButton"
+                            Width="32" Height="32"
+                            IsEnabled="False"
+                            Style="{StaticResource IconButtonStyle}"
+                            Click="DeleteSelectedMarkup_Click"
+                            ToolTip="Delete selected annotation (Delete / Backspace)">
+                        <Path Data="{StaticResource IconTrash}"
+                              Width="17" Height="17" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.65" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                    </Button>
                     <Border Width="1" Height="22"
                             Background="{DynamicResource BorderBrush}"
                             Margin="9,0,0,0"/>

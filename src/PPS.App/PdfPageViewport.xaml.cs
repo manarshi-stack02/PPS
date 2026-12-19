@@ -325,6 +325,19 @@ public partial class PdfPageViewport : UserControl
     private void AnnotationCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) =>
         Owner?.HandlePageAnnotationMouseUp(this, e);
 
+    private void SelectionCanvas_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        Owner?.HandlePageSelectionRightClick(this, e);
+        if (SelectionCanvas.ContextMenu?.Items.OfType<MenuItem>().FirstOrDefault() is MenuItem deleteItem)
+            deleteItem.IsEnabled = Owner?.HasSelectedMarkupOnPage(PageNumber) == true;
+    }
+
+    private void DeleteMarkupMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        Owner?.DeleteSelectedMarkup();
+        e.Handled = true;
+    }
+
     private void SelectionCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
         Owner?.HandlePageSelectionMouseDown(this, e);
 
