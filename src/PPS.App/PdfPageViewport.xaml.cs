@@ -79,8 +79,6 @@ public partial class PdfPageViewport : UserControl
             page.Stride);
         bitmap.Freeze();
 
-        PageLayer.Width = page.PixelWidth;
-        PageLayer.Height = page.PixelHeight;
         PageImage.Width = page.PixelWidth;
         PageImage.Height = page.PixelHeight;
         AnnotationCanvas.Width = page.PixelWidth;
