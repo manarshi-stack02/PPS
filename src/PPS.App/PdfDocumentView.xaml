@@ -614,6 +614,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <ComboBox x:Name="ExtractionScopeComboBox"
                               Height="34"
@@ -622,12 +623,21 @@
                         <ComboBoxItem Content="Current Page"/>
                         <ComboBoxItem Content="All Pages"/>
                     </ComboBox>
-                    <Button Grid.Column="1"
+                    <Button x:Name="RunExtractionButton"
+                            Grid.Column="1"
                             Content="Extract"
                             Margin="8,0,0,0"
                             MinWidth="75"
                             Style="{StaticResource SecondaryButtonStyle}"
                             Click="RunExtraction_Click"/>
+                    <Button x:Name="CancelExtractionButton"
+                            Grid.Column="2"
+                            Content="Cancel"
+                            Margin="6,0,0,0"
+                            MinWidth="66"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="CancelExtraction_Click"
+                            Visibility="Collapsed"/>
                 </Grid>
 
                 <StackPanel Grid.Row="2" Margin="0,0,0,9">
@@ -676,7 +686,8 @@
                                 Content="Copy Text"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 Click="CopyExtractedText_Click"/>
-                        <Button Content="Force OCR"
+                        <Button x:Name="ForceOcrButton"
+                                Content="Force OCR"
                                 Margin="0,7,0,0"
                                 Style="{StaticResource SecondaryButtonStyle}"
                                 Click="ForceOcr_Click"
