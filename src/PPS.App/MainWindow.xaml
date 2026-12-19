@@ -28,6 +28,8 @@
             <Border BorderThickness="1"
                     CornerRadius="9"
                     Padding="11,9"
+                    SnapsToDevicePixels="True"
+                    UseLayoutRounding="True"
                     Margin="0,0,0,7"
                     Cursor="Hand"
                     Tag="{Binding}"
@@ -45,6 +47,7 @@
                             <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                 <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
                                 <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                <Setter Property="BorderThickness" Value="1.5"/>
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -79,6 +82,20 @@
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    Margin="0,2,0,0"
                                    TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding AvailabilityDisplay}"
+                                   FontSize="10" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AccentCoralBrush}" Margin="0,3,0,0">
+                            <TextBlock.Style>
+                                <Style TargetType="{x:Type TextBlock}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsAvailable}" Value="False">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal"
                                 VerticalAlignment="Center">
@@ -1131,6 +1148,7 @@
                         </StackPanel>
                         <ComboBox x:Name="RecentDocumentsLimitComboBox"
                                   Grid.Column="1" Height="32"
+                                  Style="{StaticResource SettingsComboBoxStyle}"
                                   VerticalContentAlignment="Center"
                                   SelectionChanged="RecentDocumentsLimit_SelectionChanged">
                             <ComboBoxItem Content="5 documents" Tag="5"/>

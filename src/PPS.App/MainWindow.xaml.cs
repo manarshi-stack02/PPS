@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private bool _closeConfirmed;
     private readonly List<X509Certificate2> _signingCertificates = [];
     private readonly ObservableCollection<string> _signatureSummaries = [];
+    private readonly HashSet<string> _missingRecentToastShown = new(StringComparer.OrdinalIgnoreCase);
 
     private sealed record SigningCertificateChoice(X509Certificate2 Certificate, string DisplayName);
 
@@ -46,6 +47,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Loaded += MainWindow_EnsureStartupVisuals;
+        Loaded += (_, _) => NotifyMissingRecentFiles();
 
         RecentDocumentsItemsControl.ItemsSource = _recentDocuments;
         HomeRecentDocumentsItemsControl.ItemsSource = _homeRecentDocuments;
@@ -82,16 +84,12 @@ public partial class MainWindow : Window
             if (names.Length > 8)
                 documentList += $"{Environment.NewLine}…and {names.Length - 8} more document(s).";
 
-            var answer = MessageBox.Show(
-                this,
+            var confirmed = StudioDialogService.Confirm(this, "Unsaved changes",
                 $"The following PDF document(s) contain unsaved annotation or form changes:{Environment.NewLine}{Environment.NewLine}" +
                 $"{documentList}{Environment.NewLine}{Environment.NewLine}" +
-                "Close PPS and discard these changes?",
-                "PPS - Unsaved Changes",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
+                "Close PPS and discard these changes?", "Close PPS", "Keep PPS");
 
-            if (answer != MessageBoxResult.Yes)
+            if (!confirmed)
             {
                 e.Cancel = true;
                 return;
@@ -249,14 +247,11 @@ public partial class MainWindow : Window
 
     private void ClearRecentDocuments_Click(object sender, RoutedEventArgs e)
     {
-        var answer = MessageBox.Show(
-            this,
+        var confirmed = StudioDialogService.Confirm(this, "Clear recent documents",
             "Clear the recent documents list? This will not delete any PDF files or bookmarks.",
-            "Clear recent documents",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
+            "Clear list", "Cancel");
 
-        if (answer != MessageBoxResult.Yes)
+        if (!confirmed)
             return;
 
         _recentDocuments.Clear();
@@ -267,14 +262,11 @@ public partial class MainWindow : Window
 
     private void ClearBookmarks_Click(object sender, RoutedEventArgs e)
     {
-        var answer = MessageBox.Show(
-            this,
+        var confirmed = StudioDialogService.Confirm(this, "Clear bookmarks",
             "Remove all PPS bookmarks? This will not delete any PDF files.",
-            "Clear bookmarks",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
+            "Clear bookmarks", "Cancel");
 
-        if (answer != MessageBoxResult.Yes)
+        if (!confirmed)
             return;
 
         _bookmarks.Clear();
@@ -880,8 +872,13 @@ public partial class MainWindow : Window
 
     private void OpenPdfInTab(string filePath)
     {
-        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        if (string.IsNullOrWhiteSpace(filePath))
             return;
+        if (!File.Exists(filePath))
+        {
+            ShowMissingRecentFile(filePath);
+            return;
+        }
 
         var fullPath = Path.GetFullPath(filePath);
 
@@ -910,6 +907,7 @@ public partial class MainWindow : Window
             UpdateRecentDocumentMetadata(view.FilePath, view.PageCount);
             if (DocumentTabs.SelectedItem == tab) UpdateSidebarContext(view);
         };
+        view.DocumentSaved += (_, _) => UpdateRecentDocumentMetadata(view.FilePath, view.PageCount);
         view.DirtyChanged += (_, _) =>
         {
             UpdateDocumentTabHeader(tab, Path.GetFileName(view.FilePath), view.IsDirty);
@@ -1023,14 +1021,11 @@ public partial class MainWindow : Window
 
         if (view.IsDirty)
         {
-            var answer = MessageBox.Show(
-                this,
+            var confirmed = StudioDialogService.Confirm(this, "Close PDF tab",
                 "This document has unsaved annotations or form fields. Close this tab and discard those unsaved changes?",
-                "Close PDF tab",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
+                "Discard changes", "Keep editing");
 
-            if (answer != MessageBoxResult.Yes)
+            if (!confirmed)
                 return;
         }
 
@@ -1084,14 +1079,20 @@ public partial class MainWindow : Window
 
     private void UpdateRecentDocumentMetadata(string path, int pageCount)
     {
-        var index = _recentDocuments.ToList().FindIndex(item =>
+        var existing = _recentDocuments.FirstOrDefault(item =>
             string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase));
-        if (index < 0) return;
-        var existing = _recentDocuments[index];
-        _recentDocuments[index] = new WorkspaceDocumentEntry(existing.FilePath, pageCount,
-            existing.LastOpenedUtc,
-            _bookmarks.Any(item => string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase)),
-            existing.IsSelected);
+        if (existing == null)
+        {
+            AddRecentDocument(path);
+            existing = _recentDocuments.FirstOrDefault(item =>
+                string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase));
+        }
+        if (existing == null) return;
+
+        existing.IsBookmarked = _bookmarks.Any(item =>
+            string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase));
+        existing.UpdateMetadata(pageCount, DateTime.UtcNow);
+        existing.RefreshFileMetadata();
         RefreshHomeRecentDocuments();
         SaveWorkspaceState();
     }
@@ -1099,22 +1100,74 @@ public partial class MainWindow : Window
     private void RefreshHomeRecentDocuments()
     {
         _homeRecentDocuments.Clear();
-
-        // Recent entries are stored newest-first; retain the five most recently opened
-        // PDFs on Home, using the same metadata-bearing model as the Recent page.
-        foreach (var item in _recentDocuments.Where(item => File.Exists(item.FilePath)).Take(5))
+        // Keep missing paths visible so users can remove them from Recent.
+        foreach (var item in _recentDocuments.Take(5))
+        {
+            item.RefreshFileMetadata();
             _homeRecentDocuments.Add(item);
+        }
 
         var hasRecentDocuments = _homeRecentDocuments.Count > 0;
-        HomeRecentDocumentsItemsControl.Visibility = hasRecentDocuments
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        HomeRecentEmptyState.Visibility = hasRecentDocuments
-            ? Visibility.Collapsed
-            : Visibility.Visible;
-        RecentEmptyText.Visibility = hasRecentDocuments
-            ? Visibility.Collapsed
-            : Visibility.Visible;
+        HomeRecentDocumentsItemsControl.Visibility = hasRecentDocuments ? Visibility.Visible : Visibility.Collapsed;
+        HomeRecentEmptyState.Visibility = hasRecentDocuments ? Visibility.Collapsed : Visibility.Visible;
+        RecentEmptyText.Visibility = hasRecentDocuments ? Visibility.Collapsed : Visibility.Visible;
+        NotifyMissingRecentFiles();
+    }
+
+    private void NotifyMissingRecentFiles()
+    {
+        if (!IsLoaded) return;
+        foreach (var entry in _recentDocuments.Where(item => item.IsAvailable))
+            _missingRecentToastShown.Remove(entry.FilePath);
+
+        var missing = _recentDocuments.FirstOrDefault(entry =>
+            !entry.IsAvailable && _missingRecentToastShown.Add(entry.FilePath));
+        if (missing == null) return;
+
+        var path = missing.FilePath;
+        StudioDialogService.ShowToast(this,
+            $"File not found — it may have been moved or deleted: {missing.DisplayName}",
+            StudioNotificationKind.Warning, "Remove from Recent",
+            () => RemoveRecentDocument(path), TimeSpan.FromSeconds(9));
+    }
+
+    private void ShowMissingRecentFile(string path)
+    {
+        var entry = _recentDocuments.FirstOrDefault(item =>
+            string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase));
+        if (entry == null)
+        {
+            StudioDialogService.ShowToast(this,
+                "File not found — it may have been moved or deleted.",
+                StudioNotificationKind.Warning);
+            return;
+        }
+
+        entry.RefreshFileMetadata();
+        StudioDialogService.ShowToast(this,
+            $"File not found — it may have been moved or deleted: {entry.DisplayName}",
+            StudioNotificationKind.Warning, "Remove from Recent",
+            () => RemoveRecentDocument(entry.FilePath), TimeSpan.FromSeconds(9));
+    }
+
+    private void RemoveRecentDocument(string path)
+    {
+        var existing = _recentDocuments.FirstOrDefault(item =>
+            string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase));
+        if (existing != null) _recentDocuments.Remove(existing);
+        _missingRecentToastShown.Remove(path);
+        RefreshHomeRecentDocuments();
+        SaveWorkspaceState();
+    }
+
+    private void OpenRecentDocument(WorkspaceDocumentEntry entry)
+    {
+        if (!File.Exists(entry.FilePath))
+        {
+            ShowMissingRecentFile(entry.FilePath);
+            return;
+        }
+        OpenPdfInTab(entry.FilePath);
     }
 
     private void RecentDocumentCard_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -1125,13 +1178,12 @@ public partial class MainWindow : Window
             return;
 
         foreach (var recent in _recentDocuments)
-            recent.IsSelected = string.Equals(
-                recent.FilePath, entry.FilePath, StringComparison.OrdinalIgnoreCase);
+            recent.IsSelected = string.Equals(recent.FilePath, entry.FilePath, StringComparison.OrdinalIgnoreCase);
 
         if (e.ClickCount >= 2)
         {
             e.Handled = true;
-            OpenPdfInTab(entry.FilePath);
+            OpenRecentDocument(entry);
         }
     }
 
@@ -1139,8 +1191,7 @@ public partial class MainWindow : Window
     {
         while (source != null)
         {
-            if (source is ButtonBase)
-                return true;
+            if (source is ButtonBase) return true;
             source = source is Visual or System.Windows.Media.Media3D.Visual3D
                 ? VisualTreeHelper.GetParent(source)
                 : LogicalTreeHelper.GetParent(source);
@@ -1151,7 +1202,7 @@ public partial class MainWindow : Window
     private void RecentOpen_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: WorkspaceDocumentEntry entry })
-            OpenPdfInTab(entry.FilePath);
+            OpenRecentDocument(entry);
         e.Handled = true;
     }
 
@@ -1159,10 +1210,18 @@ public partial class MainWindow : Window
     {
         e.Handled = true;
         if (sender is not Button { Tag: WorkspaceDocumentEntry entry }) return;
+        if (!File.Exists(entry.FilePath))
+        {
+            ShowMissingRecentFile(entry.FilePath);
+            return;
+        }
+
         var existing = _bookmarks.FirstOrDefault(item =>
             string.Equals(item.FilePath, entry.FilePath, StringComparison.OrdinalIgnoreCase));
         if (existing != null) _bookmarks.Remove(existing);
-        else if (File.Exists(entry.FilePath)) _bookmarks.Insert(0, new WorkspaceDocumentEntry(entry.FilePath, entry.PageCount, DateTime.UtcNow, true));
+        else _bookmarks.Insert(0, new WorkspaceDocumentEntry(entry.FilePath, entry.PageCount, DateTime.UtcNow, true));
+
+        entry.IsBookmarked = existing == null;
         SaveWorkspaceState();
         RefreshHomeRecentDocuments();
     }
@@ -1171,11 +1230,10 @@ public partial class MainWindow : Window
     {
         e.Handled = true;
         if (sender is not Button { Tag: WorkspaceDocumentEntry entry }) return;
-        var existing = _recentDocuments.FirstOrDefault(item =>
-            string.Equals(item.FilePath, entry.FilePath, StringComparison.OrdinalIgnoreCase));
-        if (existing != null) _recentDocuments.Remove(existing);
-        RefreshHomeRecentDocuments();
-        SaveWorkspaceState();
+        RemoveRecentDocument(entry.FilePath);
+        StudioDialogService.ShowToast(this,
+            $"Removed {entry.DisplayName} from Recent. The PDF file was not deleted.",
+            StudioNotificationKind.Success);
     }
 
     private void AddBookmark(string path)
@@ -1213,7 +1271,7 @@ public partial class MainWindow : Window
             IEnumerable<WorkspaceRecentFile> recentEntries = state.RecentDocuments is { Count: > 0 } savedRecent
                 ? savedRecent
                 : state.RecentFiles.Select(path => new WorkspaceRecentFile { FilePath = path }).ToList();
-            foreach (var recent in recentEntries.Where(item => !string.IsNullOrWhiteSpace(item.FilePath) && File.Exists(item.FilePath))
+            foreach (var recent in recentEntries.Where(item => !string.IsNullOrWhiteSpace(item.FilePath))
                          .DistinctBy(item => item.FilePath, StringComparer.OrdinalIgnoreCase)
                          .Take(ThemeManager.RecentDocumentsLimit))
             {
@@ -1225,7 +1283,11 @@ public partial class MainWindow : Window
                 _bookmarks.Add(new WorkspaceDocumentEntry(path, 0, DateTime.UtcNow, true));
 
             foreach (var recent in _recentDocuments)
-                recent.IsBookmarked = _bookmarks.Any(item => string.Equals(item.FilePath, recent.FilePath, StringComparison.OrdinalIgnoreCase));
+            {
+                recent.IsBookmarked = _bookmarks.Any(item =>
+                    string.Equals(item.FilePath, recent.FilePath, StringComparison.OrdinalIgnoreCase));
+                recent.RefreshFileMetadata();
+            }
             RefreshHomeRecentDocuments();
         }
         catch
@@ -1343,13 +1405,30 @@ public partial class MainWindow : Window
 
 public sealed class WorkspaceDocumentEntry : INotifyPropertyChanged
 {
+    private int _pageCount;
+    private DateTime _lastOpenedUtc;
+    private bool _isBookmarked;
+    private bool _isSelected;
+
     public string FilePath { get; }
     public string DisplayName { get; }
     public string FolderPath { get; }
-    public int PageCount { get; }
-    public DateTime LastOpenedUtc { get; }
-    public bool IsBookmarked { get; set; }
-    private bool _isSelected;
+    public int PageCount => _pageCount;
+    public DateTime LastOpenedUtc => _lastOpenedUtc;
+    public bool IsAvailable => File.Exists(FilePath);
+    public string AvailabilityDisplay => IsAvailable ? string.Empty : "File not found";
+
+    public bool IsBookmarked
+    {
+        get => _isBookmarked;
+        set
+        {
+            if (_isBookmarked == value) return;
+            _isBookmarked = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsBookmarked)));
+        }
+    }
+
     public bool IsSelected
     {
         get => _isSelected;
@@ -1360,9 +1439,25 @@ public sealed class WorkspaceDocumentEntry : INotifyPropertyChanged
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
         }
     }
+
     public event PropertyChangedEventHandler? PropertyChanged;
-    public string PageCountDisplay => PageCount == 1 ? "1 page" : PageCount > 1 ? $"{PageCount} pages" : "Page count pending";
-    public string FileSizeDisplay => FormatSize(File.Exists(FilePath) ? new FileInfo(FilePath).Length : 0);
+    public string PageCountDisplay =>
+        PageCount == 1 ? "1 page" : PageCount > 1 ? $"{PageCount} pages" : "Page count pending";
+
+    public string FileSizeDisplay
+    {
+        get
+        {
+            try
+            {
+                if (!File.Exists(FilePath)) return "File not found";
+                return FormatSize(new FileInfo(FilePath).Length);
+            }
+            catch (IOException) { return "Unknown size"; }
+            catch (UnauthorizedAccessException) { return "Unavailable"; }
+        }
+    }
+
     public string LastOpenedDisplay
     {
         get
@@ -1374,17 +1469,49 @@ public sealed class WorkspaceDocumentEntry : INotifyPropertyChanged
             return local.ToString("dd MMM yyyy, hh:mm tt");
         }
     }
-    public string DetailsLine => $"{PageCountDisplay}  ·  {FileSizeDisplay}  ·  {LastOpenedDisplay}";
 
-    public WorkspaceDocumentEntry(string filePath, int pageCount = 0, DateTime lastOpenedUtc = default, bool isBookmarked = false, bool isSelected = false)
+    public string DetailsLine => IsAvailable
+        ? $"{PageCountDisplay}  ·  {FileSizeDisplay}  ·  {LastOpenedDisplay}"
+        : $"{PageCountDisplay}  ·  File not found";
+
+    public WorkspaceDocumentEntry(string filePath, int pageCount = 0,
+        DateTime lastOpenedUtc = default, bool isBookmarked = false, bool isSelected = false)
     {
-        FilePath = Path.GetFullPath(filePath);
-        DisplayName = Path.GetFileName(filePath);
+        if (string.IsNullOrWhiteSpace(filePath))
+            throw new ArgumentException("A document path is required.", nameof(filePath));
+        try { FilePath = Path.GetFullPath(filePath); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            FilePath = filePath.Trim();
+        }
+        DisplayName = Path.GetFileName(FilePath);
+        if (string.IsNullOrWhiteSpace(DisplayName)) DisplayName = FilePath;
         FolderPath = Path.GetDirectoryName(FilePath) ?? string.Empty;
-        PageCount = Math.Max(0, pageCount);
-        LastOpenedUtc = lastOpenedUtc;
-        IsBookmarked = isBookmarked;
+        _pageCount = Math.Max(0, pageCount);
+        _lastOpenedUtc = lastOpenedUtc;
+        _isBookmarked = isBookmarked;
         _isSelected = isSelected;
+    }
+
+    public void UpdateMetadata(int pageCount, DateTime lastOpenedUtc)
+    {
+        _pageCount = Math.Max(0, pageCount);
+        _lastOpenedUtc = lastOpenedUtc;
+        OnMetadataChanged();
+    }
+
+    public void RefreshFileMetadata() => OnMetadataChanged();
+
+    private void OnMetadataChanged()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PageCount)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PageCountDisplay)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LastOpenedUtc)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LastOpenedDisplay)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsAvailable)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AvailabilityDisplay)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FileSizeDisplay)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DetailsLine)));
     }
 
     private static string FormatSize(long bytes)

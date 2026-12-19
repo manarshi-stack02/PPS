@@ -420,6 +420,9 @@
         </Setter>
     </Style>
 
+    <!-- Apply the Studio template to every ComboBox, including viewer controls. -->
+    <Style TargetType="{x:Type ComboBox}" BasedOn="{StaticResource SettingsComboBoxStyle}"/>
+
     <Style TargetType="{x:Type ToolTip}">
         <Setter Property="Placement" Value="Mouse"/><Setter Property="HorizontalOffset" Value="14"/>
         <Setter Property="VerticalOffset" Value="18"/><Setter Property="MaxWidth" Value="320"/>
