@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Linq;
+using PdfSharp.Pdf.IO;
 using PPS.PdfEngine;
 
 namespace PPS.Tests;
@@ -130,6 +132,13 @@ public class PdfMarkupWriterTests
             Assert.True(File.Exists(outputPath));
             Assert.True(new FileInfo(outputPath).Length > 0);
 
+            using (var savedPdf = PdfReader.Open(outputPath, PdfDocumentOpenMode.ReadOnly))
+                Assert.True(savedPdf.Version >= 14, "Transparent markups require PDF 1.4 or newer.");
+
+            var pdfSource = Encoding.ASCII.GetString(File.ReadAllBytes(outputPath));
+            Assert.Contains("/ExtGState", pdfSource);
+            Assert.Contains("/ca", pdfSource);
+
             using var session = new PdfDocumentSession(outputPath);
             Assert.Equal(1, session.PageCount);
 
@@ -146,6 +155,29 @@ public class PdfMarkupWriterTests
             if (File.Exists(outputPath))
                 File.Delete(outputPath);
         }
+    }
+
+    [Fact]
+    public void OrdersHighlightsBelowPenAndCoverLayers()
+    {
+        var cover = new PdfMarkup(
+            1, PdfMarkupKind.Cover, 0, 0, 20, 20,
+            Array.Empty<PdfMarkupPoint>());
+        var highlight = new PdfMarkup(
+            1, PdfMarkupKind.Highlight, 0, 0, 20, 20,
+            Array.Empty<PdfMarkupPoint>())
+        {
+            FillArgb = 0x69FFE100
+        };
+        var pen = new PdfMarkup(
+            1, PdfMarkupKind.Pen, 0, 0, 0, 0,
+            new[] { new PdfMarkupPoint(1, 1), new PdfMarkupPoint(10, 10) });
+
+        var ordered = PdfMarkupRenderOrder.Order(new[] { cover, highlight, pen }).ToArray();
+
+        Assert.Same(highlight, ordered[0]);
+        Assert.Same(pen, ordered[1]);
+        Assert.Same(cover, ordered[2]);
     }
 
     private static string CreateTemporaryPdf()

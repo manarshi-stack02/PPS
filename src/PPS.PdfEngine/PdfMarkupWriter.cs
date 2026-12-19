@@ -36,6 +36,15 @@ public static class PdfMarkupWriter
 
         using var document = PdfReader.Open(sourceFullPath, PdfDocumentOpenMode.Modify);
 
+        // PDF 1.4 introduced the /ExtGState alpha constants (/ca and /CA).
+        // PDFsharp only writes transparency graphics states when the document
+        // version supports them; older source PDFs otherwise make highlights opaque.
+        var usesTransparency = markups.Any(markup =>
+            (byte)(markup.FillArgb >> 24) < byte.MaxValue ||
+            (byte)(markup.BorderArgb >> 24) < byte.MaxValue);
+        if (usesTransparency)
+            document.SetRequiredVersion(14);
+
         foreach (var pageGroup in markups.GroupBy(markup => markup.PageNumber))
         {
             if (pageGroup.Key < 1 || pageGroup.Key > document.Pages.Count)
@@ -45,7 +54,7 @@ public static class PdfMarkupWriter
 
             using var graphics = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append);
 
-            foreach (var markup in pageGroup)
+            foreach (var markup in PdfMarkupRenderOrder.Order(pageGroup))
             {
                 var fill = new XSolidBrush(XColor.FromArgb(markup.FillArgb));
                 var hasBorder = markup.BorderWidth > 0.001;
