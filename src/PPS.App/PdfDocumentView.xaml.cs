@@ -136,6 +136,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
         FilePath = Path.GetFullPath(filePath);
         Loaded += PdfDocumentView_Loaded;
 
+        InitializeFloatingToolOptions();
+        InitializePageBookmarks();
         SetTool(EditorTool.Select);
         UpdateColourButtons();
         UpdateActionButtons();
@@ -1439,8 +1441,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void Bookmark_Click(object sender, RoutedEventArgs e)
     {
-        BookmarkRequested?.Invoke(FilePath);
-        ReaderStatusText.Text = "Added to PPS bookmarks";
+        ToggleCurrentPageBookmark();
     }
 
     // ---------------------------------------------------------------------
@@ -1921,7 +1922,10 @@ public partial class PdfDocumentView : UserControl, IDisposable
         DrawMarkupsForCurrentPage();
         DrawSelectionHandles();
 
-        PageIndicatorText.Text = $"{page.PageNumber} / {_session?.PageCount ?? 0}";
+        PageNumberInput.Text = page.PageNumber.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        PageCountText.Text = (_session?.PageCount ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        PageNumberInput.IsEnabled = _session != null && !_isBusy;
+        UpdatePageBookmarkButton();
         ZoomText.Text = $"{(_session?.Zoom ?? 1.0):P0}";
         PreviousPageButton.IsEnabled = page.PageNumber > 1;
         NextPageButton.IsEnabled = page.PageNumber < (_session?.PageCount ?? 0);
@@ -1940,6 +1944,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
         PreviousPageButton.IsEnabled = !busy && _currentPage > 1;
         NextPageButton.IsEnabled = !busy && _currentPage < (_session?.PageCount ?? 0);
+        PageNumberInput.IsEnabled = !busy && _session != null;
         ZoomOutButton.IsEnabled = !busy && (_session?.Zoom ?? 1.0) > PdfDocumentSession.MinimumZoom;
         ZoomInButton.IsEnabled = !busy && (_session?.Zoom ?? 1.0) < PdfDocumentSession.MaximumZoom;
 

@@ -20,7 +20,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<WorkspaceDocumentEntry> _recentDocuments = [];
     private readonly ObservableCollection<WorkspaceDocumentEntry> _homeRecentDocuments = [];
     private readonly ObservableCollection<WorkspaceDocumentEntry> _bookmarks = [];
-    private bool _isSidebarCollapsed;
+    private bool _isSidebarCollapsed = true;
     private string _activeWorkspacePage = "Home";
     private bool _isLoadingSettings;
 
@@ -45,6 +45,8 @@ public partial class MainWindow : Window
         UpdateSettingsThemeState();
         UpdateThemeToggleIcon();
         ShowWorkspacePage("Home");
+        SetSidebarCollapsed(true);
+        UpdateActionContext();
     }
 
     private PdfDocumentView? ActiveDocumentView =>
@@ -290,7 +292,13 @@ public partial class MainWindow : Window
     {
         _isSidebarCollapsed = collapsed;
         SidebarWidthColumn.Width = new GridLength(collapsed ? 64 : 248);
-        SidebarBrandPanel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        SidebarBrandPanel.Visibility = Visibility.Visible;
+        SidebarExpandedLogo.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        SidebarCollapsedLogo.Visibility = collapsed ? Visibility.Visible : Visibility.Collapsed;
+        SidebarBrandPanel.Padding = collapsed ? new Thickness(4) : new Thickness(0);
+        SidebarBrandPanel.Margin = collapsed
+            ? new Thickness(8, 12, 8, 18)
+            : new Thickness(12, 18, 12, 26);
         SidebarNavigationPanel.Margin = collapsed ? new Thickness(8, 0, 8, 0) : new Thickness(17, 0, 17, 0);
         SidebarWorkspaceLabel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         SidebarToolsLabel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
@@ -300,6 +308,10 @@ public partial class MainWindow : Window
         SidebarDropZone.Height = collapsed ? 40 : double.NaN;
         SidebarUtilityPanel.Margin = collapsed ? new Thickness(6, 8, 6, 8) : new Thickness(12, 8, 12, 12);
         SidebarDropZone.Padding = collapsed ? new Thickness(0) : new Thickness(10);
+        SidebarDropZone.MinHeight = collapsed ? 40 : 48;
+        SidebarDropZone.Margin = collapsed
+            ? new Thickness(0, 0, 0, 10)
+            : new Thickness(0, 0, 0, 12);
         SidebarDropText.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         SidebarDropPath.Data = (Geometry)FindResource(collapsed ? "IconPlus" : "IconUpload");
         SidebarUtilityButtons.Orientation = collapsed ? Orientation.Vertical : Orientation.Horizontal;
@@ -351,50 +363,53 @@ public partial class MainWindow : Window
 
     private void SidebarDropZone_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        SidebarDropOutline.Stroke = (Brush)FindResource("AccentCoralBrush");
-        SidebarDropZone.Background = (Brush)FindResource("AccentSoftBrush");
-        SidebarDropPath.Stroke = (Brush)FindResource("AccentCoralBrush");
+        SetSidebarDropVisual(true);
     }
 
     private void SidebarDropZone_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
     {
         if (SidebarDropZone.IsMouseOver) return;
-        SidebarDropOutline.Stroke = new SolidColorBrush(Color.FromRgb(51, 65, 85));
-        SidebarDropZone.Background = (Brush)FindResource("SurfaceAltBrush");
-        SidebarDropPath.Stroke = (Brush)FindResource("TextSecondaryBrush");
+        SetSidebarDropVisual(false);
+    }
+
+    private void SetSidebarDropVisual(bool isHover)
+    {
+        SidebarDropOutline.Stroke = new SolidColorBrush(isHover
+            ? Color.FromRgb(242, 92, 67)
+            : Color.FromRgb(51, 65, 85));
+        SidebarDropZone.Background = new SolidColorBrush(isHover
+            ? Color.FromRgb(32, 54, 83)
+            : Color.FromRgb(23, 38, 60));
+        SidebarDropPath.Stroke = new SolidColorBrush(isHover
+            ? Color.FromRgb(242, 92, 67)
+            : Color.FromRgb(203, 213, 225));
+        SidebarDropText.Foreground = new SolidColorBrush(isHover
+            ? Color.FromRgb(242, 92, 67)
+            : Color.FromRgb(203, 213, 225));
     }
 
     private void MainWindow_PreviewDragOver(object sender, DragEventArgs e)
     {
         var paths = GetDroppedPdfPaths(e);
-        e.Effects = paths.Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
-        if (paths.Length > 0 && SidebarDropZone.IsMouseOver)
-        {
-            SidebarDropOutline.Stroke = (Brush)FindResource("AccentCoralBrush");
-            SidebarDropZone.Background = (Brush)FindResource("AccentSoftBrush");
-            SidebarDropPath.Stroke = (Brush)FindResource("AccentCoralBrush");
-        }
-        else if (!SidebarDropZone.IsMouseOver)
-        {
-            SidebarDropOutline.Stroke = new SolidColorBrush(Color.FromRgb(51, 65, 85));
-            SidebarDropZone.Background = (Brush)FindResource("SurfaceAltBrush");
-            SidebarDropPath.Stroke = (Brush)FindResource("TextSecondaryBrush");
-        }
+        var accepted = paths.Length > 0;
+        e.Effects = accepted ? DragDropEffects.Copy : DragDropEffects.None;
+        SetSidebarDropVisual(accepted && SidebarDropZone.IsMouseOver);
         e.Handled = true;
     }
 
     private void MainWindow_PreviewDrop(object sender, DragEventArgs e)
     {
         var paths = GetDroppedPdfPaths(e);
-        SidebarDropOutline.Stroke = new SolidColorBrush(Color.FromRgb(51, 65, 85));
-        SidebarDropZone.Background = (Brush)FindResource("SurfaceAltBrush");
-        SidebarDropPath.Stroke = (Brush)FindResource("TextSecondaryBrush");
+        SetSidebarDropVisual(false);
         if (paths.Length > 0)
         {
             e.Effects = DragDropEffects.Copy;
             HandleExternalOpenRequest(paths);
         }
-        else e.Effects = DragDropEffects.None;
+        else
+        {
+            e.Effects = DragDropEffects.None;
+        }
         e.Handled = true;
     }
 
@@ -462,12 +477,7 @@ public partial class MainWindow : Window
         var tab = DocumentTabs.SelectedItem as TabItem ?? GetMostRecentlyOpenedDocumentTab();
         if (tab?.Content is not PdfDocumentView view)
         {
-            MessageBox.Show(
-                this,
-                "Open a PDF first. The editing tools are available inside each document.",
-                "PPS - PDF Editor",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            ShowEditorUnavailableToast();
             return;
         }
 

@@ -10,10 +10,10 @@
              PreviewMouseWheel="PdfDocumentView_PreviewMouseWheel"
              Unloaded="PdfDocumentView_Unloaded">
 
-    <Grid Background="{DynamicResource WindowBackgroundBrush}">
+    <Grid x:Name="ReaderRootGrid" Background="{DynamicResource WindowBackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="44"/>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="0"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="0"/>
         </Grid.RowDefinitions>
@@ -46,10 +46,36 @@
                               StrokeEndLineCap="Round" StrokeLineJoin="Round"
                               Fill="Transparent"/>
                     </Button>
-                    <TextBlock x:Name="PageIndicatorText"
-                               Text="1 / 1"
-                               Width="48"
-                               TextAlignment="Center"
+                    <TextBox x:Name="PageNumberInput"
+                             Text=""
+                             Width="31" Height="25"
+                             Padding="2,1"
+                             IsEnabled="False"
+                             Background="Transparent"
+                             Foreground="{DynamicResource TextPrimaryBrush}"
+                             BorderBrush="Transparent"
+                             BorderThickness="1"
+                             CaretBrush="#F25C43"
+                             SelectionBrush="#F25C43"
+                             TextAlignment="Center"
+                             VerticalContentAlignment="Center"
+                             FontSize="11"
+                             FontWeight="SemiBold"
+                             ToolTip="Click to enter a page number"
+                             PreviewTextInput="PageNumberInput_PreviewTextInput"
+                             PreviewMouseLeftButtonDown="PageNumberInput_PreviewMouseLeftButtonDown"
+                             GotKeyboardFocus="PageNumberInput_GotKeyboardFocus"
+                             LostKeyboardFocus="PageNumberInput_LostKeyboardFocus"
+                             KeyDown="PageNumberInput_KeyDown"/>
+                    <TextBlock Text="/"
+                               VerticalAlignment="Center"
+                               FontSize="11"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="1,0"/>
+                    <TextBlock x:Name="PageCountText"
+                               Text=""
+                               Width="26"
+                               TextAlignment="Left"
                                VerticalAlignment="Center"
                                FontSize="11"
                                FontWeight="SemiBold"
@@ -184,11 +210,23 @@
                     <Button x:Name="BookmarkButton"
                             Style="{StaticResource IconButtonStyle}"
                             Click="Bookmark_Click"
-                            ToolTip="Bookmark this PDF">
-                        <Path Data="{StaticResource IconBookmark}"
+                            ToolTip="Bookmark this page">
+                        <Path x:Name="BookmarkIcon"
+                              Data="{StaticResource IconBookmark}"
                               Width="18" Height="18" Stretch="Uniform"
                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
                               StrokeThickness="1.75" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="PageBookmarksButton"
+                            Style="{StaticResource IconButtonStyle}"
+                            Click="PageBookmarks_Click"
+                            ToolTip="Show page bookmarks">
+                        <Path Data="{StaticResource IconBookmark}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.45" StrokeStartLineCap="Round"
                               StrokeEndLineCap="Round" StrokeLineJoin="Round"
                               Fill="Transparent"/>
                     </Button>
