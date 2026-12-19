@@ -3,7 +3,7 @@
 
     <!-- White wordmark for the deep-navy sidebar in both themes. -->
     <BitmapImage x:Key="PpsBrandLogo"
-                 UriSource="pack://application:,,,/PPS.App;component/Assets/pps-logo-dark-horizontal.png"/>
+                 UriSource="pack://application:,,,/PPS;component/Assets/pps-logo-dark-horizontal.png"/>
 
     <!-- Studio canvas texture: soft off-white with an extremely subtle grain. -->
     <DrawingBrush x:Key="WindowBackgroundBrush"

@@ -144,7 +144,7 @@ public partial class App : System.Windows.Application
                 StudioDialogService.ShowNotice(
                     System.Windows.Application.Current?.MainWindow,
                     "Terms & Conditions unavailable",
-                    $"PPS cannot start because the required Terms file is missing:\n{TermsAcceptanceService.TermsFilePath}\n\nRestore PPS_Terms_and_Conditions.txt beside PPS.App.exe or reinstall PPS.");
+                    $"PPS cannot start because the required Terms file is missing:\n{TermsAcceptanceService.TermsFilePath}\n\nRestore PPS_Terms_and_Conditions.txt beside PPS.exe or reinstall PPS.");
                 Log("Startup blocked because PPS_Terms_and_Conditions.txt is missing.");
                 return false;
             }
