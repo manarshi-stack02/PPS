@@ -224,7 +224,7 @@
                             Style="{StaticResource IconButtonStyle}"
                             Click="PageBookmarks_Click"
                             ToolTip="Show page bookmarks">
-                        <Path Data="{StaticResource IconBookmark}"
+                        <Path Data="{StaticResource IconBookmarkList}"
                               Width="18" Height="18" Stretch="Uniform"
                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
                               StrokeThickness="1.45" StrokeStartLineCap="Round"
@@ -497,6 +497,46 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
         </ScrollViewer>
+
+        <!-- First-page loading overlay: visible until the first PDF bitmap is ready. -->
+        <Border x:Name="InitialLoadingOverlay"
+                Grid.Row="2"
+                Panel.ZIndex="50"
+                Background="{DynamicResource WindowBackgroundBrush}"
+                Opacity="0.97">
+            <Border Width="310"
+                    Padding="24"
+                    CornerRadius="12"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="PPS"
+                               FontSize="11"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource AccentBrush}"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="InitialLoadingStatusText"
+                               Text="Opening your PDF..."
+                               Margin="0,10,0,4"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock Text="Rendering the first page"
+                               FontSize="11"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               HorizontalAlignment="Center"
+                               Margin="0,0,0,16"/>
+                    <ProgressBar Height="4"
+                                 IsIndeterminate="True"
+                                 Foreground="{DynamicResource AccentBrush}"
+                                 Background="{DynamicResource BorderBrush}"/>
+                </StackPanel>
+            </Border>
+        </Border>
 
         <!-- DOCUMENT STATUS -->
         <Border Grid.Row="3"

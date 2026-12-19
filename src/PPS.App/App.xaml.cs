@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Threading;
 using PPS.App.Themes;
 
@@ -69,7 +70,13 @@ public partial class App : System.Windows.Application
             ThemeManager.Initialize();
 
             var mainWindow = new MainWindow();
-            Log("MainWindow constructed.");
+
+            // Apply the synchronously loaded saved-theme surface directly before
+            // Show() so the native window never paints with the opposite theme.
+            if (Resources["StartupWindowBackgroundBrush"] is Brush startupBackground)
+                mainWindow.Background = startupBackground;
+
+            Log("MainWindow constructed with the saved theme background.");
 
             MainWindow = mainWindow;
 

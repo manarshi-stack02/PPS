@@ -37,8 +37,11 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Source: "..\artifacts\PPS-win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Registry]
-; Register PPS as an available PDF handler for the current user.
+; Register the branded app name/icon and a PDF ProgID for the current user.
 ; Windows 10/11 still requires the user to choose PPS as the default PDF app.
+Root: HKCU; Subkey: "Software\Classes\Applications\PPS.App.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#MyAppName}"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\Applications\PPS.App.exe\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\PPS.App.exe,0"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Applications\PPS.App.exe\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\PPS.App.exe"" ""%1"""; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: none; ValueName: "PPS.PDF"; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Classes\PPS.PDF"; ValueType: string; ValueName: ""; ValueData: "PDF Document"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\PPS.PDF\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\PPS.App.exe,0"; Flags: uninsdeletekey

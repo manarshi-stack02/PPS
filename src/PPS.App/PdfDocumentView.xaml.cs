@@ -201,12 +201,14 @@ public partial class PdfDocumentView : UserControl, IDisposable
             if (firstPage == null)
                 throw new InvalidDataException("The first visible page could not be rendered.");
 
+            InitialLoadingOverlay.Visibility = Visibility.Collapsed;
             UpdateCurrentPageToolbar();
             SetBusy(false, "PDF opened · Continuous scroll · Offline");
             DocumentReady?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
         {
+            InitialLoadingOverlay.Visibility = Visibility.Collapsed;
             SetBusy(false, "Could not open this PDF.");
             ShowReaderError("PPS could not read this PDF.", ex);
         }
@@ -1674,11 +1676,27 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 fixedDocument.Pages.Add(pageContent);
             }
 
-            printDialog.PrintDocument(
-                fixedDocument.DocumentPaginator,
-                $"PPS - {Path.GetFileName(FilePath)}");
+            // The WPF PrintDialog cannot host an application-supplied preview pane.
+            // Show the actual printer-sized FixedDocument in PPS before submitting it.
+            var previewWindow = new PdfPrintPreviewWindow(
+                fixedDocument,
+                Path.GetFileName(FilePath))
+            {
+                Owner = Window.GetWindow(this)
+            };
 
-            SetBusy(false, $"Print job sent · {renderedPages.Count} page(s)");
+            if (previewWindow.ShowDialog() == true && previewWindow.PrintRequested)
+            {
+                printDialog.PrintDocument(
+                    fixedDocument.DocumentPaginator,
+                    $"PPS - Personal PDF Studio - {Path.GetFileName(FilePath)}");
+
+                SetBusy(false, $"Print job sent · {renderedPages.Count} page(s)");
+            }
+            else
+            {
+                SetBusy(false, "Print preview closed · No print job was sent");
+            }
         }
         catch (Exception ex)
         {
@@ -1724,16 +1742,19 @@ public partial class PdfDocumentView : UserControl, IDisposable
             return;
         }
 
-        if (hasPendingEdits)
+        // Save As already has a destination/overwrite confirmation in the native
+        // file dialog. Do not ask the user to confirm the same copy a second time.
+        // Keep the safety confirmation for in-place Save, which replaces the source.
+        if (hasPendingEdits && !isSaveAs)
         {
-            var prompt = destinationIsCurrentFile
-                ? "Save the annotation layers into the current PDF? This updates the original file. Existing digital signatures may become invalid. Cover patches are visual overlays, not secure redaction."
-                : "Save a new PDF copy with the current annotation layers? The original PDF will remain unchanged. Cover patches are visual overlays, not secure redaction.";
+            const string prompt =
+                "Save the annotation layers into the current PDF? This updates the original file. " +
+                "Existing digital signatures may become invalid. Cover patches are visual overlays, not secure redaction.";
 
             var answer = MessageBox.Show(
                 Window.GetWindow(this),
                 prompt,
-                isSaveAs ? "Save PDF As" : "Save PDF changes",
+                "Save PDF changes",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);
 
@@ -1869,8 +1890,10 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
         targetCanvas.Children.Clear();
         var pixelScale = (96.0 * _session.Zoom) / 72.0;
+        var drawOrder = 0;
 
-        foreach (var markup in _markups.Where(item => item.PageNumber == pageNumber))
+        foreach (var markup in PdfMarkupRenderOrder.Order(
+                     _markups.Where(item => item.PageNumber == pageNumber)))
         {
             var fillColor = FromArgb(markup.FillArgb);
             var borderColor = FromArgb(markup.BorderArgb);
@@ -1890,6 +1913,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 foreach (var point in markup.Points)
                     line.Points.Add(new Point(point.X * pixelScale, point.Y * pixelScale));
 
+                Canvas.SetZIndex(line, drawOrder++);
                 targetCanvas.Children.Add(line);
                 continue;
             }
@@ -1909,6 +1933,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 foreach (var point in markup.Points)
                     polygon.Points.Add(new Point(point.X * pixelScale, point.Y * pixelScale));
 
+                Canvas.SetZIndex(polygon, drawOrder++);
                 targetCanvas.Children.Add(polygon);
                 continue;
             }
@@ -1932,6 +1957,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
             Canvas.SetLeft(visual, markup.X * pixelScale);
             Canvas.SetTop(visual, markup.Y * pixelScale);
+            Canvas.SetZIndex(visual, drawOrder++);
             targetCanvas.Children.Add(visual);
         }
     }

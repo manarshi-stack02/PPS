@@ -13,6 +13,16 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <AssemblyName>PPS.App</AssemblyName>
+    <AssemblyTitle>PPS - Personal PDF Studio</AssemblyTitle>
+    <Product>PPS - Personal PDF Studio</Product>
+    <Company>PPS - Personal PDF Studio</Company>
+    <Description>Offline PDF reader, annotation and document workspace</Description>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <InformationalVersion>0.1.0</InformationalVersion>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\pps-app.ico</ApplicationIcon>
   </PropertyGroup>
 
