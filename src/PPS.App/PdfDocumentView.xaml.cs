@@ -278,7 +278,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
         if ((Keyboard.Modifiers & ModifierKeys.Control) == 0 || !PageScrollViewer.IsMouseOver)
             return;
 
-        // Consume Ctrl+Wheel here so it only changes the PDF render zoom.
+        // Cancel any in-flight page scroll before changing the zoom scale.
+        _scrollAnimationVersion++;
         e.Handled = true;
         var anchor = e.GetPosition(PageScrollViewer);
         await ChangeZoomAsync(e.Delta > 0 ? 0.10 : -0.10, anchor);
@@ -407,14 +408,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void PageScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
-            _scrollAnimationVersion++;
-    }
-
-    private void PageScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
-    {
-        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
-            _scrollAnimationVersion++;
+        _scrollAnimationVersion++;
     }
 
     private void PageScrollViewer_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
