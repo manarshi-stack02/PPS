@@ -70,7 +70,7 @@ begin
   // Do not allow the wizard to advance from the licence page unless the
   // built-in "I accept the agreement" radio option is explicitly selected.
   if CurPageID = wpLicense then
-    Result := LicenseAcceptedRadio.Checked;
+    Result := WizardForm.LicenseAcceptedRadio.Checked;
 end;
 
 function InitializeSetup(): Boolean;
