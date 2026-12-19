@@ -2169,7 +2169,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
         {
             _pageRenderTasks.Remove(pageNumber);
             if (generation != _renderGeneration && IsPageVisible(pageNumber) && !_isDisposed)
-                Dispatcher.BeginInvoke(new Action(() => _ = EnsurePageRenderedAsync(pageNumber)));
+                _ = Dispatcher.BeginInvoke(new Action(() => _ = EnsurePageRenderedAsync(pageNumber)));
         }
     }
 
