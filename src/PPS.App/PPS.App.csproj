@@ -38,7 +38,7 @@
     <Resource Include="Assets\pps-logo-dark-horizontal.png" />
     <Content Include="Assets\pps_pdf_file_icon.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
     </Content>
     <Content Include="..\..\installer\assets\PPS_Terms_and_Conditions.txt">
       <Link>PPS_Terms_and_Conditions.txt</Link>
