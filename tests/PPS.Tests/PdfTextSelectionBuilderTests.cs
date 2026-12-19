@@ -29,7 +29,8 @@ public class PdfTextSelectionBuilderTests
             new PdfTextCharacter('W', 10, 10, 20, 22),
             new PdfTextCharacter('o', 21, 10, 29, 22),
             new PdfTextCharacter('r', 30, 10, 35, 22),
-            new PdfTextCharacter('d', 48, 10, 56, 22),
+            new PdfTextCharacter('d', 36, 10, 44, 22),
+            new PdfTextCharacter('2', 58, 10, 66, 22),
             new PdfTextCharacter('2', 10, 30, 18, 42)
         };
 
