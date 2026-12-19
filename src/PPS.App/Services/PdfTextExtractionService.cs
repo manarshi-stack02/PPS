@@ -99,12 +99,28 @@ public sealed class PdfTextExtractionService
                     }
 
                     ocrSession ??= new PdfDocumentSession(pdfPath);
-                    var ocrZoom = OcrDpi / PdfiumBaseDpi;
-                    if (Math.Abs(ocrSession.Zoom - ocrZoom) > 0.001)
-                        ocrSession.SetZoom(ocrZoom);
 
+                    // Windows OCR has a maximum input dimension. Keep 300 DPI for
+                    // ordinary pages, but scale exceptionally large paper sizes down
+                    // just enough to fit the on-device recognizer's limit.
+                    var baseDimensions = textSession.GetPageDimensions(pageNumber);
+                    var requestedZoom = OcrDpi / PdfiumBaseDpi;
+                    var requestedWidth = baseDimensions.Width * requestedZoom;
+                    var requestedHeight = baseDimensions.Height * requestedZoom;
+                    var largestRequestedDimension = Math.Max(requestedWidth, requestedHeight);
+                    var maxOcrDimension = (double)OcrEngine.MaxImageDimension;
+                    var actualZoom = largestRequestedDimension > maxOcrDimension
+                        ? requestedZoom * (maxOcrDimension / largestRequestedDimension)
+                        : requestedZoom;
+                    actualZoom = Math.Max(PdfDocumentSession.MinimumZoom, actualZoom);
+
+                    if (Math.Abs(ocrSession.Zoom - actualZoom) > 0.001)
+                        ocrSession.SetZoom(actualZoom);
+
+                    var effectiveDpi = PdfiumBaseDpi * actualZoom;
                     progress?.Report(new PdfTextExtractionProgress(
-                        index, pageNumbers.Count, pageNumber, $"Rendering page {pageNumber} at 300 DPI for offline OCR"));
+                        index, pageNumbers.Count, pageNumber,
+                        $"Rendering page {pageNumber} at {effectiveDpi:0} DPI for offline OCR"));
 
                     var renderedPage = ocrSession.RenderPage(pageNumber);
                     using var softwareBitmap = SoftwareBitmap.CreateCopyFromBuffer(
@@ -115,7 +131,16 @@ public sealed class PdfTextExtractionService
                         BitmapAlphaMode.Premultiplied);
 
                     cancellationToken.ThrowIfCancellationRequested();
-                    var ocrResult = await ocrEngine.RecognizeAsync(softwareBitmap);
+                    progress?.Report(new PdfTextExtractionProgress(
+                        index, pageNumbers.Count, pageNumber, $"Running Windows OCR · page {pageNumber}"));
+
+                    // AsTask forwards cancellation to the underlying WinRT OCR
+                    // operation, instead of only abandoning the awaiting caller.
+                    var ocrResult = await ocrEngine
+                        .RecognizeAsync(softwareBitmap)
+                        .AsTask(cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+
                     extractedText = string.Join(
                         Environment.NewLine,
                         ocrResult.Lines.Select(line =>
