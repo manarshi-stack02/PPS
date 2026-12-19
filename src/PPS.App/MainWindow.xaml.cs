@@ -1029,7 +1029,6 @@ public partial class MainWindow : Window
             e.Handled = true;
         }
     }
-}
 
     private void ViewTermsAndConditions_Click(object sender, RoutedEventArgs e)
     {
@@ -1040,6 +1039,8 @@ public partial class MainWindow : Window
 
         termsWindow.ShowDialog();
     }
+
+}
 
 public sealed class WorkspaceDocumentEntry : INotifyPropertyChanged
 {
