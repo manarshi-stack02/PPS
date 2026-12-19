@@ -188,11 +188,25 @@
                             Margin="7,0"/>
 
                     <Button x:Name="UndoButton"
+                            Width="32" Height="32"
                             IsEnabled="False"
                             Style="{StaticResource IconButtonStyle}"
                             Click="Undo_Click"
                             ToolTip="Undo (Ctrl+Z)">
                         <Path Data="{StaticResource IconUndo}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="RedoButton"
+                            Width="32" Height="32"
+                            IsEnabled="False"
+                            Style="{StaticResource IconButtonStyle}"
+                            Click="Redo_Click"
+                            ToolTip="Redo (Ctrl+Y)">
+                        <Path Data="{StaticResource IconRedo}"
                               Width="18" Height="18" Stretch="Uniform"
                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
                               StrokeThickness="1.75" StrokeStartLineCap="Round"
@@ -228,6 +242,18 @@
                               Width="18" Height="18" Stretch="Uniform"
                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
                               StrokeThickness="1.45" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="TextExtractionButton"
+                            Width="32" Height="32"
+                            Style="{StaticResource IconButtonStyle}"
+                            Click="ExtractText_Click"
+                            ToolTip="Extract Text / OCR">
+                        <Path Data="{StaticResource IconFileText}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.6" StrokeStartLineCap="Round"
                               StrokeEndLineCap="Round" StrokeLineJoin="Round"
                               Fill="Transparent"/>
                     </Button>
@@ -536,6 +562,133 @@
                                  Background="{DynamicResource BorderBrush}"/>
                 </StackPanel>
             </Border>
+        </Border>
+
+        <!-- Offline text extraction / OCR panel. It overlays the page area without resizing it. -->
+        <Border x:Name="TextExtractionPanel"
+                Grid.Row="2"
+                Width="390"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Stretch"
+                Margin="0,10,12,10"
+                Padding="14"
+                CornerRadius="12"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="1"
+                Panel.ZIndex="70"
+                Visibility="Collapsed"
+                Effect="{DynamicResource PdfPageShadowEffect}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" Margin="0,0,0,12">
+                    <Button DockPanel.Dock="Right"
+                            Width="28" Height="28"
+                            Padding="0"
+                            Style="{StaticResource IconButtonStyle}"
+                            Click="CloseTextExtractionPanel_Click"
+                            ToolTip="Close text extraction panel">
+                        <TextBlock Text="×" FontSize="19" VerticalAlignment="Center"/>
+                    </Button>
+                    <StackPanel>
+                        <TextBlock Text="TEXT EXTRACTION"
+                                   FontSize="10"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource AccentBrush}"/>
+                        <TextBlock Text="Offline PDF text and OCR"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   Margin="0,3,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <Grid Grid.Row="1" Margin="0,0,0,9">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="ExtractionScopeComboBox"
+                              Height="34"
+                              SelectedIndex="0"
+                              SelectionChanged="ExtractionScope_SelectionChanged">
+                        <ComboBoxItem Content="Current Page"/>
+                        <ComboBoxItem Content="All Pages"/>
+                    </ComboBox>
+                    <Button Grid.Column="1"
+                            Content="Extract"
+                            Margin="8,0,0,0"
+                            MinWidth="75"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="RunExtraction_Click"/>
+                </Grid>
+
+                <StackPanel Grid.Row="2" Margin="0,0,0,9">
+                    <ProgressBar x:Name="TextExtractionProgressBar"
+                                 Height="4"
+                                 Minimum="0"
+                                 Maximum="100"
+                                 Value="0"
+                                 Visibility="Collapsed"
+                                 Foreground="{DynamicResource AccentBrush}"
+                                 Background="{DynamicResource BorderBrush}"/>
+                    <TextBlock x:Name="TextExtractionStatusText"
+                               Text="Ready · Fully offline"
+                               FontSize="10"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,6,0,0"
+                               TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <TextBox x:Name="TextExtractionTextBox"
+                         Grid.Row="3"
+                         Text=""
+                         AcceptsReturn="True"
+                         AcceptsTab="True"
+                         TextWrapping="Wrap"
+                         VerticalScrollBarVisibility="Auto"
+                         HorizontalScrollBarVisibility="Auto"
+                         FontFamily="Consolas"
+                         FontSize="12"
+                         Padding="10"
+                         Background="{DynamicResource SurfaceAltBrush}"
+                         Foreground="{DynamicResource TextPrimaryBrush}"
+                         BorderBrush="{DynamicResource BorderBrush}"
+                         BorderThickness="1"
+                         SelectionBrush="{DynamicResource SelectionBrush}"
+                         CaretBrush="{DynamicResource AccentHoverBrush}"
+                         SpellCheck.IsEnabled="False"/>
+
+                <Grid Grid.Row="4" Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,5,0">
+                        <Button x:Name="CopyExtractedTextButton"
+                                Content="Copy Text"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Click="CopyExtractedText_Click"/>
+                        <Button Content="Force OCR"
+                                Margin="0,7,0,0"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="ForceOcr_Click"
+                                ToolTip="Ignore embedded text and run local OCR"/>
+                    </StackPanel>
+                    <Button Grid.Column="1"
+                            Content="Export .txt"
+                            Margin="5,0,0,0"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="ExportExtractedText_Click"/>
+                </Grid>
+            </Grid>
         </Border>
 
         <!-- DOCUMENT STATUS -->
