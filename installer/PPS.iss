@@ -2,6 +2,7 @@
 #define MyAppVersion "0.1.0"
 #define MyAppPublisher "PPS - Personal PDF Studio"
 #define MyAppExeName "PPS.App.exe"
+#define TermsVersion "1.0"
 
 [Setup]
 AppId={{7F8B8C46-10C4-4B56-9B8A-4F3E6C2D0A91}}
@@ -22,6 +23,7 @@ UninstallDisplayIcon={app}\PPS.App.exe
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+LicenseFile=assets\PPS_Terms_and_Conditions.txt
 CloseApplications=yes
 ChangesAssociations=yes
 RestartApplications=no
@@ -34,7 +36,8 @@ VersionInfoProductName={#MyAppName}
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "..\artifacts\PPS-win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\artifacts\PPS-win-x64\*"; DestDir: "{app}"; Excludes: "PPS_Terms_and_Conditions.txt"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "assets\PPS_Terms_and_Conditions.txt"; DestDir: "{app}"; DestName: "PPS_Terms_and_Conditions.txt"; Flags: ignoreversion
 
 [Registry]
 ; Register PPS as an available PDF handler for the current Windows user.
@@ -55,3 +58,47 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDi
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch PPS"; Flags: nowait postinstall skipifsilent
+
+
+[Code]
+function InitializeSetup(): Boolean;
+begin
+  // Inno Setup skips interactive wizard pages during silent installs.
+  // Refuse silent mode so the licence cannot be bypassed.
+  if WizardSilent then
+  begin
+    Result := False;
+    Exit;
+  end;
+
+  Result := True;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ConfigDir: string;
+  AcceptanceFile: string;
+  AcceptedAt: string;
+  JsonText: string;
+begin
+  // The native LicenseFile page reaches ssPostInstall only after the user
+  // explicitly selects "I accept the agreement" and completes installation.
+  if CurStep = ssPostInstall then
+  begin
+    ConfigDir := ExpandConstant('{localappdata}\PPS\Personal PDF Studio');
+
+    if ForceDirectories(ConfigDir) then
+    begin
+      AcceptanceFile := AddBackslash(ConfigDir) + 'terms-acceptance.json';
+      AcceptedAt := GetDateTimeString('yyyy-mm-dd"T"hh:nn:ss', '-', ':');
+
+      JsonText :=
+        '{' + #13#10 +
+        '  "acceptedTermsVersion": "' + TermsVersion + '",' + #13#10 +
+        '  "acceptedAt": "' + AcceptedAt + '"' + #13#10 +
+        '}' + #13#10;
+
+      SaveStringToFile(AcceptanceFile, JsonText, False);
+    end;
+  end;
+end;

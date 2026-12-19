@@ -984,6 +984,29 @@
                                Margin="0,12,0,0"/>
                 </StackPanel>
             </Border>
+
+            <!-- ABOUT PPS -->
+            <Border Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="14"
+                    Padding="24"
+                    Margin="0,18,0,0">
+                <StackPanel>
+                    <TextBlock Text="About PPS"
+                               FontSize="19"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="PPS - Personal PDF Studio · Version 0.1.0"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,7,0,14"/>
+                    <Button Content="View Terms &amp; Conditions"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            HorizontalAlignment="Left"
+                            Click="ViewTermsButton_Click"/>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </Grid>

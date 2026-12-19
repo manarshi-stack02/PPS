@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using PPS.App.Themes;
+using PPS.App.Terms;
 
 namespace PPS.App;
 
@@ -64,6 +65,24 @@ public partial class App : System.Windows.Application
 
                 Shutdown(forwarded ? 0 : 1);
                 return;
+            }
+
+            if (!_isSmokeTest && !TermsAcceptanceService.IsCurrentTermsVersionAccepted())
+            {
+                Log("Current Terms version has not been accepted. Showing the mandatory Terms dialog.");
+
+                var termsDialog = new TermsDialog(requireAcceptance: true);
+                var termsAccepted = termsDialog.ShowDialog();
+
+                // Declining, closing the dialog, or failing to accept exits PPS.
+                if (termsAccepted != true)
+                {
+                    Log("Terms were declined or the Terms dialog was closed. PPS will exit.");
+                    Shutdown(0);
+                    return;
+                }
+
+                Log($"Terms version {TermsAcceptanceService.CurrentTermsVersion} accepted.");
             }
 
             ThemeManager.Initialize();

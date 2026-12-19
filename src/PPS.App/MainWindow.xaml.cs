@@ -1,5 +1,6 @@
 ﻿using Microsoft.Win32;
 using PPS.App.Themes;
+using PPS.App.Terms;
 using System.Collections.Generic;
 using System;
 using System.Collections.ObjectModel;
@@ -265,6 +266,17 @@ public partial class MainWindow : Window
     private void OrganisePages_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Organise Pages");
     private void SignProtect_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Sign & Protect");
     private void Settings_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Settings");
+
+    private void ViewTermsButton_Click(object sender, RoutedEventArgs e)
+    {
+        var termsViewer = new TermsDialog(requireAcceptance: false)
+        {
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+
+        termsViewer.ShowDialog();
+    }
 
     private void BackToRecent_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Recent");
 

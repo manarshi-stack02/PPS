@@ -1,0 +1,123 @@
+<Window x:Class="PPS.App.Terms.TermsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PPS - Terms &amp; Conditions"
+        Width="900"
+        Height="760"
+        MinWidth="680"
+        MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResizeWithGrip"
+        ShowInTaskbar="False"
+        Background="#F3F5F8"
+        FontFamily="Segoe UI">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0"
+                Background="#0F1B2F"
+                Padding="28,22">
+            <StackPanel>
+                <TextBlock Text="PPS - PERSONAL PDF STUDIO"
+                           Foreground="#F25C43"
+                           FontSize="11"
+                           FontWeight="Bold"/>
+                <TextBlock Text="Terms &amp; Conditions"
+                           Foreground="White"
+                           FontSize="27"
+                           FontWeight="SemiBold"
+                           Margin="0,8,0,2"/>
+                <TextBlock Text="End-User Licence Agreement  |  Version 1.0"
+                           Foreground="#CBD5E1"
+                           FontSize="13"/>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1"
+                Margin="22,20,22,16"
+                Background="White"
+                BorderBrush="#D8DEE8"
+                BorderThickness="1"
+                CornerRadius="8">
+            <TextBox x:Name="TermsTextBox"
+                     IsReadOnly="True"
+                     IsReadOnlyCaretVisible="True"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto"
+                     HorizontalScrollBarVisibility="Disabled"
+                     BorderThickness="0"
+                     Background="Transparent"
+                     Foreground="#263449"
+                     FontFamily="Consolas"
+                     FontSize="12.5"
+                     Padding="20"
+                     SelectionBrush="#D12534"/>
+        </Border>
+
+        <Border Grid.Row="2"
+                Background="White"
+                BorderBrush="#D8DEE8"
+                BorderThickness="0,1,0,0"
+                Padding="22,16">
+            <StackPanel>
+                <CheckBox x:Name="AcceptanceCheckBox"
+                          Content="I have read and agree to the Terms &amp; Conditions"
+                          Foreground="#0F1B2F"
+                          FontSize="13"
+                          FontWeight="SemiBold"
+                          Margin="0,0,0,10"
+                          Checked="AcceptanceCheckBox_Changed"
+                          Unchecked="AcceptanceCheckBox_Changed"/>
+
+                <TextBlock x:Name="StatusText"
+                           Visibility="Collapsed"
+                           Foreground="#B42318"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,10"/>
+
+                <DockPanel LastChildFill="False">
+                    <TextBlock Text="Your acceptance is stored locally on this Windows device."
+                               Foreground="#718096"
+                               FontSize="11"
+                               VerticalAlignment="Center"
+                               DockPanel.Dock="Left"
+                               Margin="0,0,12,0"/>
+
+                    <StackPanel Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                DockPanel.Dock="Right">
+                        <Button x:Name="DeclineButton"
+                                Content="Decline &amp; Exit"
+                                MinWidth="125"
+                                Padding="14,9"
+                                Margin="0,0,10,0"
+                                Background="#E9EDF3"
+                                Foreground="#0F1B2F"
+                                BorderBrush="#D3DAE5"
+                                Click="DeclineButton_Click"
+                                IsCancel="True"/>
+
+                        <Button x:Name="AcceptButton"
+                                Content="Accept &amp; Continue"
+                                MinWidth="155"
+                                Padding="16,9"
+                                Background="#D12534"
+                                Foreground="White"
+                                BorderBrush="#D12534"
+                                FontWeight="SemiBold"
+                                IsEnabled="False"
+                                IsDefault="True"
+                                Click="AcceptButton_Click"/>
+                    </StackPanel>
+                </DockPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
