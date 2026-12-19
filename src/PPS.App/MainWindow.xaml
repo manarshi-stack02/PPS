@@ -28,6 +28,9 @@
                     CornerRadius="9"
                     Padding="11,9"
                     Margin="0,0,0,7"
+                    Cursor="Hand"
+                    Tag="{Binding}"
+                    PreviewMouseLeftButtonDown="RecentDocumentCard_PreviewMouseLeftButtonDown"
                     ToolTip="{Binding FilePath}">
                 <Border.Style>
                     <Style TargetType="{x:Type Border}">
@@ -38,6 +41,10 @@
                                 <Setter Property="BorderBrush" Value="{DynamicResource AccentCoralBrush}"/>
                                 <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
                             </Trigger>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
@@ -885,6 +892,7 @@
                         </ComboBox>
                     </Grid>
                     <CheckBox x:Name="RememberLastPageCheckBox"
+                              IsChecked="False"
                               Content="Remember the last page opened in each PDF"
                               FontSize="12"
                               Foreground="{DynamicResource TextPrimaryBrush}"

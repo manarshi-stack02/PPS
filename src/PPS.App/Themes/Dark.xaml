@@ -44,6 +44,7 @@
     <SolidColorBrush x:Key="NavigationActiveBrush" Color="#D12534"/>
     <SolidColorBrush x:Key="BorderBrush" Color="#233554"/>
     <SolidColorBrush x:Key="CardHoverBorderBrush" Color="#F25C43"/>
+    <DropShadowEffect x:Key="PdfPageShadowEffect" Color="#000000" BlurRadius="12" ShadowDepth="2" Opacity="0.16"/>
 
     <!-- Brand palette -->
     <SolidColorBrush x:Key="AccentBrush" Color="#D12534"/>
@@ -198,19 +199,27 @@
     </Style>
 
     <Style TargetType="{x:Type TabItem}">
-        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
-        <Setter Property="Padding" Value="14,8"/>
-        <Setter Property="FontSize" Value="11"/>
-        <Setter Property="BorderThickness" Value="0,0,0,2"/>
-        <Setter Property="BorderBrush" Value="Transparent"/>
-        <Style.Triggers>
-            <Trigger Property="IsSelected" Value="True">
-                <Setter Property="Background" Value="#16243D"/>
-                <Setter Property="Foreground" Value="#FFFFFF"/>
-                <Setter Property="BorderBrush" Value="#D12534"/>
-            </Trigger>
-        </Style.Triggers>
+        <Setter Property="Background" Value="#0F1B2F"/><Setter Property="Foreground" Value="#94A3B8"/>
+        <Setter Property="BorderBrush" Value="#233554"/><Setter Property="BorderThickness" Value="1,1,1,0"/>
+        <Setter Property="Padding" Value="14,8"/><Setter Property="FontSize" Value="11"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="{x:Type TabItem}">
+            <Grid SnapsToDevicePixels="True">
+                <Border x:Name="TabChrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6,6,0,0">
+                    <ContentPresenter ContentSource="Header" Margin="{TemplateBinding Padding}"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                </Border>
+                <Border x:Name="TabAccent" Height="2" Background="#D12534" VerticalAlignment="Bottom" Visibility="Collapsed"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#16243D"/><Setter Property="Foreground" Value="#FFFFFF"/>
+                    <Setter Property="BorderBrush" Value="#233554"/>
+                    <Setter TargetName="TabAccent" Property="Visibility" Value="Visible"/>
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TabChrome" Property="BorderBrush" Value="#D12534"/></Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
     </Style>
 
     <!-- Compact vector toolbar controls -->
@@ -408,6 +417,23 @@
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type ToolTip}">
+        <Setter Property="Placement" Value="Mouse"/><Setter Property="HorizontalOffset" Value="14"/>
+        <Setter Property="VerticalOffset" Value="18"/><Setter Property="MaxWidth" Value="320"/>
+        <Setter Property="Padding" Value="9,6"/><Setter Property="Background" Value="#0A1220"/>
+        <Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="BorderBrush" Value="#233554"/>
+        <Setter Property="BorderThickness" Value="1"/><Setter Property="OverridesDefaultStyle" Value="True"/>
+        <Setter Property="HasDropShadow" Value="False"/><Setter Property="Template">
+            <Setter.Value><ControlTemplate TargetType="{x:Type ToolTip}">
+                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                    <Border.Effect><DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="3" Opacity="0.28"/></Border.Effect>
+                    <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}" TextElement.FontSize="11"/>
+                </Border>
+            </ControlTemplate></Setter.Value>
         </Setter>
     </Style>
 </ResourceDictionary>

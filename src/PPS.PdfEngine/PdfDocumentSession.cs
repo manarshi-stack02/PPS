@@ -60,6 +60,25 @@ public sealed class PdfDocumentSession : IDisposable
     }
 
     /// <summary>
+    /// Reads page dimensions without allocating a page bitmap.
+    /// </summary>
+    public (int Width, int Height) GetPageDimensions(int pageNumber)
+    {
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+            if (pageNumber < 1 || pageNumber > PageCount)
+                throw new ArgumentOutOfRangeException(nameof(pageNumber));
+            using var pageReader = _reader!.GetPageReader(pageNumber - 1);
+            var width = pageReader.GetPageWidth();
+            var height = pageReader.GetPageHeight();
+            if (width < 1 || height < 1)
+                throw new InvalidDataException("PDFium returned invalid page dimensions.");
+            return (width, height);
+        }
+    }
+
+    /// <summary>
     /// Renders a one-based page number to a 32-bit BGRA pixel buffer.
     /// </summary>
     public PdfRenderedPage RenderPage(int pageNumber)

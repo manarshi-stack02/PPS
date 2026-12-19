@@ -28,7 +28,7 @@ public static class ThemeManager
     public static bool IsDark { get; private set; }
 
     public static int DefaultZoomPercent { get; private set; } = 100;
-    public static bool RememberLastPage { get; private set; } = true;
+    public static bool RememberLastPage { get; private set; } = false;
     public static bool IncludeAnnotationsInPrint { get; private set; } = true;
     public static bool FitToPageOnPrint { get; private set; } = true;
     public static bool ConfirmBeforeOverwrite { get; private set; } = true;
@@ -56,7 +56,7 @@ public static class ThemeManager
 
         IsDark = settings?.DarkMode ?? false;
         DefaultZoomPercent = ClampZoom(settings?.DefaultZoomPercent ?? 100);
-        RememberLastPage = settings?.RememberLastPage ?? true;
+        RememberLastPage = settings?.RememberLastPage ?? false;
         IncludeAnnotationsInPrint = settings?.IncludeAnnotationsInPrint ?? true;
         FitToPageOnPrint = settings?.FitToPageOnPrint ?? true;
         ConfirmBeforeOverwrite = settings?.ConfirmBeforeOverwrite ?? true;
@@ -162,6 +162,9 @@ public static class ThemeManager
         if (app == null)
             return;
 
+        app.Resources["StartupWindowBackgroundBrush"] = new System.Windows.Media.SolidColorBrush(
+            isDark ? System.Windows.Media.Color.FromRgb(15, 27, 47) : System.Windows.Media.Colors.White);
+
         var dictionaries = app.Resources.MergedDictionaries;
 
         var existingDictionaries = dictionaries
@@ -219,7 +222,7 @@ public static class ThemeManager
     {
         public bool DarkMode { get; set; }
         public int DefaultZoomPercent { get; set; } = 100;
-        public bool RememberLastPage { get; set; } = true;
+        public bool RememberLastPage { get; set; } = false;
         public bool IncludeAnnotationsInPrint { get; set; } = true;
         public bool FitToPageOnPrint { get; set; } = true;
         public bool ConfirmBeforeOverwrite { get; set; } = true;
