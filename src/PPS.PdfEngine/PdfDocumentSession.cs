@@ -274,10 +274,10 @@ public sealed class PdfDocumentSession : IDisposable
                 var characters = pageReader.GetCharacters()
                     .Select(character => new PdfTextCharacter(
                         character.Char,
-                        character.Box.Left * characterScale,
-                        character.Box.Top * characterScale,
-                        character.Box.Right * characterScale,
-                        character.Box.Bottom * characterScale))
+                        (int)Math.Round(character.Box.Left * characterScale),
+                        (int)Math.Round(character.Box.Top * characterScale),
+                        (int)Math.Round(character.Box.Right * characterScale),
+                        (int)Math.Round(character.Box.Bottom * characterScale)))
                     .ToArray();
 
                 var searchFrom = 0;
@@ -442,10 +442,10 @@ public sealed class PdfDocumentSession : IDisposable
             return pageReader.GetCharacters()
                 .Select(character => new PdfTextCharacter(
                     character.Char,
-                    character.Box.Left * logicalScale,
-                    character.Box.Top * logicalScale,
-                    character.Box.Right * logicalScale,
-                    character.Box.Bottom * logicalScale))
+                    (int)Math.Round(character.Box.Left * logicalScale),
+                    (int)Math.Round(character.Box.Top * logicalScale),
+                    (int)Math.Round(character.Box.Right * logicalScale),
+                    (int)Math.Round(character.Box.Bottom * logicalScale)))
                 .ToArray();
         }
     }
