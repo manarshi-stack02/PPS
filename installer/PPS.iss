@@ -1,7 +1,7 @@
 #define MyAppName "PPS - Personal PDF Studio"
 #define MyAppVersion "0.1.0"
 #define MyAppPublisher "Advocate Manarshi Kumar Roy"
-#define MyAppExeName "PPS.App.exe"
+#define MyAppExeName "PPS.exe"
 #define TermsVersion "1.0" ; Keep aligned with the EULA and TermsAcceptanceService.
 
 [Setup]
@@ -19,7 +19,7 @@ ArchitecturesInstallIn64BitMode=x64
 OutputDir=..\artifacts\installer
 OutputBaseFilename=PPS-Setup-x64
 SetupIconFile=..\src\PPS.App\Assets\pps-app.ico
-UninstallDisplayIcon={app}\PPS.App.exe
+UninstallDisplayIcon={app}\PPS.exe
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
@@ -44,14 +44,14 @@ Source: "..\src\PPS.App\Assets\pps_pdf_file_icon.ico"; DestDir: "{app}"; Flags: 
 [Registry]
 ; Register the branded app name/icon and a PDF ProgID for the current user.
 ; Windows 10/11 still requires the user to choose PPS as the default PDF app.
-Root: HKCU; Subkey: "Software\Classes\Applications\PPS.App.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#MyAppName}"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\Applications\PPS.App.exe\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\PPS.App.exe,0"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Applications\PPS.App.exe\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\PPS.App.exe"" ""%1"""; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Applications\PPS.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#MyAppName}"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\Applications\PPS.exe\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\PPS.exe,0"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Applications\PPS.exe\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\PPS.exe"" ""%1"""; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: none; ValueName: "PPS.PDF"; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Classes\PPS.PDF"; ValueType: string; ValueName: ""; ValueData: "PDF Document"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\PPS.PDF\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\pps_pdf_file_icon.ico,0"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\PPS.PDF\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\PPS.App.exe"" ""%1"""; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Applications\PPS.App.exe\SupportedTypes"; ValueType: string; ValueName: ".pdf"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\PPS.PDF\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\PPS.exe"" ""%1"""; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Applications\PPS.exe\SupportedTypes"; ValueType: string; ValueName: ".pdf"; ValueData: ""; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Classes\PPS.PDF\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Offline PDF reader and editor"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\PPS.PDF\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#MyAppName}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\PPS.PDF\Capabilities\FileAssociations"; ValueType: string; ValueName: ".pdf"; ValueData: "PPS.PDF"; Flags: uninsdeletekey

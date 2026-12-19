@@ -13,7 +13,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
-    <AssemblyName>PPS.App</AssemblyName>
+    <AssemblyName>PPS</AssemblyName>
+    <RootNamespace>PPS.App</RootNamespace>
     <AssemblyTitle>PPS - Personal PDF Studio</AssemblyTitle>
     <Product>PPS - Personal PDF Studio</Product>
     <Company>Advocate Manarshi Kumar Roy</Company>

@@ -44,7 +44,7 @@ jobs:
       - name: Smoke test PPS Windows startup and direct PDF opening
         shell: pwsh
         run: |
-          $exePath = Join-Path $PWD "artifacts\\PPS-win-x64\\PPS.App.exe"
+          $exePath = Join-Path $PWD "artifacts\\PPS-win-x64\\PPS.exe"
           if (-not (Test-Path $exePath)) {
             throw "Published PPS executable not found: $exePath"
           }

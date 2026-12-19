@@ -4,7 +4,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:PPS.App"
         Title="PPS - Personal PDF Studio"
-        Icon="pack://application:,,,/PPS.App;component/Assets/pps-app-icon.png"
+        Icon="pack://application:,,,/PPS;component/Assets/pps-app-icon.png"
         PreviewKeyDown="MainWindow_PreviewKeyDown"
         Closing="MainWindow_Closing"
         AllowDrop="True"
@@ -61,7 +61,7 @@
                     <Border Width="34" Height="38" CornerRadius="6"
                             Background="{DynamicResource AccentSoftBrush}"
                             VerticalAlignment="Center">
-                        <Image Source="pack://application:,,,/PPS.App;component/Assets/pps_pdf_file_icon.png"
+                        <Image Source="pack://application:,,,/PPS;component/Assets/pps_pdf_file_icon.png"
                                Width="34" Height="38" Stretch="Uniform"
                                RenderOptions.BitmapScalingMode="HighQuality"
                                SnapsToDevicePixels="True"
@@ -169,7 +169,7 @@
                                 Visibility="Collapsed"
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center">
-                            <Image Source="pack://application:,,,/PPS.App;component/Assets/pps-app-icon.png"
+                            <Image Source="pack://application:,,,/PPS;component/Assets/pps-app-icon.png"
                                    Stretch="Uniform"
                                    SnapsToDevicePixels="True"/>
                         </Border>
