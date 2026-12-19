@@ -424,17 +424,22 @@ public static class PdfSignatureService
 
         public static string ReadLastTrailer(string source)
         {
+            var previousXref = ReadLastStartXref(source);
+            if (previousXref < 0 || previousXref >= source.Length)
+                throw new InvalidDataException("The PDF cross-reference trailer could not be located.");
+
             var trailerStart = source.LastIndexOf("trailer", StringComparison.Ordinal);
-            if (trailerStart >= 0)
+            // A classic xref table stores its trailer after the xref offset. An
+            // xref stream stores the trailer keys inside the indirect stream
+            // object at startxref; in an incrementally updated PDF an older
+            // classic trailer can still exist earlier in the file.
+            if (trailerStart >= previousXref)
             {
                 var dictionaryStart = source.IndexOf("<<", trailerStart, StringComparison.Ordinal);
                 if (dictionaryStart >= 0)
                     return ReadDictionaryAt(source, dictionaryStart);
             }
 
-            var previousXref = ReadLastStartXref(source);
-            if (previousXref < 0 || previousXref >= source.Length)
-                throw new InvalidDataException("The PDF cross-reference trailer could not be located.");
             var streamDictionaryStart = source.IndexOf("<<", checked((int)previousXref), StringComparison.Ordinal);
             if (streamDictionaryStart < 0)
                 throw new InvalidDataException("The PDF cross-reference stream dictionary could not be located.");
