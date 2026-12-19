@@ -512,7 +512,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
             await NavigateToPageAsync(pageNumber, smooth: false);
             await EnsurePageRenderedAsync(pageNumber);
 
-            ReaderStatusText.Text = $"Page {pageNumber} rotated {degrees > 0 ? "clockwise" : "counter-clockwise"} · Unsaved PDF contents unchanged";
+            ReaderStatusText.Text = $"Page {pageNumber} rotated {(degrees > 0 ? "clockwise" : "counter-clockwise")} · Unsaved PDF contents unchanged";
         }
         catch (Exception ex)
         {
