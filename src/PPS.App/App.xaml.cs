@@ -10,6 +10,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using PPS.App.Themes;
+using PPS.App.Services;
 
 namespace PPS.App;
 
@@ -67,6 +68,16 @@ public partial class App : System.Windows.Application
                 return;
             }
 
+            // Prevent WPF from shutting down while the first-launch agreement is visible.
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+            if (!EnsureTermsAccepted())
+            {
+                Log("Startup stopped because the current Terms version was not accepted.");
+                Shutdown(0);
+                return;
+            }
+
             ThemeManager.Initialize();
 
             var mainWindow = new MainWindow();
@@ -79,6 +90,7 @@ public partial class App : System.Windows.Application
             Log("MainWindow constructed with the saved theme background.");
 
             MainWindow = mainWindow;
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
 
             if (requestedPdfPaths.Length > 0)
             {
@@ -118,6 +130,54 @@ public partial class App : System.Windows.Application
         catch (Exception ex)
         {
             ReportFatalError("PPS could not open its main window.", ex);
+        }
+    }
+
+    private bool EnsureTermsAccepted()
+    {
+        try
+        {
+            // Fail closed if the bundled licence file is missing, even if a previous
+            // acceptance record exists. This protects portable deployments as well.
+            if (!File.Exists(TermsAcceptanceService.TermsFilePath))
+            {
+                MessageBox.Show(
+                    $"PPS cannot start because the required Terms file is missing:\n{TermsAcceptanceService.TermsFilePath}\n\nRestore PPS_Terms_and_Conditions.txt beside PPS.App.exe or reinstall PPS.",
+                    "PPS - Terms & Conditions",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+                Log("Startup blocked because PPS_Terms_and_Conditions.txt is missing.");
+                return false;
+            }
+
+            if (TermsAcceptanceService.HasAcceptedCurrentVersion())
+            {
+                Log($"Terms version {TermsAcceptanceService.CurrentTermsVersion} was previously accepted.");
+                return true;
+            }
+
+            Log($"Showing mandatory Terms agreement for version {TermsAcceptanceService.CurrentTermsVersion}.");
+            var termsWindow = new TermsAgreementWindow(requireAcceptance: true);
+            var accepted = termsWindow.ShowDialog() == true;
+
+            if (!accepted || !TermsAcceptanceService.HasAcceptedCurrentVersion())
+            {
+                Log("The user declined or closed the Terms agreement.");
+                return false;
+            }
+
+            Log("The current Terms version was accepted and saved.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log($"Could not complete the mandatory Terms agreement: {ex}");
+            MessageBox.Show(
+                $"PPS could not load or save the Terms & Conditions agreement. The application will close.\n\n{ex.Message}",
+                "PPS - Terms & Conditions",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            return false;
         }
     }
 

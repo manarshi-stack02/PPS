@@ -35,6 +35,11 @@
     <Resource Include="Assets\pps-splash.png" />
     <Resource Include="Assets\pps-logo-light-horizontal.png" />
     <Resource Include="Assets\pps-logo-dark-horizontal.png" />
+    <Content Include="..\..\installer\assets\PPS_Terms_and_Conditions.txt">
+      <Link>PPS_Terms_and_Conditions.txt</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
   </ItemGroup>
 
 </Project>

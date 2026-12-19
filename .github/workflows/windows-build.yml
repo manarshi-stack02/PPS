@@ -73,6 +73,21 @@ jobs:
           [void]$pdf.Append("trailer" + $nl + "<< /Size 5 /Root 1 0 R >>" + $nl + "startxref" + $nl + $xrefOffset + $nl + "%%EOF" + $nl)
           [System.IO.File]::WriteAllText($pdfPath, $pdf.ToString(), [System.Text.Encoding]::ASCII)
 
+          # Keep the production Terms gate enabled; seed consent only in this disposable runner profile.
+          $termsFilePath = Join-Path $PWD "artifacts\PPS-win-x64\PPS_Terms_and_Conditions.txt"
+          if (-not (Test-Path $termsFilePath)) {
+            throw "Published PPS Terms file is missing: $termsFilePath"
+          }
+          $termsConfigDir = Join-Path $env:LOCALAPPDATA "PPS"
+          New-Item -ItemType Directory -Path $termsConfigDir -Force | Out-Null
+          $termsAcceptance = @{
+            acceptedTermsVersion = "1.0"
+            acceptedAt = [DateTimeOffset]::UtcNow.ToString("O")
+          } | ConvertTo-Json -Compress
+          [System.IO.File]::WriteAllText(
+            (Join-Path $termsConfigDir "terms-acceptance.json"),
+            $termsAcceptance,
+            [System.Text.UTF8Encoding]::new($false))
           $logPath = Join-Path $env:LOCALAPPDATA "PPS\\Logs\\startup.log"
           if (Test-Path $logPath) {
             Remove-Item $logPath -Force

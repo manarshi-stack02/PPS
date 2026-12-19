@@ -2,6 +2,7 @@
 #define MyAppVersion "0.1.0"
 #define MyAppPublisher "PPS - Personal PDF Studio"
 #define MyAppExeName "PPS.App.exe"
+#define TermsVersion "1.0" ; Keep aligned with the EULA and TermsAcceptanceService.
 
 [Setup]
 AppId={{7F8B8C46-10C4-4B56-9B8A-4F3E6C2D0A91}}
@@ -22,6 +23,8 @@ UninstallDisplayIcon={app}\PPS.App.exe
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+LicenseFile=assets\PPS_Terms_and_Conditions.txt
+LicenseForceCheckbox=yes
 CloseApplications=yes
 ChangesAssociations=yes
 RestartApplications=no
@@ -34,7 +37,8 @@ VersionInfoProductName={#MyAppName}
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "..\artifacts\PPS-win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\artifacts\PPS-win-x64\*"; DestDir: "{app}"; Excludes: "PPS_Terms_and_Conditions.txt"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "assets\PPS_Terms_and_Conditions.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Registry]
 ; Register the branded app name/icon and a PDF ProgID for the current user.
@@ -58,3 +62,45 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDi
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch PPS"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function InitializeSetup(): Boolean;
+begin
+  if WizardSilent then
+  begin
+    MsgBox(
+      'PPS requires an interactive review and acceptance of the Terms & Conditions. Silent installation is disabled.',
+      mbError,
+      MB_OK);
+    Result := False;
+    Exit;
+  end;
+
+  Result := True;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  TermsConfigDirectory: string;
+  TermsConfigPath: string;
+  AcceptedAt: string;
+  JsonContent: string;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    // Setup reaches ssPostInstall only after the required LicenseFile page is accepted.
+    TermsConfigDirectory := ExpandConstant('{localappdata}\PPS');
+
+    if ForceDirectories(TermsConfigDirectory) then
+    begin
+      TermsConfigPath := AddBackslash(TermsConfigDirectory) + 'terms-acceptance.json';
+      AcceptedAt := GetDateTimeString('yyyy-mm-dd"T"hh:nn:ss', '-', ':');
+      JsonContent := '{"acceptedTermsVersion":"{#TermsVersion}","acceptedAt":"' + AcceptedAt + '"}' + #13#10;
+
+      if not SaveStringToFile(TermsConfigPath, JsonContent, False) then
+        Log('WARNING: Could not save Terms acceptance; PPS will prompt at first launch.');
+    end
+    else
+      Log('WARNING: Could not create PPS user-data folder for Terms acceptance.');
+  end;
+end;

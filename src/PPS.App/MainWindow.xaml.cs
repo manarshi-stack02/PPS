@@ -1031,6 +1031,16 @@ public partial class MainWindow : Window
     }
 }
 
+    private void ViewTermsAndConditions_Click(object sender, RoutedEventArgs e)
+    {
+        var termsWindow = new TermsAgreementWindow(requireAcceptance: false)
+        {
+            Owner = this
+        };
+
+        termsWindow.ShowDialog();
+    }
+
 public sealed class WorkspaceDocumentEntry : INotifyPropertyChanged
 {
     public string FilePath { get; }
