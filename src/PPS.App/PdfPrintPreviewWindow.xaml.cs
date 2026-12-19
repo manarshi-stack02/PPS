@@ -170,7 +170,7 @@ public partial class PdfPrintPreviewWindow : Window
 
         try
         {
-            var ticket = CreatePrintTicket(SelectedPrinter, copies);
+            var ticket = BuildSelectedPrintTicket(SelectedPrinter, copies, selectedPages[0]);
             var pageSize = GetPaperSize(ticket, selectedPages[0]);
             SelectedPrintTicket = ticket;
             SelectedDocument = CreatePrintDocument(selectedPages, ticket, pageSize);
@@ -279,35 +279,6 @@ public partial class PdfPrintPreviewWindow : Window
         }
 
         return true;
-    }
-
-    private static PrintTicket CreatePrintTicket(PrintQueue queue, int copies)
-    {
-        var ticket = queue.UserPrintTicket ?? queue.DefaultPrintTicket ?? new PrintTicket();
-
-        if (ticket.PageMediaSize?.Width is null || ticket.PageMediaSize.Height is null)
-            ticket.PageMediaSize = new PageMediaSize(PageMediaSizeName.ISOA4);
-
-        ticket.CopyCount = copies;
-
-        var orientation = ticket.PageOrientation ?? PageOrientation.Portrait;
-        if (LandscapeRadioSelected())
-            orientation = PageOrientation.Landscape;
-        else if (PortraitRadioSelected())
-            orientation = PageOrientation.Portrait;
-
-        ticket.PageOrientation = orientation;
-        ticket.Duplexing = DuplexCheckBoxSelected()
-            ? Duplexing.TwoSidedLongEdge
-            : Duplexing.OneSided;
-
-        return ticket;
-
-        // These local accessors are assigned by the active window instance in
-        // BuildSelectedPrintTicket below; they are kept separate for testability.
-        static bool LandscapeRadioSelected() => false;
-        static bool PortraitRadioSelected() => false;
-        static bool DuplexCheckBoxSelected() => false;
     }
 
     private PrintTicket BuildSelectedPrintTicket(PrintQueue queue, int copies, PreviewPage page)
