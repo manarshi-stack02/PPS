@@ -79,6 +79,47 @@ public sealed class PdfDocumentSession : IDisposable
     }
 
     /// <summary>
+    /// Extracts selectable text from a page using PDFium's native text API.
+    /// Coordinates and OCR are handled separately from this fast path.
+    /// </summary>
+    public string GetPageText(int pageNumber)
+    {
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+            if (pageNumber < 1 || pageNumber > PageCount)
+                throw new ArgumentOutOfRangeException(nameof(pageNumber));
+
+            using var pageReader = _reader!.GetPageReader(pageNumber - 1);
+            return pageReader.GetText() ?? string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// Returns PDFium's text characters with page-relative pixel bounds at the
+    /// session's current zoom. These bounds align with RenderPage().
+    /// </summary>
+    public IReadOnlyList<PdfTextCharacter> GetPageCharacters(int pageNumber)
+    {
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+            if (pageNumber < 1 || pageNumber > PageCount)
+                throw new ArgumentOutOfRangeException(nameof(pageNumber));
+
+            using var pageReader = _reader!.GetPageReader(pageNumber - 1);
+            return pageReader.GetCharacters()
+                .Select(character => new PdfTextCharacter(
+                    character.Char,
+                    character.Box.Left,
+                    character.Box.Top,
+                    character.Box.Right,
+                    character.Box.Bottom))
+                .ToArray();
+        }
+    }
+
+    /// <summary>
     /// Renders a one-based page number to a 32-bit BGRA pixel buffer.
     /// </summary>
     public PdfRenderedPage RenderPage(int pageNumber)
