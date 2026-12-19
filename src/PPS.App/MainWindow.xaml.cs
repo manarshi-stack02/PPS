@@ -913,8 +913,8 @@ public partial class MainWindow : Window
         else if (e.Key == Key.Tab && DocumentTabs.Items.Count > 0)
         {
             var documentTabs = DocumentTabs.Items.OfType<TabItem>().ToList();
-            var selectedTab = DocumentTabs.SelectedItem as TabItem;
-            var currentIndex = selectedTab == null ? -1 : documentTabs.IndexOf(selectedTab);
+            var currentSelectedTab = DocumentTabs.SelectedItem as TabItem;
+            var currentIndex = currentSelectedTab == null ? -1 : documentTabs.IndexOf(currentSelectedTab);
             var nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % documentTabs.Count;
             DocumentTabs.SelectedItem = documentTabs[nextIndex];
             e.Handled = true;
