@@ -24,6 +24,9 @@ public partial class PdfDocumentView
     private readonly List<PageBookmarkEntry> _pageBookmarks = new();
     private Border? _pageBookmarksPanel;
     private StackPanel? _pageBookmarkRows;
+    private TabControl? _pageNavigationTabs;
+    private TreeView? _documentOutlineTree;
+    private IReadOnlyList<PdfOutlineEntry> _documentOutline = Array.Empty<PdfOutlineEntry>();
 
     private static readonly string PageBookmarksPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -132,10 +135,11 @@ public partial class PdfDocumentView
     private void InitializePageBookmarks()
     {
         LoadPageBookmarksForDocument();
+
         var panel = new Border
         {
-            Width = 292,
-            MaxHeight = 520,
+            Width = 318,
+            MaxHeight = 560,
             Padding = new Thickness(12),
             CornerRadius = new CornerRadius(11),
             Background = new SolidColorBrush(Color.FromRgb(22, 36, 61)),
@@ -167,14 +171,14 @@ public partial class PdfDocumentView
             Foreground = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
             FontSize = 17,
             Cursor = Cursors.Hand,
-            ToolTip = "Close page bookmarks"
+            ToolTip = "Close navigation panel"
         };
         close.Click += (_, _) => panel.Visibility = Visibility.Collapsed;
         DockPanel.SetDock(close, Dock.Right);
         header.Children.Add(close);
         header.Children.Add(new TextBlock
         {
-            Text = "PAGE BOOKMARKS",
+            Text = "DOCUMENT NAVIGATION",
             FontSize = 10,
             FontWeight = FontWeights.Bold,
             Foreground = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
@@ -184,21 +188,147 @@ public partial class PdfDocumentView
         outer.Children.Add(header);
 
         _pageBookmarkRows = new StackPanel { Orientation = Orientation.Vertical };
-        outer.Children.Add(new ScrollViewer
+        var pageBookmarksScroll = new ScrollViewer
         {
             Content = _pageBookmarkRows,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            MaxHeight = 450
+            MaxHeight = 465
+        };
+
+        _documentOutlineTree = new TreeView
+        {
+            Background = Brushes.Transparent,
+            Foreground = Brushes.White,
+            BorderThickness = new Thickness(0),
+            MaxHeight = 465,
+            Padding = new Thickness(2),
+            ScrollViewer.VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            ScrollViewer.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
+        _documentOutlineTree.SelectedItemChanged += DocumentOutlineTree_SelectedItemChanged;
+
+        _pageNavigationTabs = new TabControl
+        {
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Foreground = Brushes.White,
+            MinHeight = 160,
+            MaxHeight = 485
+        };
+        _pageNavigationTabs.Items.Add(new TabItem
+        {
+            Header = "Page Bookmarks",
+            Content = pageBookmarksScroll
         });
+        _pageNavigationTabs.Items.Add(new TabItem
+        {
+            Header = "Document Outline",
+            Content = _documentOutlineTree
+        });
+
+        outer.Children.Add(_pageNavigationTabs);
         panel.Child = outer;
 
         ReaderRootGrid.Children.Add(panel);
         Grid.SetRow(panel, 2);
         Panel.SetZIndex(panel, 20);
         _pageBookmarksPanel = panel;
+
         RefreshPageBookmarkRows();
+        RefreshDocumentOutlineRows();
         UpdatePageBookmarkButton();
+    }
+
+    private void DocumentOutlineTree_SelectedItemChanged(
+        object sender,
+        RoutedPropertyChangedEventArgs<object> e)
+    {
+        if (e.NewValue is TreeViewItem { Tag: PdfOutlineEntry entry } &&
+            entry.PageNumber >= 1 &&
+            entry.PageNumber <= PageCount)
+        {
+            _ = NavigateToPageAsync(entry.PageNumber);
+        }
+    }
+
+    private TreeViewItem CreateOutlineTreeItem(PdfOutlineEntry entry)
+    {
+        var suffix = entry.PageNumber > 0 ? $"  ·  p. {entry.PageNumber}" : string.Empty;
+        var node = new TreeViewItem
+        {
+            Header = new TextBlock
+            {
+                Text = entry.Title + suffix,
+                Foreground = new SolidColorBrush(Color.FromRgb(226, 232, 240)),
+                FontSize = 11,
+                TextWrapping = TextWrapping.Wrap
+            },
+            Tag = entry,
+            IsExpanded = false,
+            Padding = new Thickness(3, 4, 3, 4),
+            Foreground = Brushes.White,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = entry.PageNumber > 0 ? Cursors.Hand : Cursors.Arrow,
+            ToolTip = entry.PageNumber > 0 ? $"Jump to page {entry.PageNumber}" : entry.Title
+        };
+
+        foreach (var child in entry.Children)
+            node.Items.Add(CreateOutlineTreeItem(child));
+
+        return node;
+    }
+
+    private void RefreshDocumentOutlineRows()
+    {
+        if (_documentOutlineTree == null)
+            return;
+
+        _documentOutlineTree.Items.Clear();
+
+        if (_documentOutline.Count == 0)
+        {
+            _documentOutlineTree.Items.Add(new TextBlock
+            {
+                Text = "This PDF does not contain an embedded table of contents.",
+                Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184)),
+                FontSize = 11,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(6, 10, 6, 6)
+            });
+            return;
+        }
+
+        foreach (var entry in _documentOutline)
+            _documentOutlineTree.Items.Add(CreateOutlineTreeItem(entry));
+    }
+
+    public void SetDocumentOutline(IReadOnlyList<PdfOutlineEntry> entries)
+    {
+        _documentOutline = entries ?? Array.Empty<PdfOutlineEntry>();
+        RefreshDocumentOutlineRows();
+
+        if (DocumentOutlineButton != null)
+        {
+            DocumentOutlineButton.IsEnabled = _documentOutline.Count > 0;
+            DocumentOutlineButton.ToolTip = _documentOutline.Count > 0
+                ? $"Show embedded PDF contents ({CountOutlineEntries(_documentOutline)} entries)"
+                : "This PDF has no embedded outline";
+        }
+    }
+
+    private static int CountOutlineEntries(IReadOnlyList<PdfOutlineEntry> entries) =>
+        entries.Sum(entry => 1 + CountOutlineEntries(entry.Children));
+
+    private void ShowDocumentOutlinePanel()
+    {
+        if (_pageBookmarksPanel == null || _pageNavigationTabs == null)
+            return;
+
+        _pageBookmarksPanel.Visibility = Visibility.Visible;
+        _pageNavigationTabs.SelectedIndex = 1;
+        RefreshDocumentOutlineRows();
     }
 
     private void LoadPageBookmarksForDocument()
@@ -286,11 +416,20 @@ public partial class PdfDocumentView
     {
         if (_pageBookmarksPanel == null)
             return;
-        _pageBookmarksPanel.Visibility = _pageBookmarksPanel.Visibility == Visibility.Visible
+
+        var wasVisible = _pageBookmarksPanel.Visibility == Visibility.Visible;
+        _pageBookmarksPanel.Visibility = wasVisible
             ? Visibility.Collapsed
             : Visibility.Visible;
+
+        if (!wasVisible && _pageNavigationTabs != null)
+            _pageNavigationTabs.SelectedIndex = 0;
+
         RefreshPageBookmarkRows();
     }
+
+    private void DocumentOutline_Click(object sender, RoutedEventArgs e) =>
+        ShowDocumentOutlinePanel();
 
     private void RefreshPageBookmarkRows()
     {
