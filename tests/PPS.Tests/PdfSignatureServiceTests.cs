@@ -53,10 +53,24 @@ public sealed class PdfSignatureServiceTests
             Assert.Contains("/AP << /N", outputText);
             Assert.Contains("/Subtype /Link", outputText);
 
-            using var signedPdf = PdfReader.Open(outputPath, PdfDocumentOpenMode.Import);
-            Assert.Equal(1, signedPdf.Pages.Count);
-            Assert.True(signedPdf.Pages[0].HasAnnotations);
-            Assert.True(signedPdf.Pages[0].Annotations.Count >= 2);
+            using (var signedPdf = PdfReader.Open(outputPath, PdfDocumentOpenMode.Import))
+            {
+                Assert.Equal(1, signedPdf.Pages.Count);
+                Assert.True(signedPdf.Pages[0].HasAnnotations);
+                Assert.True(signedPdf.Pages[0].Annotations.Count >= 2);
+            }
+
+            // The signature widget's normal appearance stream must be visible in
+            // the same PDFium bitmap used by the PPS reader, not only in metadata.
+            using var signedSession = new PdfDocumentSession(outputPath);
+            var rendered = signedSession.RenderPage(1);
+            var stampPixel = (int)(25 * (96.0 / 72.0)) * rendered.Stride +
+                             (int)(30 * (96.0 / 72.0)) * 4;
+            var stampRed = rendered.BgraPixels[stampPixel + 2];
+            var stampGreen = rendered.BgraPixels[stampPixel + 1];
+            Assert.True(
+                stampRed < 250 || stampGreen < 250,
+                "PDFium should render the signature appearance stream onto the document page.");
         }
         finally
         {
