@@ -27,7 +27,7 @@ public partial class TermsAgreementWindow : Window
         {
             TermsTextBox.Text = string.Empty;
             TermsLoadErrorText.Text =
-                $"The required Terms file could not be loaded.\n\n{TermsAcceptanceService.TermsFileName}\n\n{ex.Message}\n\nRestore the file beside PPS.App.exe or reinstall PPS.";
+                $"The required Terms file could not be loaded.\n\n{TermsAcceptanceService.TermsFileName}\n\n{ex.Message}\n\nRestore the file beside PPS.exe or reinstall PPS.";
             TermsLoadErrorText.Visibility = Visibility.Visible;
             AgreementCheckBox.IsEnabled = false;
             AcceptButton.IsEnabled = false;

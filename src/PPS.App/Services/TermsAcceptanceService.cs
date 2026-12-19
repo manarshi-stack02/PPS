@@ -56,7 +56,7 @@ public static class TermsAcceptanceService
     {
         if (!File.Exists(TermsFilePath))
             throw new FileNotFoundException(
-                $"The required {TermsFileName} file was not found beside PPS.App.exe.",
+                $"The required {TermsFileName} file was not found beside PPS.exe.",
                 TermsFilePath);
 
         var text = File.ReadAllText(TermsFilePath, Encoding.UTF8);

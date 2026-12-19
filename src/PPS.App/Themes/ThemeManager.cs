@@ -10,10 +10,10 @@ namespace PPS.App.Themes;
 public static class ThemeManager
 {
     private const string LightThemeUri =
-        "pack://application:,,,/PPS.App;component/Themes/Light.xaml";
+        "pack://application:,,,/PPS;component/Themes/Light.xaml";
 
     private const string DarkThemeUri =
-        "pack://application:,,,/PPS.App;component/Themes/Dark.xaml";
+        "pack://application:,,,/PPS;component/Themes/Dark.xaml";
 
     private static readonly string SettingsDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
