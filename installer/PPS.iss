@@ -94,7 +94,7 @@ begin
 
       JsonText :=
         '{' + #13#10 +
-        '  "acceptedTermsVersion": "' + TermsVersion + '",' + #13#10 +
+        '  "acceptedTermsVersion": "{#TermsVersion}",' + #13#10 +
         '  "acceptedAt": "' + AcceptedAt + '"' + #13#10 +
         '}' + #13#10;
 
