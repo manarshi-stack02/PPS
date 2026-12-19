@@ -1,6 +1,6 @@
 #define MyAppName "PPS - Personal PDF Studio"
 #define MyAppVersion "0.1.0"
-#define MyAppPublisher "PPS - Personal PDF Studio"
+#define MyAppPublisher "Advocate Manarshi Kumar Roy"
 #define MyAppExeName "PPS.App.exe"
 #define TermsVersion "1.0" ; Keep aligned with the EULA and TermsAcceptanceService.
 
@@ -29,8 +29,9 @@ ChangesAssociations=yes
 RestartApplications=no
 VersionInfoVersion=0.1.0.0
 VersionInfoCompany={#MyAppPublisher}
-VersionInfoDescription=Offline PDF Reader and Editor
+VersionInfoDescription=PPS - Personal PDF Studio
 VersionInfoProductName={#MyAppName}
+VersionInfoCopyright=Copyright (C) 2026 Advocate Manarshi Kumar Roy
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked

@@ -19,7 +19,7 @@ public static class StudioDialogService
         StudioNotificationKind kind = StudioNotificationKind.Info,
         string? actionText = null, Action? action = null, TimeSpan? duration = null)
     {
-        owner ??= Application.Current?.MainWindow;
+        owner ??= System.Windows.Application.Current?.MainWindow;
         if (owner == null) return;
         if (!owner.Dispatcher.CheckAccess())
         {

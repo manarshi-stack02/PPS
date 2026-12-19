@@ -142,7 +142,7 @@ public partial class App : System.Windows.Application
             if (!File.Exists(TermsAcceptanceService.TermsFilePath))
             {
                 StudioDialogService.ShowNotice(
-                    Application.Current?.MainWindow,
+                    System.Windows.Application.Current?.MainWindow,
                     "Terms & Conditions unavailable",
                     $"PPS cannot start because the required Terms file is missing:\n{TermsAcceptanceService.TermsFilePath}\n\nRestore PPS_Terms_and_Conditions.txt beside PPS.App.exe or reinstall PPS.");
                 Log("Startup blocked because PPS_Terms_and_Conditions.txt is missing.");
@@ -172,7 +172,7 @@ public partial class App : System.Windows.Application
         {
             Log($"Could not complete the mandatory Terms agreement: {ex}");
             StudioDialogService.ShowNotice(
-                Application.Current?.MainWindow,
+                System.Windows.Application.Current?.MainWindow,
                 "Terms agreement could not be completed",
                 $"PPS could not load or save the Terms & Conditions agreement. The application will close.\n\n{ex.Message}");
             return false;
@@ -384,7 +384,7 @@ public partial class App : System.Windows.Application
         try
         {
             StudioDialogService.ShowNotice(
-                Application.Current?.MainWindow,
+                System.Windows.Application.Current?.MainWindow,
                 "PPS startup error",
                 $"{heading}\n\nA diagnostic log was saved here:\n{StartupLogPath}\n\n{exception}");
         }
