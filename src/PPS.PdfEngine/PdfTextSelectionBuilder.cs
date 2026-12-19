@@ -87,7 +87,7 @@ public static class PdfTextSelectionBuilder
             {
                 if (previous != null)
                 {
-                    if (char.IsWhiteSpace(previous.Value.Value))
+                    if (char.IsWhiteSpace(previous.Value))
                     {
                         // The preceding whitespace character already separates words.
                     }
