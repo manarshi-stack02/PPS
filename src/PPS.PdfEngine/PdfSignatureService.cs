@@ -633,9 +633,12 @@ public static class PdfSignatureService
                 }
 
                 var keyStart = index;
+                if (dictionary[index] == '/')
+                    index++;
                 while (index < dictionary.Length && !IsDelimiter(dictionary[index]))
                     index++;
-                if (index == keyStart)
+
+                if (index == keyStart || index == keyStart + 1 && dictionary[keyStart] == '/')
                 {
                     index++;
                     continue;
