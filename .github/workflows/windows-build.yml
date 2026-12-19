@@ -78,6 +78,15 @@ jobs:
             Remove-Item $logPath -Force
           }
 
+          # Seed a CI-only acceptance record so the smoke test exercises the regular startup path.
+          $termsConfigDir = Join-Path $env:LOCALAPPDATA "PPS\Personal PDF Studio"
+          New-Item -ItemType Directory -Path $termsConfigDir -Force | Out-Null
+          $acceptancePath = Join-Path $termsConfigDir "terms-acceptance.json"
+          @{
+            acceptedTermsVersion = "1.0"
+            acceptedAt = [DateTimeOffset]::UtcNow.ToString("O")
+          } | ConvertTo-Json | Set-Content -Path $acceptancePath -Encoding utf8
+
           $arguments = @("--smoke-test", "`"$pdfPath`"")
           $process = Start-Process -FilePath $exePath -ArgumentList $arguments -PassThru
           if (-not $process.WaitForExit(30000)) {

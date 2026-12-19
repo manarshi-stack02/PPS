@@ -67,7 +67,7 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            if (!_isSmokeTest && !TermsAcceptanceService.IsCurrentTermsVersionAccepted())
+            if (!TermsAcceptanceService.IsCurrentTermsVersionAccepted())
             {
                 Log("Current Terms version has not been accepted. Showing the mandatory Terms dialog.");
 
