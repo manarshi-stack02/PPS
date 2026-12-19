@@ -24,7 +24,6 @@ Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 LicenseFile=assets\PPS_Terms_and_Conditions.txt
-LicenseForceCheckbox=yes
 CloseApplications=yes
 ChangesAssociations=yes
 RestartApplications=no
@@ -64,6 +63,16 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDi
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch PPS"; Flags: nowait postinstall skipifsilent
 
 [Code]
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+
+  // Do not allow the wizard to advance from the licence page unless the
+  // built-in "I accept the agreement" radio option is explicitly selected.
+  if CurPageID = wpLicense then
+    Result := LicenseAcceptedRadio.Checked;
+end;
+
 function InitializeSetup(): Boolean;
 begin
   if WizardSilent then
