@@ -1565,23 +1565,22 @@ public partial class PdfDocumentView : UserControl, IDisposable
         if (_session == null || _isBusy)
             return;
 
-        var printDialog = new PrintDialog();
-        if (printDialog.ShowDialog() != true)
-            return;
-
         const double printZoom = 2.5; // 240 DPI from the PDFium 96-DPI base.
+        const double a4WidthDip = 793.7;  // 210 mm at 96 DPI.
+        const double a4HeightDip = 1122.5; // 297 mm at 96 DPI.
+
         var markupSnapshot = ThemeManager.IncludeAnnotationsInPrint
             ? CloneMarkups()
             : new List<PdfMarkup>();
         string? temporaryPdfPath = null;
 
-        SetBusy(true, "Preparing the PDF for printing...");
+        SetBusy(true, "Preparing print preview...");
 
         try
         {
             var printSourcePath = FilePath;
 
-            // Include any unsaved annotation layers in the print job.
+            // Include unsaved annotation layers in both the preview and print job.
             if (markupSnapshot.Count > 0)
             {
                 temporaryPdfPath = Path.Combine(
@@ -1608,95 +1607,68 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 return pages;
             });
 
-            var printableWidth = printDialog.PrintableAreaWidth;
-            var printableHeight = printDialog.PrintableAreaHeight;
-
-            if (printableWidth <= 0 || printableHeight <= 0)
-                throw new InvalidOperationException("The selected printer did not report a usable printable page area.");
-
-            var fixedDocument = new FixedDocument();
-            fixedDocument.DocumentPaginator.PageSize =
-                new Size(printableWidth, printableHeight);
-
-            foreach (var renderedPage in renderedPages)
+            // Create frozen bitmaps once and reuse them in both preview and print
+            // documents. The first UI shown to the user is now the actual PPS preview.
+            var pageBitmaps = renderedPages.Select(page =>
             {
                 var bitmap = BitmapSource.Create(
-                    renderedPage.PixelWidth,
-                    renderedPage.PixelHeight,
+                    page.PixelWidth,
+                    page.PixelHeight,
                     96,
                     96,
                     PixelFormats.Bgra32,
                     null,
-                    renderedPage.BgraPixels,
-                    renderedPage.Stride);
+                    page.BgraPixels,
+                    page.Stride);
                 bitmap.Freeze();
+                return bitmap;
+            }).ToList();
 
-                // Convert the rendered pixels back to WPF DIPs and fit the page
-                // proportionally inside the printer's imageable area.
-                var pageWidthDip = renderedPage.PixelWidth / printZoom;
-                var pageHeightDip = renderedPage.PixelHeight / printZoom;
-                const double pageMargin = 18;
+            var previewDocument = CreatePrintDocument(
+                pageBitmaps,
+                printZoom,
+                new Size(a4WidthDip, a4HeightDip));
 
-                var availableWidth = Math.Max(1, printableWidth - (pageMargin * 2));
-                var availableHeight = Math.Max(1, printableHeight - (pageMargin * 2));
-                var scale = ThemeManager.FitToPageOnPrint
-                    ? Math.Min(
-                        availableWidth / pageWidthDip,
-                        availableHeight / pageHeightDip)
-                    : 1.0;
-
-                var imageWidth = pageWidthDip * scale;
-                var imageHeight = pageHeightDip * scale;
-
-                var fixedPage = new FixedPage
-                {
-                    Width = printableWidth,
-                    Height = printableHeight,
-                    Background = Brushes.White
-                };
-
-                var image = new Image
-                {
-                    Source = bitmap,
-                    Width = imageWidth,
-                    Height = imageHeight,
-                    Stretch = Stretch.Fill,
-                    SnapsToDevicePixels = true
-                };
-
-                FixedPage.SetLeft(image, (printableWidth - imageWidth) / 2);
-                FixedPage.SetTop(image, (printableHeight - imageHeight) / 2);
-                fixedPage.Children.Add(image);
-
-                var pageContent = new PageContent
-                {
-                    Child = fixedPage
-                };
-
-                fixedDocument.Pages.Add(pageContent);
-            }
-
-            // The WPF PrintDialog cannot host an application-supplied preview pane.
-            // Show the actual printer-sized FixedDocument in PPS before submitting it.
             var previewWindow = new PdfPrintPreviewWindow(
-                fixedDocument,
+                previewDocument,
                 Path.GetFileName(FilePath))
             {
                 Owner = Window.GetWindow(this)
             };
 
-            if (previewWindow.ShowDialog() == true && previewWindow.PrintRequested)
-            {
-                printDialog.PrintDocument(
-                    fixedDocument.DocumentPaginator,
-                    $"PPS - Personal PDF Studio - {Path.GetFileName(FilePath)}");
-
-                SetBusy(false, $"Print job sent · {renderedPages.Count} page(s)");
-            }
-            else
+            // Do not open the Windows Print dialog until the user has seen the
+            // rendered PDF pages and explicitly chooses Print now.
+            if (previewWindow.ShowDialog() != true || !previewWindow.PrintRequested)
             {
                 SetBusy(false, "Print preview closed · No print job was sent");
+                return;
             }
+
+            var printDialog = new PrintDialog();
+            if (printDialog.ShowDialog() != true)
+            {
+                SetBusy(false, "Printing cancelled · No print job was sent");
+                return;
+            }
+
+            var printableWidth = printDialog.PrintableAreaWidth;
+            var printableHeight = printDialog.PrintableAreaHeight;
+
+            if (printableWidth <= 0 || printableHeight <= 0)
+                throw new InvalidOperationException(
+                    "The selected printer did not report a usable printable page area.");
+
+            // Reflow for the paper size and printable area chosen in the Windows dialog.
+            var printDocument = CreatePrintDocument(
+                pageBitmaps,
+                printZoom,
+                new Size(printableWidth, printableHeight));
+
+            printDialog.PrintDocument(
+                printDocument.DocumentPaginator,
+                $"PPS - Personal PDF Studio - {Path.GetFileName(FilePath)}");
+
+            SetBusy(false, $"Print job sent · {renderedPages.Count} page(s)");
         }
         catch (Exception ex)
         {
@@ -1720,6 +1692,63 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
             UpdateActionButtons();
         }
+    }
+
+    private FixedDocument CreatePrintDocument(
+        IReadOnlyList<BitmapSource> pageBitmaps,
+        double printZoom,
+        Size pageSize)
+    {
+        var fixedDocument = new FixedDocument();
+        fixedDocument.DocumentPaginator.PageSize = pageSize;
+
+        foreach (var bitmap in pageBitmaps)
+        {
+            // Convert the PDF bitmap back to WPF DIPs, then fit it proportionally
+            // inside the page margins. Preview uses A4; printing uses the selected
+            // printer's actual printable area.
+            var pageWidthDip = bitmap.PixelWidth / printZoom;
+            var pageHeightDip = bitmap.PixelHeight / printZoom;
+            const double pageMargin = 18;
+
+            var availableWidth = Math.Max(1, pageSize.Width - (pageMargin * 2));
+            var availableHeight = Math.Max(1, pageSize.Height - (pageMargin * 2));
+            var scale = ThemeManager.FitToPageOnPrint
+                ? Math.Min(
+                    availableWidth / pageWidthDip,
+                    availableHeight / pageHeightDip)
+                : 1.0;
+
+            var imageWidth = pageWidthDip * scale;
+            var imageHeight = pageHeightDip * scale;
+
+            var fixedPage = new FixedPage
+            {
+                Width = pageSize.Width,
+                Height = pageSize.Height,
+                Background = Brushes.White
+            };
+
+            var image = new Image
+            {
+                Source = bitmap,
+                Width = imageWidth,
+                Height = imageHeight,
+                Stretch = Stretch.Fill,
+                SnapsToDevicePixels = true
+            };
+
+            FixedPage.SetLeft(image, (pageSize.Width - imageWidth) / 2);
+            FixedPage.SetTop(image, (pageSize.Height - imageHeight) / 2);
+            fixedPage.Children.Add(image);
+
+            fixedDocument.Pages.Add(new PageContent
+            {
+                Child = fixedPage
+            });
+        }
+
+        return fixedDocument;
     }
 
     private async Task SaveToPathAsync(string destinationPath, bool isSaveAs)
