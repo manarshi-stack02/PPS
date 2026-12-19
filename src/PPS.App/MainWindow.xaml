@@ -6,6 +6,7 @@
         Title="PPS - Personal PDF Studio"
         Icon="pack://application:,,,/PPS.App;component/Assets/pps-app-icon.png"
         PreviewKeyDown="MainWindow_PreviewKeyDown"
+        Closing="MainWindow_Closing"
         AllowDrop="True"
         PreviewDragOver="MainWindow_PreviewDragOver"
         PreviewDrop="MainWindow_PreviewDrop"

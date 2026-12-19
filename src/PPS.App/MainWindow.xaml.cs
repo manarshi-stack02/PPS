@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private bool _isSidebarCollapsed = true;
     private string _activeWorkspacePage = "Home";
     private bool _isLoadingSettings;
+    private bool _closeConfirmed;
 
     private static readonly string WorkspaceDataDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -50,6 +51,55 @@ public partial class MainWindow : Window
         ShowWorkspacePage("Home");
         SetSidebarCollapsed(true);
         UpdateActionContext();
+    }
+
+
+    private void MainWindow_Closing(object? sender, CancelEventArgs e)
+    {
+        if (_closeConfirmed)
+            return;
+
+        var dirtyTabs = DocumentTabs.Items
+            .OfType<TabItem>()
+            .Where(tab => tab.Content is PdfDocumentView view && view.IsDirty)
+            .ToArray();
+
+        if (dirtyTabs.Length > 0)
+        {
+            var names = dirtyTabs
+                .Select(tab => Path.GetFileName(tab.Tag as string ?? "Untitled PDF"))
+                .ToArray();
+
+            var documentList = string.Join(Environment.NewLine, names.Take(8));
+            if (names.Length > 8)
+                documentList += $"{Environment.NewLine}…and {names.Length - 8} more document(s).";
+
+            var answer = MessageBox.Show(
+                this,
+                $"The following PDF document(s) contain unsaved annotation changes:{Environment.NewLine}{Environment.NewLine}" +
+                $"{documentList}{Environment.NewLine}{Environment.NewLine}" +
+                "Close PPS and discard these changes?",
+                "PPS - Unsaved Changes",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+
+            if (answer != MessageBoxResult.Yes)
+            {
+                e.Cancel = true;
+                return;
+            }
+        }
+
+        _closeConfirmed = true;
+
+        // Release PDFium readers and background work before the application exits.
+        foreach (var view in DocumentTabs.Items
+                     .OfType<TabItem>()
+                     .Select(tab => tab.Content)
+                     .OfType<PdfDocumentView>())
+        {
+            view.Dispose();
+        }
     }
 
     private void MainWindow_EnsureStartupVisuals(object sender, RoutedEventArgs e)
@@ -999,12 +1049,25 @@ public partial class MainWindow : Window
 
     private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (IsTextInputFocused())
+            return;
+
         if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
             return;
 
         if (e.Key == Key.O)
         {
             OpenPdf_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (e.Key == Key.P && ActiveDocumentView is { } printView)
+        {
+            printView.ShowPrintPreview();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F && ActiveDocumentView is { } searchView)
+        {
+            searchView.FocusSearch();
             e.Handled = true;
         }
         else if (e.Key == Key.W &&
@@ -1028,6 +1091,23 @@ public partial class MainWindow : Window
             DocumentTabs.SelectedItem = documentTabs[nextIndex];
             e.Handled = true;
         }
+    }
+
+    private static bool IsTextInputFocused()
+    {
+        var focused = Keyboard.FocusedElement as DependencyObject;
+        while (focused != null)
+        {
+            if (focused is TextBoxBase or PasswordBox)
+                return true;
+
+            if (focused is ComboBox comboBox && comboBox.IsEditable)
+                return true;
+
+            focused = VisualTreeHelper.GetParent(focused);
+        }
+
+        return false;
     }
 
     private void ViewTermsAndConditions_Click(object sender, RoutedEventArgs e)

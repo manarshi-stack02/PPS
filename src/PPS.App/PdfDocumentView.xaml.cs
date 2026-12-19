@@ -158,9 +158,12 @@ public partial class PdfDocumentView : UserControl, IDisposable
         }
     }
 
+    private string? _cachedPdfPassword;
+
     public event EventHandler? DirtyChanged;
     public event EventHandler? FilePathChanged;
     public event EventHandler? DocumentReady;
+    public event EventHandler? SearchRequested;
 
     public PdfDocumentView(string filePath)
     {
@@ -179,6 +182,63 @@ public partial class PdfDocumentView : UserControl, IDisposable
         PenWidthText.Text = $"{PenWidthSlider.Value:0.0} pt";
     }
 
+
+    private string? RequestPdfPassword(bool passwordWasRejected)
+    {
+        return Dispatcher.Invoke(() =>
+        {
+            if (passwordWasRejected)
+                _cachedPdfPassword = null;
+
+            if (!passwordWasRejected && _cachedPdfPassword is not null)
+                return _cachedPdfPassword;
+
+            var dialog = new PdfPasswordDialog(passwordWasRejected)
+            {
+                Owner = Window.GetWindow(this)
+            };
+
+            if (dialog.ShowDialog() != true)
+                return null;
+
+            _cachedPdfPassword = dialog.Password;
+            return dialog.Password;
+        });
+    }
+
+    private PdfDocumentSession CreateDocumentSession(
+        string path,
+        IReadOnlyList<int>? pageRotations = null)
+    {
+        var session = new PdfDocumentSession(path, RequestPdfPassword);
+
+        if (pageRotations is not null && pageRotations.Count == session.PageCount)
+            session.SetPageRotationsSnapshot(pageRotations);
+
+        return session;
+    }
+
+    public void ShowPrintPreview() => Print_Click(this, new RoutedEventArgs());
+
+    /// <summary>
+    /// Search UI is being integrated separately. This hook lets Ctrl+F focus the
+    /// search field when it is added without coupling keyboard handling to its layout.
+    /// </summary>
+    public void FocusSearch()
+    {
+        if (FindName("SearchTextBox") is TextBox searchTextBox)
+        {
+            searchTextBox.Visibility = Visibility.Visible;
+            searchTextBox.Focus();
+            searchTextBox.SelectAll();
+            return;
+        }
+
+        SearchRequested?.Invoke(this, EventArgs.Empty);
+        if (SearchRequested is null)
+            ReaderStatusText.Text = "Search panel is not available in this viewer build.";
+    }
+
     private async void PdfDocumentView_Loaded(object sender, RoutedEventArgs e)
     {
         if (_session != null || _isDisposed)
@@ -190,7 +250,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
         {
             _session = await Task.Run(() =>
             {
-                var session = new PdfDocumentSession(FilePath);
+                var session = CreateDocumentSession(FilePath);
                 session.SetZoom(ThemeManager.DefaultZoomPercent / 100.0);
                 return session;
             });
@@ -219,6 +279,11 @@ public partial class PdfDocumentView : UserControl, IDisposable
             UpdateCurrentPageToolbar();
             SetBusy(false, "PDF opened · Continuous scroll · Offline");
             DocumentReady?.Invoke(this, EventArgs.Empty);
+        }
+        catch (OperationCanceledException)
+        {
+            InitialLoadingOverlay.Visibility = Visibility.Collapsed;
+            SetBusy(false, "Opening cancelled · PDF was not opened");
         }
         catch (Exception ex)
         {
@@ -312,6 +377,20 @@ public partial class PdfDocumentView : UserControl, IDisposable
             PdfDocumentSession.MinimumZoom,
             PdfDocumentSession.MaximumZoom);
 
+        await SetZoomAsync(targetZoom, viewportAnchor);
+    }
+
+    private async Task SetZoomAsync(double requestedZoom, Point? viewportAnchor = null)
+    {
+        var session = _session;
+        if (session == null || _isBusy || _isDisposed)
+            return;
+
+        var targetZoom = Math.Clamp(
+            requestedZoom,
+            PdfDocumentSession.MinimumZoom,
+            PdfDocumentSession.MaximumZoom);
+
         if (Math.Abs(targetZoom - session.Zoom) < 0.001)
             return;
 
@@ -374,13 +453,101 @@ public partial class PdfDocumentView : UserControl, IDisposable
         }
     }
 
+    private async void FitWidth_Click(object sender, RoutedEventArgs e) =>
+        await FitToViewportAsync(fitPage: false);
+
+    private async void FitPage_Click(object sender, RoutedEventArgs e) =>
+        await FitToViewportAsync(fitPage: true);
+
+    private async void ResetZoom_Click(object sender, RoutedEventArgs e) =>
+        await SetZoomAsync(1.0);
+
+    private async Task FitToViewportAsync(bool fitPage)
+    {
+        var session = _session;
+        if (session == null || _isBusy || PageScrollViewer.ViewportWidth <= 0 ||
+            PageScrollViewer.ViewportHeight <= 0)
+            return;
+
+        var page = Math.Clamp(_currentPage, 1, session.PageCount);
+        var dimensions = await Task.Run(() => session.GetPageDimensions(page));
+        var availableWidth = Math.Max(1, PageScrollViewer.ViewportWidth - 36);
+        var widthScale = availableWidth / Math.Max(1, dimensions.Width);
+
+        var fitScale = widthScale;
+        if (fitPage)
+        {
+            var availableHeight = Math.Max(1, PageScrollViewer.ViewportHeight - 36);
+            var heightScale = availableHeight / Math.Max(1, dimensions.Height);
+            fitScale = Math.Min(widthScale, heightScale);
+        }
+
+        // Dimensions are measured at the current render zoom, so convert the
+        // viewport ratio back into a PDF zoom value.
+        await SetZoomAsync(session.Zoom * fitScale);
+    }
+
+    private async Task RotateCurrentPageAsync(int degrees)
+    {
+        var session = _session;
+        if (session == null || _isBusy || _isDisposed)
+            return;
+
+        var pageNumber = _currentPage;
+        try
+        {
+            session.RotatePage(pageNumber, degrees);
+            _renderGeneration++;
+            ClearPageBitmapCache();
+
+            var dimensions = await Task.Run(() => ReadPageDimensions(session));
+            SetPageGeometry(dimensions);
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                PdfPagesItemsControl.UpdateLayout();
+                PageScrollViewer.UpdateLayout();
+            }, DispatcherPriority.Loaded);
+
+            await NavigateToPageAsync(pageNumber, smooth: false);
+            await EnsurePageRenderedAsync(pageNumber);
+
+            ReaderStatusText.Text = $"Page {pageNumber} rotated {degrees > 0 ? "clockwise" : "counter-clockwise"} · Unsaved PDF contents unchanged";
+        }
+        catch (Exception ex)
+        {
+            ShowReaderError("Could not rotate this PDF page.", ex);
+        }
+    }
+
+    private async void RotateClockwise_Click(object sender, RoutedEventArgs e) =>
+        await RotateCurrentPageAsync(90);
+
+    private async void RotateCounterClockwise_Click(object sender, RoutedEventArgs e) =>
+        await RotateCurrentPageAsync(-90);
+
     private void PdfDocumentView_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        var textInputFocused = IsTextInputFocused();
         var controlPressed = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
         var shiftPressed = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
 
-        if (controlPressed && !IsTextInputFocused())
+        if (controlPressed && !textInputFocused)
         {
+            if (e.Key == Key.P)
+            {
+                ShowPrintPreview();
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.F)
+            {
+                FocusSearch();
+                e.Handled = true;
+                return;
+            }
+
             if (e.Key == Key.Z && shiftPressed)
             {
                 Redo_Click(this, new RoutedEventArgs());
@@ -419,7 +586,30 @@ public partial class PdfDocumentView : UserControl, IDisposable
             }
         }
 
-        if (e.Key != Key.Space || IsTextInputFocused())
+        if (!controlPressed && !textInputFocused)
+        {
+            switch (e.Key)
+            {
+                case Key.Home:
+                    _ = NavigateToPageAsync(1);
+                    e.Handled = true;
+                    return;
+                case Key.End:
+                    _ = NavigateToPageAsync(PageCount);
+                    e.Handled = true;
+                    return;
+                case Key.PageUp:
+                    _ = NavigateToPageAsync(_currentPage - 1);
+                    e.Handled = true;
+                    return;
+                case Key.PageDown:
+                    _ = NavigateToPageAsync(_currentPage + 1);
+                    e.Handled = true;
+                    return;
+            }
+        }
+
+        if (e.Key != Key.Space || textInputFocused)
             return;
 
         if (!_isSpacePanActive)
@@ -1991,22 +2181,22 @@ public partial class PdfDocumentView : UserControl, IDisposable
                     Path.GetTempPath(),
                     $"PPS-Print-{Guid.NewGuid():N}.pdf");
 
-                await Task.Run(() => PdfMarkupWriter.SaveWithMarkups(
-                    FilePath,
+                await Task.Run(() => _session.SaveWithMarkups(
                     temporaryPdfPath,
                     markupSnapshot));
 
                 printSourcePath = temporaryPdfPath;
             }
 
+            var pageRotations = _session.GetPageRotationsSnapshot();
             var renderedPages = await Task.Run(() =>
             {
-                using var printSession = new PdfDocumentSession(printSourcePath);
+                using var printSession = CreateDocumentSession(printSourcePath, pageRotations);
                 printSession.SetZoom(printZoom);
 
                 var pages = new List<PdfRenderedPage>(printSession.PageCount);
                 for (var pageNumber = 1; pageNumber <= printSession.PageCount; pageNumber++)
-                    pages.Add(printSession.RenderPage(pageNumber));
+                    pages.Add(printSession.RenderPage(pageNumber, applyRotation: true));
 
                 return pages;
             });
@@ -2059,6 +2249,10 @@ public partial class PdfDocumentView : UserControl, IDisposable
             documentWriter.Write(selectedDocument.DocumentPaginator, selectedTicket);
 
             SetBusy(false, $"Print job sent · {selectedDocument.Pages.Count} page(s)");
+        }
+        catch (OperationCanceledException)
+        {
+            SetBusy(false, "Print preview cancelled");
         }
         catch (Exception ex)
         {
@@ -2138,6 +2332,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
             $".{Path.GetFileNameWithoutExtension(destinationFullPath)}.{Guid.NewGuid():N}.pps-tmp.pdf");
 
         var snapshot = CloneMarkups();
+        var pageRotations = _session.GetPageRotationsSnapshot();
 
         SetBusy(true, isSaveAs
             ? "Creating your PDF copy..."
@@ -2147,8 +2342,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
         {
             if (snapshot.Count > 0)
             {
-                await Task.Run(() => PdfMarkupWriter.SaveWithMarkups(
-                    sourcePath,
+                await Task.Run(() => _session!.SaveWithMarkups(
                     temporaryPath,
                     snapshot));
             }
@@ -2178,7 +2372,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 FilePathChanged?.Invoke(this, EventArgs.Empty);
             }
 
-            _session = await Task.Run(() => new PdfDocumentSession(FilePath));
+            _session = await Task.Run(() => CreateDocumentSession(FilePath, pageRotations));
 
             _markups.Clear();
             _markupHistory.Clear();
@@ -2204,7 +2398,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
             {
                 try
                 {
-                    _session = await Task.Run(() => new PdfDocumentSession(FilePath));
+                    _session = await Task.Run(() => CreateDocumentSession(FilePath, pageRotations));
                     var pageNumber = Math.Clamp(_currentPage, 1, _session.PageCount);
                     _currentPage = pageNumber;
                     var restoredPage = await Task.Run(() => _session.RenderPage(_currentPage));
@@ -2368,15 +2562,18 @@ public partial class PdfDocumentView : UserControl, IDisposable
         _draftCoverPolygon = null;
     }
 
-    private static (int Width, int Height)[] ReadPageDimensions(PdfDocumentSession session)
+    private static (int Width, int Height, int RotationDegrees)[] ReadPageDimensions(PdfDocumentSession session)
     {
-        var values = new (int Width, int Height)[session.PageCount];
+        var values = new (int Width, int Height, int RotationDegrees)[session.PageCount];
         for (var page = 1; page <= session.PageCount; page++)
-            values[page - 1] = session.GetPageDimensions(page);
+        {
+            var sourceSize = session.GetPageDimensions(page, applyRotation: false);
+            values[page - 1] = (sourceSize.Width, sourceSize.Height, session.GetPageRotation(page));
+        }
         return values;
     }
 
-    private void SetPageGeometry((int Width, int Height)[] dimensions)
+    private void SetPageGeometry((int Width, int Height, int RotationDegrees)[] dimensions)
     {
         _pageItems.Clear();
         _pageTopOffsets.Clear();
@@ -2385,8 +2582,13 @@ public partial class PdfDocumentView : UserControl, IDisposable
         foreach (var size in dimensions)
         {
             _pageTopOffsets.Add(top);
-            _pageItems.Add(new PdfPageItem(_pageItems.Count + 1, size.Width, size.Height));
-            top += size.Height + 18.0; // 16px gap plus 2px border.
+            var item = new PdfPageItem(
+                _pageItems.Count + 1,
+                size.Width,
+                size.Height,
+                size.RotationDegrees);
+            _pageItems.Add(item);
+            top += item.PixelHeight + 18.0; // 16px gap plus 2px border.
         }
     }
 
@@ -2611,7 +2813,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void ApplyPageToViewport(PdfPageViewport viewport, PdfRenderedPage page)
     {
-        viewport.SetRenderedPage(page);
+        viewport.SetRenderedPage(page, _session?.GetPageRotation(page.PageNumber) ?? 0);
         DrawMarkupsForPage(page.PageNumber, viewport.MarkupCanvas);
         if (page.PageNumber == _currentPage)
         {
