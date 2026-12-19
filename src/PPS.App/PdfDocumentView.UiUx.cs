@@ -203,10 +203,10 @@ public partial class PdfDocumentView
             Foreground = Brushes.White,
             BorderThickness = new Thickness(0),
             MaxHeight = 465,
-            Padding = new Thickness(2),
-            ScrollViewer.VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            ScrollViewer.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            Padding = new Thickness(2)
         };
+        ScrollViewer.SetVerticalScrollBarVisibility(_documentOutlineTree, ScrollBarVisibility.Auto);
+        ScrollViewer.SetHorizontalScrollBarVisibility(_documentOutlineTree, ScrollBarVisibility.Disabled);
         _documentOutlineTree.SelectedItemChanged += DocumentOutlineTree_SelectedItemChanged;
 
         _pageNavigationTabs = new TabControl

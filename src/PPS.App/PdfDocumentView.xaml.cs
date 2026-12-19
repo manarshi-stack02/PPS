@@ -1859,8 +1859,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 _areaSelectionRectangle != null &&
                 ReferenceEquals(sender, _areaSelectionCanvas))
             {
-                var current = e.GetPosition(_areaSelectionCanvas);
-                var bounds = GetDragBounds(_areaSelectionStart, current, false);
+                var areaCurrent = e.GetPosition(_areaSelectionCanvas);
+                var bounds = GetDragBounds(_areaSelectionStart, areaCurrent, false);
                 _areaSelectionRectangle.Width = Math.Max(1, bounds.Width);
                 _areaSelectionRectangle.Height = Math.Max(1, bounds.Height);
                 Canvas.SetLeft(_areaSelectionRectangle, bounds.Left);
