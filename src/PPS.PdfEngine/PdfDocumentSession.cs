@@ -22,6 +22,8 @@ public sealed class PdfDocumentSession : IDisposable
     private readonly object _sync = new();
     private readonly string _filePath;
     private readonly Dictionary<int, int> _pageRotations = [];
+    private readonly Dictionary<int, IReadOnlyList<PdfPageLink>> _pageLinks = [];
+    private PdfNavigationMetadata? _navigationMetadata;
     private IDocReader? _reader;
     private string? _password;
     private double _zoom = 1.0;
@@ -172,6 +174,196 @@ public sealed class PdfDocumentSession : IDisposable
                 _pageRotations[page] = degrees;
             }
         }
+    }
+
+
+    public PdfNavigationMetadata GetNavigationMetadata()
+    {
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+            return _navigationMetadata ??= PdfNavigationMetadataService.Read(_filePath, _password);
+        }
+    }
+
+    public IReadOnlyList<PdfOutlineEntry> GetDocumentOutlines() =>
+        GetNavigationMetadata().Outlines;
+
+    public IReadOnlyList<PdfPageLink> GetPageLinks(int pageNumber)
+    {
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+            ValidatePageNumber(pageNumber);
+
+            if (_pageLinks.TryGetValue(pageNumber, out var cached))
+                return cached;
+
+            var metadata = _navigationMetadata ??= PdfNavigationMetadataService.Read(_filePath, _password);
+            var links = metadata.LinksByPage.TryGetValue(pageNumber, out var found)
+                ? found
+                : Array.Empty<PdfPageLink>();
+
+            _pageLinks[pageNumber] = links;
+            return links;
+        }
+    }
+
+    /// <summary>
+    /// Searches selectable PDF text across every page using PDFium's native text API.
+    /// Returned highlight regions are stored in top-left-origin PDF points and remain
+    /// aligned when the viewer changes zoom.
+    /// </summary>
+    public IReadOnlyList<PdfTextSearchMatch> SearchText(
+        string query,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+            return Array.Empty<PdfTextSearchMatch>();
+
+        query = query.Trim();
+        var results = new List<PdfTextSearchMatch>();
+
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+
+            for (var pageNumber = 1; pageNumber <= PageCount; pageNumber++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                using var pageReader = _reader!.GetPageReader(pageNumber - 1);
+                var pageText = pageReader.GetText() ?? string.Empty;
+                if (pageText.Length == 0)
+                    continue;
+
+                var characters = pageReader.GetCharacters()
+                    .Select(character => new PdfTextCharacter(
+                        character.Char,
+                        character.Box.Left,
+                        character.Box.Top,
+                        character.Box.Right,
+                        character.Box.Bottom))
+                    .ToArray();
+
+                var searchFrom = 0;
+                while (searchFrom < pageText.Length)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    var index = pageText.IndexOf(
+                        query,
+                        searchFrom,
+                        StringComparison.OrdinalIgnoreCase);
+
+                    if (index < 0)
+                        break;
+
+                    var regions = BuildSearchRegions(index, query.Length, characters, _zoom);
+                    results.Add(new PdfTextSearchMatch(pageNumber, query, regions));
+
+                    searchFrom = index + Math.Max(1, query.Length);
+                    if (results.Count >= 10000)
+                        return results;
+                }
+            }
+        }
+
+        return results;
+    }
+
+    /// <summary>
+    /// Renders one page at a temporary zoom without changing the active viewer zoom.
+    /// Used for 300-DPI area extraction while keeping the live page layout untouched.
+    /// </summary>
+    public PdfRenderedPage RenderPageAtZoom(
+        int pageNumber,
+        double zoom,
+        bool applyRotation = false)
+    {
+        if (double.IsNaN(zoom) || double.IsInfinity(zoom))
+            throw new ArgumentOutOfRangeException(nameof(zoom));
+
+        zoom = Math.Clamp(zoom, MinimumZoom, MaximumZoom);
+
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+            ValidatePageNumber(pageNumber);
+
+            using var reader = CreateReader(zoom, _password);
+            using var pageReader = reader.GetPageReader(pageNumber - 1);
+
+            var width = pageReader.GetPageWidth();
+            var height = pageReader.GetPageHeight();
+
+            if (width < 1 || height < 1)
+                throw new InvalidDataException("PDFium returned invalid page dimensions.");
+
+            var pixels = pageReader.GetImage();
+            if (pixels.Length == 0 || pixels.Length % height != 0)
+                throw new InvalidDataException("PDFium returned an invalid page image buffer.");
+
+            var stride = pixels.Length / height;
+            if (stride < checked(width * 4))
+                throw new InvalidDataException("The rendered PDF page has an invalid pixel stride.");
+
+            var rotation = GetPageRotationCore(pageNumber);
+            if (applyRotation && rotation != 0)
+                return RotateRenderedPage(pageNumber, width, height, stride, pixels, rotation);
+
+            return new PdfRenderedPage(pageNumber, width, height, stride, pixels);
+        }
+    }
+
+    private static IReadOnlyList<PdfTextSearchRegion> BuildSearchRegions(
+        int startIndex,
+        int length,
+        IReadOnlyList<PdfTextCharacter> characters,
+        double zoom)
+    {
+        if (startIndex < 0 || length <= 0 || startIndex + length > characters.Count)
+            return Array.Empty<PdfTextSearchRegion>();
+
+        var selected = characters.Skip(startIndex).Take(length).ToArray();
+        if (selected.Length == 0)
+            return Array.Empty<PdfTextSearchRegion>();
+
+        var rows = new List<List<PdfTextCharacter>>();
+        foreach (var character in selected)
+        {
+            if (rows.Count == 0)
+            {
+                rows.Add([character]);
+                continue;
+            }
+
+            var currentRow = rows[^1];
+            var previous = currentRow[^1];
+            var verticalDifference = Math.Abs(
+                (character.Top + character.Bottom) / 2.0 -
+                (previous.Top + previous.Bottom) / 2.0);
+
+            if (verticalDifference <= Math.Max(3.0, zoom * 2.5))
+                currentRow.Add(character);
+            else
+                rows.Add([character]);
+        }
+
+        var pointsPerPixel = 72.0 / (96.0 * zoom);
+        return rows.Select(row =>
+        {
+            var left = row.Min(character => character.Left);
+            var top = row.Min(character => character.Top);
+            var right = row.Max(character => character.Right);
+            var bottom = row.Max(character => character.Bottom);
+
+            return new PdfTextSearchRegion(
+                left * pointsPerPixel,
+                top * pointsPerPixel,
+                Math.Max(1, right - left) * pointsPerPixel,
+                Math.Max(1, bottom - top) * pointsPerPixel);
+        }).ToArray();
     }
 
     /// <summary>
