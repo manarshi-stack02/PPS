@@ -22,8 +22,8 @@ internal static class PdfNavigationMetadataService
             throw new FileNotFoundException("The PDF file could not be found.", filePath);
 
         using var document = password is null
-            ? PdfReader.Open(filePath, PdfDocumentOpenMode.ReadOnly)
-            : PdfReader.Open(filePath, password, PdfDocumentOpenMode.ReadOnly);
+            ? PdfReader.Open(filePath, PdfDocumentOpenMode.Import)
+            : PdfReader.Open(filePath, password, PdfDocumentOpenMode.Import);
 
         var outlines = document.Outlines
             .Select(item => ReadOutline(document, item))
@@ -35,7 +35,7 @@ internal static class PdfNavigationMetadataService
         {
             var page = document.Pages[pageIndex];
             var pageNumber = pageIndex + 1;
-            var pageHeight = page.PointHeight;
+            var pageHeight = page.Height.Point;
             var links = new List<PdfPageLink>();
 
             if (page.HasAnnotations)
@@ -68,7 +68,7 @@ internal static class PdfNavigationMetadataService
                     }
                     else
                     {
-                        var destination = link.Elements.GetValue(PdfLinkAnnotation.Keys.Dest);
+                        var destination = link.Elements.GetValue("/Dest");
                         if (string.Equals(actionType, "/GoTo", StringComparison.Ordinal))
                             destination = action!.Elements.GetValue("/D");
 
