@@ -544,6 +544,12 @@ public partial class PdfDocumentView : UserControl, IDisposable
     private void SetTool(EditorTool tool)
     {
         _sampleTarget = SampleTarget.None;
+        if (tool != EditorTool.Select && _isTextSelecting)
+        {
+            _isTextSelecting = false;
+            _textSelectionCanvas?.ReleaseMouseCapture();
+            _textSelectionCanvas = null;
+        }
         _activeTool = tool;
 
         var activeStyle = (Style)FindResource("ActiveIconButtonStyle");
@@ -1136,7 +1142,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
         if (_activeTool != EditorTool.Select || _session == null || _isBusy)
             return;
 
-        var point = e.GetPosition(SelectionCanvas);
+        var sourceCanvas = sender as Canvas ?? SelectionCanvas;
+        var point = e.GetPosition(sourceCanvas);
         var handle = _selectedMarkupIndex >= 0
             ? GetSelectionHandle(point, GetSelectedBoundsPixels())
             : ResizeHandle.None;
@@ -1151,7 +1158,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
             _selectedMarkupIndex = -1;
             _selectionDragMode = SelectionDragMode.None;
             _isTextSelecting = true;
-            _textSelectionCanvas = sender as Canvas ?? SelectionCanvas;
+            _textSelectionCanvas = sourceCanvas;
             _textSelectionPageNumber = _activePageViewport?.PageNumber ?? _currentPage;
             _textSelectionStart = point;
             _selectedPdfText = string.Empty;
@@ -1288,8 +1295,13 @@ public partial class PdfDocumentView : UserControl, IDisposable
             return cached;
 
         var session = _session ?? throw new InvalidOperationException("No PDF is open.");
+        var requestedZoom = session.Zoom;
         var characters = await Task.Run(() => session.GetPageCharacters(pageNumber));
-        if (!ReferenceEquals(session, _session))
+
+        // A zoom change replaces PDFium's internal page reader. Do not cache
+        // character bounds from the old scale after a zoom operation has completed.
+        if (!ReferenceEquals(session, _session) ||
+            Math.Abs(session.Zoom - requestedZoom) > 0.001)
             return Array.Empty<PdfTextCharacter>();
 
         _pageTextCharacters[pageNumber] = characters;
