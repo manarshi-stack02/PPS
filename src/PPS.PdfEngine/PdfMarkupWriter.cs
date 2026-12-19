@@ -15,7 +15,8 @@ public static class PdfMarkupWriter
     public static void SaveWithMarkups(
         string sourcePath,
         string outputPath,
-        IReadOnlyCollection<PdfMarkup> markups)
+        IReadOnlyCollection<PdfMarkup> markups,
+        string? password = null)
     {
         if (string.IsNullOrWhiteSpace(sourcePath))
             throw new ArgumentException("A source PDF path is required.", nameof(sourcePath));
@@ -34,7 +35,9 @@ public static class PdfMarkupWriter
 
         Directory.CreateDirectory(Path.GetDirectoryName(outputFullPath)!);
 
-        using var document = PdfReader.Open(sourceFullPath, PdfDocumentOpenMode.Modify);
+        using var document = password is null
+            ? PdfReader.Open(sourceFullPath, PdfDocumentOpenMode.Modify)
+            : PdfReader.Open(sourceFullPath, password, PdfDocumentOpenMode.Modify);
 
         // PDF 1.4 introduced the /ExtGState alpha constants (/ca and /CA).
         // PDFsharp only writes transparency graphics states when the document
