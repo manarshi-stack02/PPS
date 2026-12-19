@@ -132,7 +132,7 @@ public class PdfMarkupWriterTests
             Assert.True(File.Exists(outputPath));
             Assert.True(new FileInfo(outputPath).Length > 0);
 
-            using (var savedPdf = PdfReader.Open(outputPath, PdfDocumentOpenMode.ReadOnly))
+            using (var savedPdf = PdfReader.Open(outputPath, PdfDocumentOpenMode.Import))
                 Assert.True(savedPdf.Version >= 14, "Transparent markups require PDF 1.4 or newer.");
 
             var pdfSource = Encoding.ASCII.GetString(File.ReadAllBytes(outputPath));
