@@ -16,7 +16,8 @@ public static class PdfMarkupWriter
         string sourcePath,
         string outputPath,
         IReadOnlyCollection<PdfMarkup> markups,
-        string? password = null)
+        string? password = null,
+        IReadOnlyDictionary<string, string>? formValues = null)
     {
         if (string.IsNullOrWhiteSpace(sourcePath))
             throw new ArgumentException("A source PDF path is required.", nameof(sourcePath));
@@ -38,6 +39,10 @@ public static class PdfMarkupWriter
         using var document = password is null
             ? PdfReader.Open(sourceFullPath, PdfDocumentOpenMode.Modify)
             : PdfReader.Open(sourceFullPath, password, PdfDocumentOpenMode.Modify);
+
+        // Update form field values before adding visual markup. Widget annotations
+        // remain in the original page /Annots collections.
+        PdfFormMetadataService.ApplyValues(document, formValues);
 
         // PDF 1.4 introduced the /ExtGState alpha constants (/ca and /CA).
         // PDFsharp only writes transparency graphics states when the document

@@ -49,6 +49,10 @@
             <Canvas x:Name="LinkOverlay"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Top"/>
+            <Canvas x:Name="FormFieldOverlay"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    ClipToBounds="True"/>
         </Grid>
     </Border>
 </UserControl>

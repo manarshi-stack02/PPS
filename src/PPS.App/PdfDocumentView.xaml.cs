@@ -94,6 +94,9 @@ public partial class PdfDocumentView : UserControl, IDisposable
     private bool _restoreExtractionPanelAfterArea;
 
     private readonly Dictionary<int, IReadOnlyList<PdfPageLink>> _pageLinks = [];
+    private readonly List<PdfFormField> _formFields = [];
+    private readonly Dictionary<string, string> _formValues = new(StringComparer.Ordinal);
+    private bool _hasFormEdits;
 
     private PdfDocumentSession? _session;
     private PdfRenderedPage? _renderedPage;
@@ -684,6 +687,23 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 _pageLinks.Clear();
             }
 
+            try
+            {
+                var formFields = await Task.Run(() => session.GetFormFields());
+                _formFields.Clear();
+                _formFields.AddRange(formFields);
+                _formValues.Clear();
+                foreach (var fieldGroup in formFields.GroupBy(field => field.Name, StringComparer.Ordinal))
+                    _formValues[fieldGroup.Key] = fieldGroup.First().Value;
+                _hasFormEdits = false;
+            }
+            catch (Exception formError)
+            {
+                _formFields.Clear();
+                _formValues.Clear();
+                ReaderStatusText.Text = $"PDF opened · Interactive form fields unavailable: {formError.Message}";
+            }
+
             var dimensions = await Task.Run(() => ReadPageDimensions(session));
             SetPageGeometry(dimensions);
 
@@ -723,6 +743,25 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     public void SetEditorMode() => SetTool(EditorTool.Highlight);
     public void SaveChanges() => Save_Click(this, new RoutedEventArgs());
+
+    private void OnFormFieldChanged(PdfFormField field, string value)
+    {
+        if (field.IsReadOnly || _isBusy || _isDisposed)
+            return;
+
+        _formValues[field.Name] = value;
+        _hasFormEdits = true;
+        _isDirty = true;
+        DirtyChanged?.Invoke(this, EventArgs.Empty);
+        UpdateActionButtons();
+        ReaderStatusText.Text = $"Form field updated · {field.Name} · Unsaved changes";
+
+        foreach (var viewport in _realizedPageViewports.Values)
+        {
+            if (viewport.PageNumber != field.PageNumber)
+                viewport.RefreshFormValues(_formValues);
+        }
+    }
 
     private async void PreviousPage_Click(object sender, RoutedEventArgs e) =>
         await NavigateToPageAsync(_currentPage - 1);
@@ -2718,15 +2757,19 @@ public partial class PdfDocumentView : UserControl, IDisposable
             var printSourcePath = FilePath;
 
             // Include unsaved annotation layers in both the preview and print job.
-            if (markupSnapshot.Count > 0)
+            if (markupSnapshot.Count > 0 || _hasFormEdits)
             {
                 temporaryPdfPath = Path.Combine(
                     Path.GetTempPath(),
                     $"PPS-Print-{Guid.NewGuid():N}.pdf");
 
+                var printFormValues = _hasFormEdits
+                    ? new Dictionary<string, string>(_formValues, StringComparer.Ordinal)
+                    : null;
                 await Task.Run(() => _session.SaveWithMarkups(
                     temporaryPdfPath,
-                    markupSnapshot));
+                    markupSnapshot,
+                    printFormValues));
 
                 printSourcePath = temporaryPdfPath;
             }
@@ -2823,7 +2866,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private async Task SaveToPathAsync(string destinationPath, bool isSaveAs)
     {
-        var hasPendingEdits = _isDirty && _markups.Count > 0;
+        var hasPendingEdits = _isDirty && (_markups.Count > 0 || _hasFormEdits);
 
         if (_session == null || _isBusy || (!hasPendingEdits && !isSaveAs))
             return;
@@ -2847,7 +2890,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
         if (hasPendingEdits && !isSaveAs)
         {
             const string prompt =
-                "Save the annotation layers into the current PDF? This updates the original file. " +
+                "Save the annotation layers and filled form values into the current PDF? This updates the original file. " +
                 "Existing digital signatures may become invalid. Cover patches are visual overlays, not secure redaction.";
 
             var answer = MessageBox.Show(
@@ -2875,6 +2918,9 @@ public partial class PdfDocumentView : UserControl, IDisposable
             $".{Path.GetFileNameWithoutExtension(destinationFullPath)}.{Guid.NewGuid():N}.pps-tmp.pdf");
 
         var snapshot = CloneMarkups();
+        var formValuesSnapshot = _hasFormEdits
+            ? new Dictionary<string, string>(_formValues, StringComparer.Ordinal)
+            : null;
         var pageRotations = _session.GetPageRotationsSnapshot();
 
         SetBusy(true, isSaveAs
@@ -2883,11 +2929,12 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
         try
         {
-            if (snapshot.Count > 0)
+            if (snapshot.Count > 0 || formValuesSnapshot is { Count: > 0 })
             {
                 await Task.Run(() => _session!.SaveWithMarkups(
                     temporaryPath,
-                    snapshot));
+                    snapshot,
+                    formValuesSnapshot));
             }
             else
             {
@@ -2922,7 +2969,13 @@ public partial class PdfDocumentView : UserControl, IDisposable
             _pageTextCharacters.Clear();
             _selectedPdfText = string.Empty;
             _selectedMarkupIndex = -1;
+            _hasFormEdits = false;
             _isDirty = false;
+            _formFields.Clear();
+            _formFields.AddRange(await Task.Run(() => _session.GetFormFields()));
+            _formValues.Clear();
+            foreach (var fieldGroup in _formFields.GroupBy(field => field.Name, StringComparer.Ordinal))
+                _formValues[fieldGroup.Key] = fieldGroup.First().Value;
 
             var pageNumber = Math.Clamp(_currentPage, 1, _session.PageCount);
             _currentPage = pageNumber;
@@ -3360,6 +3413,11 @@ public partial class PdfDocumentView : UserControl, IDisposable
         viewport.SetRenderedPage(page, session?.GetPageRotation(page.PageNumber) ?? 0);
         DrawMarkupsForPage(page.PageNumber, viewport.MarkupCanvas);
         DrawSearchHighlightsForPage(page.PageNumber, viewport.SearchHighlightLayer);
+        viewport.SetFormFields(
+            _formFields.Where(field => field.PageNumber == page.PageNumber).ToArray(),
+            session?.Zoom ?? 1.0,
+            _formValues,
+            OnFormFieldChanged);
 
         if (session != null && _pageLinks.TryGetValue(page.PageNumber, out var links))
             viewport.SetLinks(links, session.Zoom);
@@ -3509,7 +3567,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
         UndoButton.IsEnabled = !_isBusy && _markupHistory.CanUndo;
         RedoButton.IsEnabled = !_isBusy && _markupHistory.CanRedo;
         TextExtractionButton.IsEnabled = !_isBusy && _session != null;
-        SaveButton.IsEnabled = !_isBusy && _isDirty && _markups.Count > 0;
+        SaveButton.IsEnabled = !_isBusy && _isDirty && (_markups.Count > 0 || _hasFormEdits);
         SaveDirtyDot.Visibility = _isDirty ? Visibility.Visible : Visibility.Collapsed;
         SaveAsButton.IsEnabled = !_isBusy;
     }

@@ -24,6 +24,7 @@ public sealed class PdfDocumentSession : IDisposable
     private readonly Dictionary<int, int> _pageRotations = [];
     private readonly Dictionary<int, IReadOnlyList<PdfPageLink>> _pageLinks = [];
     private PdfNavigationMetadata? _navigationMetadata;
+    private IReadOnlyList<PdfFormField>? _formFields;
     private IDocReader? _reader;
     private string? _password;
     private double _zoom = 1.0;
@@ -188,6 +189,15 @@ public sealed class PdfDocumentSession : IDisposable
 
     public IReadOnlyList<PdfOutlineEntry> GetDocumentOutlines() =>
         GetNavigationMetadata().Outlines;
+
+    public IReadOnlyList<PdfFormField> GetFormFields()
+    {
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+            return _formFields ??= PdfFormMetadataService.Read(_filePath, _password);
+        }
+    }
 
     public IReadOnlyList<PdfPageLink> GetPageLinks(int pageNumber)
     {
@@ -446,14 +456,17 @@ public sealed class PdfDocumentSession : IDisposable
     /// <summary>
     /// Writes visual markup into a PDF using the password accepted for this session.
     /// </summary>
-    public void SaveWithMarkups(string outputPath, IReadOnlyCollection<PdfMarkup> markups)
+    public void SaveWithMarkups(
+        string outputPath,
+        IReadOnlyCollection<PdfMarkup> markups,
+        IReadOnlyDictionary<string, string>? formValues = null)
     {
         ArgumentNullException.ThrowIfNull(markups);
 
         lock (_sync)
         {
             ThrowIfDisposed();
-            PdfMarkupWriter.SaveWithMarkups(_filePath, outputPath, markups, _password);
+            PdfMarkupWriter.SaveWithMarkups(_filePath, outputPath, markups, _password, formValues);
         }
     }
 
