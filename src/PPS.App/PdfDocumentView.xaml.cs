@@ -335,6 +335,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
             var dimensions = await Task.Run(() => ReadPageDimensions(session));
 
             ClearPageBitmapCache();
+            _pageTextCharacters.Clear();
+            _selectedPdfText = string.Empty;
             SetPageGeometry(dimensions);
 
             await Dispatcher.InvokeAsync(() =>
@@ -524,6 +526,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
     private void PdfDocumentView_Unloaded(object sender, RoutedEventArgs e)
     {
         EndSpacePan();
+        _textExtractionCancellation?.Cancel();
+        _isTextSelecting = false;
         _scrollAnimationVersion++;
         _renderGeneration++;
     }
@@ -2784,6 +2788,9 @@ public partial class PdfDocumentView : UserControl, IDisposable
             return;
 
         _isDisposed = true;
+        _textExtractionCancellation?.Cancel();
+        _pageTextCharacters.Clear();
+        _redoSnapshots.Clear();
         _session?.Dispose();
         _session = null;
         _renderedPage = null;
