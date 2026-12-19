@@ -579,7 +579,6 @@ public partial class MainWindow : Window
 
         UpdateDocumentTabHeader(tab, Path.GetFileName(fullPath), false);
 
-        view.BookmarkRequested += AddBookmark;
         view.DocumentReady += (_, _) =>
         {
             UpdateRecentDocumentMetadata(view.FilePath, view.PageCount);
@@ -914,7 +913,8 @@ public partial class MainWindow : Window
         else if (e.Key == Key.Tab && DocumentTabs.Items.Count > 0)
         {
             var documentTabs = DocumentTabs.Items.OfType<TabItem>().ToList();
-            var currentIndex = documentTabs.IndexOf(DocumentTabs.SelectedItem as TabItem);
+            var selectedTab = DocumentTabs.SelectedItem as TabItem;
+            var currentIndex = selectedTab == null ? -1 : documentTabs.IndexOf(selectedTab);
             var nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % documentTabs.Count;
             DocumentTabs.SelectedItem = documentTabs[nextIndex];
             e.Handled = true;

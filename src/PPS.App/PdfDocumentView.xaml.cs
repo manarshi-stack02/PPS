@@ -127,7 +127,6 @@ public partial class PdfDocumentView : UserControl, IDisposable
     public event EventHandler? DirtyChanged;
     public event EventHandler? FilePathChanged;
     public event EventHandler? DocumentReady;
-    public event Action<string>? BookmarkRequested;
 
     public PdfDocumentView(string filePath)
     {

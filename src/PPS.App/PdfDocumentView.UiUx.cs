@@ -320,7 +320,7 @@ public partial class PdfDocumentView
             var jump = new Button
             {
                 Content = $"Page {entry.PageNumber}",
-                Padding = new Thickness(3, 5),
+                Padding = new Thickness(3, 5, 3, 5),
                 Background = new SolidColorBrush(Color.FromRgb(26, 43, 71)),
                 BorderBrush = new SolidColorBrush(Color.FromRgb(51, 65, 85)),
                 BorderThickness = new Thickness(1),
@@ -335,8 +335,8 @@ public partial class PdfDocumentView
             var note = new TextBox
             {
                 Text = entry.Label,
-                Margin = new Thickness(5, 0),
-                Padding = new Thickness(5, 4),
+                Margin = new Thickness(5, 0, 5, 0),
+                Padding = new Thickness(5, 4, 5, 4),
                 Background = new SolidColorBrush(Color.FromRgb(26, 43, 71)),
                 BorderBrush = new SolidColorBrush(Color.FromRgb(51, 65, 85)),
                 BorderThickness = new Thickness(1),
