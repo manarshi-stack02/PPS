@@ -154,7 +154,7 @@ internal static class PdfFormMetadataService
             }
         }
 
-        var acroForm = document.Catalog.Elements.GetDictionary("/AcroForm");
+        var acroForm = document.Internals.Catalog.Elements.GetDictionary("/AcroForm");
         if (acroForm is not null)
             acroForm.Elements.SetBoolean("/NeedAppearances", true);
     }

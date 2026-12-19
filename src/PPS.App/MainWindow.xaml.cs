@@ -12,6 +12,9 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Security.Cryptography.X509Certificates;
+using System.Globalization;
+using PPS.PdfEngine;
 
 namespace PPS.App;
 
@@ -26,6 +29,10 @@ public partial class MainWindow : Window
     private string _activeWorkspacePage = "Home";
     private bool _isLoadingSettings;
     private bool _closeConfirmed;
+    private readonly List<X509Certificate2> _signingCertificates = [];
+    private readonly ObservableCollection<string> _signatureSummaries = [];
+
+    private sealed record SigningCertificateChoice(X509Certificate2 Certificate, string DisplayName);
 
     private static readonly string WorkspaceDataDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -43,6 +50,7 @@ public partial class MainWindow : Window
         RecentDocumentsItemsControl.ItemsSource = _recentDocuments;
         HomeRecentDocumentsItemsControl.ItemsSource = _homeRecentDocuments;
         BookmarksListBox.ItemsSource = _bookmarks;
+        ExistingSignaturesListBox.ItemsSource = _signatureSummaries;
 
         LoadWorkspaceState();
         InitializeSettingsControls();
@@ -76,7 +84,7 @@ public partial class MainWindow : Window
 
             var answer = MessageBox.Show(
                 this,
-                $"The following PDF document(s) contain unsaved annotation changes:{Environment.NewLine}{Environment.NewLine}" +
+                $"The following PDF document(s) contain unsaved annotation or form changes:{Environment.NewLine}{Environment.NewLine}" +
                 $"{documentList}{Environment.NewLine}{Environment.NewLine}" +
                 "Close PPS and discard these changes?",
                 "PPS - Unsaved Changes",
@@ -326,7 +334,214 @@ public partial class MainWindow : Window
     private void RecentDocuments_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Recent");
     private void Bookmarks_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Bookmarks");
     private void OrganisePages_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Organise Pages");
-    private void SignProtect_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Sign & Protect");
+    private async void SignProtect_Click(object sender, RoutedEventArgs e)
+    {
+        var activePath = ActiveDocumentView?.FilePath ??
+                         (GetMostRecentlyOpenedDocumentTab()?.Content as PdfDocumentView)?.FilePath;
+        ShowWorkspacePage("Sign & Protect");
+        if (!string.IsNullOrWhiteSpace(activePath))
+        {
+            SignPdfPathTextBox.Text = activePath;
+            await RefreshSignatureStatusAsync(activePath);
+        }
+    }
+
+    private void UseOpenPdfForSigning_Click(object sender, RoutedEventArgs e)
+    {
+        var path = ActiveDocumentView?.FilePath ??
+                   (GetMostRecentlyOpenedDocumentTab()?.Content as PdfDocumentView)?.FilePath;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            SignStatusText.Text = "Open a PDF first, or browse to a document.";
+            return;
+        }
+
+        SignPdfPathTextBox.Text = path;
+        _ = RefreshSignatureStatusAsync(path);
+    }
+
+    private async void BrowseSignPdf_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Select PDF to sign",
+            Filter = "PDF documents (*.pdf)|*.pdf",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        SignPdfPathTextBox.Text = dialog.FileName;
+        await RefreshSignatureStatusAsync(dialog.FileName);
+    }
+
+    private void LoadPfxCertificate_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Load signing certificate",
+            Filter = "PKCS#12 certificates (*.pfx;*.p12)|*.pfx;*.p12",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            var certificate = X509CertificateLoader.LoadPkcs12FromFile(
+                dialog.FileName,
+                PfxPasswordBox.Password,
+                X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
+            if (!certificate.HasPrivateKey)
+            {
+                certificate.Dispose();
+                throw new InvalidOperationException("The selected PFX/P12 does not contain a private key.");
+            }
+
+            ReplaceSigningCertificates([certificate]);
+            PfxPasswordBox.Clear();
+            SignStatusText.Text = "Certificate loaded · " + certificate.GetNameInfo(X509NameType.SimpleName, false);
+        }
+        catch (Exception ex)
+        {
+            PfxPasswordBox.Clear();
+            SignStatusText.Text = "Could not load certificate: " + ex.Message;
+        }
+    }
+
+    private void LoadWindowsCertificateStore_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+            store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
+            var certificates = store.Certificates
+                .OfType<X509Certificate2>()
+                .Where(certificate => certificate.HasPrivateKey)
+                .ToList();
+
+            ReplaceSigningCertificates(certificates);
+            SignStatusText.Text = certificates.Count == 0
+                ? "No certificates with an accessible private key were found in Current User · Personal."
+                : $"Loaded {certificates.Count} certificate(s) from Windows Certificate Store.";
+        }
+        catch (Exception ex)
+        {
+            SignStatusText.Text = "Could not read Windows Certificate Store: " + ex.Message;
+        }
+    }
+
+    private void ReplaceSigningCertificates(IEnumerable<X509Certificate2> certificates)
+    {
+        foreach (var old in _signingCertificates)
+        {
+            if (!certificates.Contains(old))
+                old.Dispose();
+        }
+
+        _signingCertificates.Clear();
+        _signingCertificates.AddRange(certificates);
+        var choices = _signingCertificates
+            .Select(certificate => new SigningCertificateChoice(
+                certificate,
+                $"{certificate.GetNameInfo(X509NameType.SimpleName, false)} · Expires {certificate.NotAfter:dd MMM yyyy}"))
+            .ToArray();
+
+        SigningCertificateComboBox.ItemsSource = choices;
+        SigningCertificateComboBox.DisplayMemberPath = nameof(SigningCertificateChoice.DisplayName);
+        SigningCertificateComboBox.SelectedIndex = choices.Length > 0 ? 0 : -1;
+    }
+
+    private async void SignPdf_Click(object sender, RoutedEventArgs e)
+    {
+        var pdfPath = SignPdfPathTextBox.Text.Trim();
+        if (!File.Exists(pdfPath))
+        {
+            SignStatusText.Text = "Choose an existing PDF before signing.";
+            return;
+        }
+
+        if (SigningCertificateComboBox.SelectedItem is not SigningCertificateChoice choice)
+        {
+            SignStatusText.Text = "Load a PFX/P12 certificate or select one from Windows Certificate Store.";
+            return;
+        }
+
+        if (!int.TryParse(SignaturePageNumberTextBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var page) ||
+            !double.TryParse(SignatureXTextBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ||
+            !double.TryParse(SignatureYTextBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var y) ||
+            !double.TryParse(SignatureWidthTextBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var width) ||
+            !double.TryParse(SignatureHeightTextBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var height))
+        {
+            SignStatusText.Text = "Enter valid page and rectangle coordinates in PDF points.";
+            return;
+        }
+
+        var saveDialog = new SaveFileDialog
+        {
+            Title = "Save digitally signed PDF",
+            FileName = Path.GetFileNameWithoutExtension(pdfPath) + "-signed.pdf",
+            InitialDirectory = Path.GetDirectoryName(pdfPath),
+            Filter = "PDF documents (*.pdf)|*.pdf",
+            DefaultExt = ".pdf",
+            AddExtension = true,
+            OverwritePrompt = true
+        };
+        if (saveDialog.ShowDialog(this) != true) return;
+
+        SignPdfButton.IsEnabled = false;
+        SignStatusText.Text = "Applying visible stamp and creating detached certificate signature…";
+        try
+        {
+            await Task.Run(() => PdfSignatureService.Sign(
+                pdfPath,
+                saveDialog.FileName,
+                choice.Certificate,
+                page,
+                x,
+                y,
+                width,
+                height));
+
+            SignPdfPathTextBox.Text = saveDialog.FileName;
+            await RefreshSignatureStatusAsync(saveDialog.FileName);
+            SignStatusText.Text = "Signed PDF saved · The original file was not modified.";
+        }
+        catch (Exception ex)
+        {
+            SignStatusText.Text = "Signing failed: " + ex.Message;
+        }
+        finally
+        {
+            SignPdfButton.IsEnabled = true;
+        }
+    }
+
+    private async Task RefreshSignatureStatusAsync(string path)
+    {
+        _signatureSummaries.Clear();
+        if (!File.Exists(path))
+        {
+            _signatureSummaries.Add("PDF not found.");
+            return;
+        }
+
+        try
+        {
+            var signatures = await Task.Run(() => PdfSignatureService.ReadSignatures(path));
+            if (signatures.Count == 0)
+            {
+                _signatureSummaries.Add("No embedded digital signatures found.");
+                return;
+            }
+
+            foreach (var signature in signatures)
+                _signatureSummaries.Add($"{signature.SignerName} · {signature.SigningDate} · {signature.Status}");
+        }
+        catch (Exception ex)
+        {
+            _signatureSummaries.Add("Could not inspect signatures: " + ex.Message);
+        }
+    }
     private void Settings_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Settings");
 
     private void BackToRecent_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Recent");
@@ -806,7 +1021,7 @@ public partial class MainWindow : Window
         {
             var answer = MessageBox.Show(
                 this,
-                "This document has unsaved annotations. Close this tab and discard those unsaved changes?",
+                "This document has unsaved annotations or form fields. Close this tab and discard those unsaved changes?",
                 "Close PDF tab",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);

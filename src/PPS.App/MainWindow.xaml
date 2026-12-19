@@ -744,22 +744,161 @@
                         </Grid>
 
                         <Grid x:Name="SignProtectPage" Visibility="Collapsed">
-<Grid Margin="30" Background="{DynamicResource WindowBackgroundBrush}">
-    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="600">
-        <TextBlock Text="Sign &amp; Protect"
-                   FontSize="26"
-                   FontWeight="Bold"
-                   Foreground="{DynamicResource TextPrimaryBrush}"
-                   HorizontalAlignment="Center"/>
-        <TextBlock Text="Signature placement, certificate-based digital signatures, password protection and permissions will be added after the reading and annotation workflow is stable."
-                   TextWrapping="Wrap"
-                   TextAlignment="Center"
-                   Margin="0,12,0,0"
-                   FontSize="13"
-                   Foreground="{DynamicResource TextSecondaryBrush}"/>
-    </StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="34,28,34,34" MaxWidth="980" HorizontalAlignment="Left">
+            <TextBlock Text="Sign &amp; Protect" FontSize="27" FontWeight="Bold"
+                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+            <TextBlock Text="Apply a visible signature stamp and an embedded CMS digital signature using a certificate stored locally on this PC."
+                       Margin="0,6,0,22" FontSize="12" TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+
+            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="01  PDF DOCUMENT" FontSize="10" FontWeight="Bold"
+                               Foreground="{DynamicResource AccentBrush}"/>
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="SignPdfPathTextBox" Grid.Column="0" Height="34"
+                                 IsReadOnly="True" VerticalContentAlignment="Center" Padding="9,5"
+                                 Background="{DynamicResource SurfaceAltBrush}"
+                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                 BorderBrush="{DynamicResource BorderBrush}"/>
+                        <Button Grid.Column="1" Content="Use Open PDF" Margin="8,0,0,0"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="UseOpenPdfForSigning_Click"/>
+                        <Button Grid.Column="2" Content="Browse" Margin="8,0,0,0"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="BrowseSignPdf_Click"/>
+                    </Grid>
+                    <TextBlock Text="Digital signature status" Margin="0,14,0,5" FontSize="11"
+                               FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <ItemsControl x:Name="ExistingSignaturesListBox">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                        BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,0,5">
+                                    <TextBlock Text="{Binding}" FontSize="10" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="02  SIGNING CERTIFICATE" FontSize="10" FontWeight="Bold"
+                               Foreground="{DynamicResource AccentBrush}"/>
+                    <TextBlock Text="Load a PFX/P12 file or use a certificate with a private key from Current User · Personal."
+                               Margin="0,7,0,12" FontSize="11" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <ComboBox x:Name="SigningCertificateComboBox" Grid.Column="0" Height="34"
+                                  VerticalContentAlignment="Center" Padding="6,3"
+                                  Background="{DynamicResource SurfaceAltBrush}"
+                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                  BorderBrush="{DynamicResource BorderBrush}"/>
+                        <Button Grid.Column="1" Content="Load PFX / P12" Margin="8,0,0,0"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="LoadPfxCertificate_Click"/>
+                        <Button Grid.Column="2" Content="Windows Store" Margin="8,0,0,0"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="LoadWindowsCertificateStore_Click"/>
+                    </Grid>
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="PFX password" VerticalAlignment="Center" FontSize="11"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <PasswordBox x:Name="PfxPasswordBox" Grid.Column="1" Height="32" Padding="8,4"
+                                     Background="{DynamicResource SurfaceAltBrush}"
+                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                     BorderBrush="{DynamicResource BorderBrush}"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1" CornerRadius="12" Padding="18">
+                <StackPanel>
+                    <TextBlock Text="03  SIGNATURE PLACEMENT" FontSize="10" FontWeight="Bold"
+                               Foreground="{DynamicResource AccentBrush}"/>
+                    <TextBlock Text="Coordinates are measured from the page's top-left corner in PDF points (1/72 inch). The original PDF is never overwritten."
+                               Margin="0,7,0,14" FontSize="11" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                            <TextBlock Text="Page" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBox x:Name="SignaturePageNumberTextBox" Text="1" Height="32" Padding="7,4"
+                                     Background="{DynamicResource SurfaceAltBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                     BorderBrush="{DynamicResource BorderBrush}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="7,0">
+                            <TextBlock Text="X" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBox x:Name="SignatureXTextBox" Text="36" Height="32" Padding="7,4"
+                                     Background="{DynamicResource SurfaceAltBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                     BorderBrush="{DynamicResource BorderBrush}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Margin="7,0">
+                            <TextBlock Text="Y" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBox x:Name="SignatureYTextBox" Text="36" Height="32" Padding="7,4"
+                                     Background="{DynamicResource SurfaceAltBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                     BorderBrush="{DynamicResource BorderBrush}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Margin="7,0">
+                            <TextBlock Text="Width" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBox x:Name="SignatureWidthTextBox" Text="220" Height="32" Padding="7,4"
+                                     Background="{DynamicResource SurfaceAltBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                     BorderBrush="{DynamicResource BorderBrush}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="4" Margin="7,0,0,0">
+                            <TextBlock Text="Height" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBox x:Name="SignatureHeightTextBox" Text="72" Height="32" Padding="7,4"
+                                     Background="{DynamicResource SurfaceAltBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                     BorderBrush="{DynamicResource BorderBrush}"/>
+                        </StackPanel>
+                    </Grid>
+                    <Grid Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="SignStatusText" Text="Ready · Signatures are checked locally on this PC."
+                                   VerticalAlignment="Center" FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <Button x:Name="SignPdfButton" Grid.Column="1" Content="Sign &amp; Save PDF"
+                                Style="{StaticResource PrimaryButtonStyle}" MinWidth="150"
+                                Click="SignPdf_Click"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <TextBlock Text="Certificate trust is evaluated using the Windows trust store without an online revocation lookup. A cryptographically intact signature may still show as untrusted if its certificate chain is not trusted locally."
+                       Margin="2,12,2,0" FontSize="10" TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+        </StackPanel>
+    </ScrollViewer>
 </Grid>
-                        </Grid>
 
                         <Grid x:Name="SettingsPage" Visibility="Collapsed">
     <ScrollViewer VerticalScrollBarVisibility="Auto"
