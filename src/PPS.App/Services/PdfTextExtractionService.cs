@@ -175,6 +175,70 @@ public sealed class PdfTextExtractionService
         }
     }
 
+
+    /// <summary>
+    /// Runs Windows on-device OCR against a caller-supplied cropped BGRA bitmap.
+    /// The caller is responsible for rendering the requested PDF region at 300 DPI.
+    /// </summary>
+    public async Task<PdfTextExtractionResult> ExtractImageAreaAsync(
+        byte[] bgraPixels,
+        int width,
+        int height,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(bgraPixels);
+
+        if (width < 1 || height < 1)
+            throw new ArgumentOutOfRangeException(nameof(width), "The selected image area is empty.");
+
+        var expectedBytes = checked(width * height * 4);
+        if (bgraPixels.Length != expectedBytes)
+            throw new ArgumentException("The cropped BGRA buffer length does not match its dimensions.", nameof(bgraPixels));
+
+        if (width > OcrEngine.MaxImageDimension || height > OcrEngine.MaxImageDimension)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(width),
+                $"The selected area is larger than Windows OCR supports ({OcrEngine.MaxImageDimension:N0} pixels per side). Select a smaller area.");
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var ocrEngine = OcrEngine.TryCreateFromUserProfileLanguages();
+        if (ocrEngine == null)
+        {
+            throw new NotSupportedException(
+                "Windows offline OCR is not available for the installed language packs. " +
+                "Install an OCR-capable language pack in Windows Settings > Time & language > Language & region, " +
+                "then restart PPS. This feature does not use cloud OCR.");
+        }
+
+        using var softwareBitmap = SoftwareBitmap.CreateCopyFromBuffer(
+            CryptographicBuffer.CreateFromByteArray(bgraPixels),
+            BitmapPixelFormat.Bgra8,
+            width,
+            height,
+            BitmapAlphaMode.Premultiplied);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var ocrResult = await ocrEngine
+            .RecognizeAsync(softwareBitmap)
+            .AsTask(cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var text = string.Join(
+            Environment.NewLine,
+            ocrResult.Lines.Select(line =>
+                string.Join(" ", line.Words.Select(word => word.Text))));
+
+        return new PdfTextExtractionResult(
+            text,
+            NativePages: 0,
+            OcrPages: 1,
+            TotalPages: 1);
+    }
+
     private static bool ContainsUsefulSelectableText(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
