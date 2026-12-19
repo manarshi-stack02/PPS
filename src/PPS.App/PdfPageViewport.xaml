@@ -27,6 +27,10 @@
                    Stretch="None"
                    HorizontalAlignment="Left"
                    VerticalAlignment="Top"/>
+            <Canvas x:Name="SearchHighlightCanvas"
+                    IsHitTestVisible="False"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"/>
             <Canvas x:Name="AnnotationCanvas"
                     Background="Transparent"
                     HorizontalAlignment="Left"
@@ -42,6 +46,9 @@
                     MouseLeftButtonDown="SelectionCanvas_MouseLeftButtonDown"
                     MouseMove="SelectionCanvas_MouseMove"
                     MouseLeftButtonUp="SelectionCanvas_MouseLeftButtonUp"/>
+            <Canvas x:Name="LinkOverlay"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"/>
         </Grid>
     </Border>
 </UserControl>
