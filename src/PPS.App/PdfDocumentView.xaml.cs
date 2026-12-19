@@ -80,6 +80,21 @@ public partial class PdfDocumentView : UserControl, IDisposable
     private string _selectedPdfText = string.Empty;
     private int _textExtractionRunId;
 
+    private CancellationTokenSource? _searchCancellation;
+    private readonly List<PdfTextSearchMatch> _searchMatches = [];
+    private int _activeSearchMatchIndex = -1;
+    private int _searchRunId;
+    private bool _suppressSearchTextChanged;
+
+    private bool _isAreaSelecting;
+    private Canvas? _areaSelectionCanvas;
+    private Rectangle? _areaSelectionRectangle;
+    private Point _areaSelectionStart;
+    private int _areaSelectionPageNumber;
+    private bool _restoreExtractionPanelAfterArea;
+
+    private readonly Dictionary<int, IReadOnlyList<PdfPageLink>> _pageLinks = [];
+
     private PdfDocumentSession? _session;
     private PdfRenderedPage? _renderedPage;
 
@@ -163,7 +178,6 @@ public partial class PdfDocumentView : UserControl, IDisposable
     public event EventHandler? DirtyChanged;
     public event EventHandler? FilePathChanged;
     public event EventHandler? DocumentReady;
-    public event EventHandler? SearchRequested;
 
     public PdfDocumentView(string filePath)
     {
@@ -220,23 +234,420 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     public void ShowPrintPreview() => Print_Click(this, new RoutedEventArgs());
 
-    /// <summary>
-    /// Search UI is being integrated separately. This hook lets Ctrl+F focus the
-    /// search field when it is added without coupling keyboard handling to its layout.
-    /// </summary>
     public void FocusSearch()
     {
-        if (FindName("SearchTextBox") is TextBox searchTextBox)
+        if (_session == null || _isDisposed)
+            return;
+
+        TextExtractionPanel.Visibility = Visibility.Collapsed;
+        SearchPanel.Visibility = Visibility.Visible;
+        SearchTextBox.Focus();
+        SearchTextBox.SelectAll();
+    }
+
+    private void SearchButton_Click(object sender, RoutedEventArgs e) => FocusSearch();
+
+    private void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_suppressSearchTextChanged)
+            _ = RunDocumentSearchAsync(SearchTextBox.Text);
+    }
+
+    private async Task RunDocumentSearchAsync(string query)
+    {
+        _searchCancellation?.Cancel();
+        var cancellation = new CancellationTokenSource();
+        _searchCancellation = cancellation;
+        var runId = Interlocked.Increment(ref _searchRunId);
+
+        if (string.IsNullOrWhiteSpace(query) || _session == null)
         {
-            searchTextBox.Visibility = Visibility.Visible;
-            searchTextBox.Focus();
-            searchTextBox.SelectAll();
+            _searchMatches.Clear();
+            _activeSearchMatchIndex = -1;
+            SearchMatchCountText.Text = "0 of 0";
+            RefreshSearchHighlights();
             return;
         }
 
-        SearchRequested?.Invoke(this, EventArgs.Empty);
-        if (SearchRequested is null)
-            ReaderStatusText.Text = "Search panel is not available in this viewer build.";
+        SearchMatchCountText.Text = "Searching…";
+
+        try
+        {
+            // Avoid scanning the full document on every keystroke.
+            await Task.Delay(140, cancellation.Token);
+            var session = _session;
+            if (session == null)
+                return;
+
+            var matches = await Task.Run(
+                () => session.SearchText(query, cancellation.Token),
+                cancellation.Token);
+
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (runId != Volatile.Read(ref _searchRunId) ||
+                !ReferenceEquals(session, _session))
+                return;
+
+            _searchMatches.Clear();
+            _searchMatches.AddRange(matches);
+            _activeSearchMatchIndex = _searchMatches.Count > 0 ? 0 : -1;
+            UpdateSearchMatchCounter();
+            RefreshSearchHighlights();
+
+            if (_activeSearchMatchIndex >= 0)
+                await NavigateToSearchMatchAsync(_activeSearchMatchIndex);
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer query or a closed search panel replaced this request.
+        }
+        catch (Exception ex)
+        {
+            if (runId == Volatile.Read(ref _searchRunId))
+            {
+                SearchMatchCountText.Text = "Search error";
+                ReaderStatusText.Text = $"Could not search this PDF: {ex.Message}";
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_searchCancellation, cancellation))
+                _searchCancellation = null;
+
+            cancellation.Dispose();
+        }
+    }
+
+    private void UpdateSearchMatchCounter()
+    {
+        SearchMatchCountText.Text = _searchMatches.Count == 0 ||
+                                    _activeSearchMatchIndex < 0
+            ? "0 of 0"
+            : $"{_activeSearchMatchIndex + 1} of {_searchMatches.Count}";
+    }
+
+    private async Task NavigateToSearchMatchAsync(int matchIndex)
+    {
+        if (_session == null || matchIndex < 0 || matchIndex >= _searchMatches.Count)
+            return;
+
+        _activeSearchMatchIndex = matchIndex;
+        UpdateSearchMatchCounter();
+
+        var match = _searchMatches[matchIndex];
+        await NavigateToPageAsync(match.PageNumber, smooth: false);
+
+        var region = match.Regions.FirstOrDefault();
+        if (region != null)
+        {
+            var pixelScale = (96.0 * _session.Zoom) / 72.0;
+            var targetOffset = GetPageTopOffset(match.PageNumber) + 8 +
+                               region.Y * pixelScale -
+                               Math.Max(40, PageScrollViewer.ViewportHeight * 0.32);
+
+            await AnimateScrollToOffsetAsync(Math.Max(0, targetOffset));
+            await Dispatcher.InvokeAsync(
+                () => UpdateCurrentPageFromViewport(),
+                DispatcherPriority.Render);
+        }
+
+        RefreshSearchHighlights();
+    }
+
+    private async void SearchNext_Click(object sender, RoutedEventArgs e) =>
+        await MoveSearchMatchAsync(1);
+
+    private async void SearchPrevious_Click(object sender, RoutedEventArgs e) =>
+        await MoveSearchMatchAsync(-1);
+
+    private async Task MoveSearchMatchAsync(int direction)
+    {
+        if (_searchMatches.Count == 0)
+            return;
+
+        var next = (_activeSearchMatchIndex + direction) % _searchMatches.Count;
+        if (next < 0)
+            next += _searchMatches.Count;
+
+        await NavigateToSearchMatchAsync(next);
+    }
+
+    private async void SearchTextBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            await MoveSearchMatchAsync(
+                (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1);
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            CloseSearchPanel();
+        }
+    }
+
+    private void CloseSearch_Click(object sender, RoutedEventArgs e) => CloseSearchPanel();
+
+    private void CloseSearchPanel()
+    {
+        _searchCancellation?.Cancel();
+        Interlocked.Increment(ref _searchRunId);
+        SearchPanel.Visibility = Visibility.Collapsed;
+
+        _suppressSearchTextChanged = true;
+        SearchTextBox.Clear();
+        _suppressSearchTextChanged = false;
+
+        _searchMatches.Clear();
+        _activeSearchMatchIndex = -1;
+        SearchMatchCountText.Text = "0 of 0";
+        RefreshSearchHighlights();
+    }
+
+    private void RefreshSearchHighlights()
+    {
+        foreach (var viewport in _realizedPageViewports.Values.ToArray())
+            DrawSearchHighlightsForPage(viewport.PageNumber, viewport.SearchHighlightLayer);
+    }
+
+    private void DrawSearchHighlightsForPage(int pageNumber, Canvas targetCanvas)
+    {
+        targetCanvas.Children.Clear();
+        if (_session == null || _searchMatches.Count == 0)
+            return;
+
+        var pixelScale = (96.0 * _session.Zoom) / 72.0;
+
+        for (var matchIndex = 0; matchIndex < _searchMatches.Count; matchIndex++)
+        {
+            var match = _searchMatches[matchIndex];
+            if (match.PageNumber != pageNumber)
+                continue;
+
+            var isActive = matchIndex == _activeSearchMatchIndex;
+            var fill = isActive
+                ? new SolidColorBrush(Color.FromArgb(112, 242, 92, 67))
+                : new SolidColorBrush(Color.FromArgb(68, 242, 92, 67));
+            var border = new SolidColorBrush(isActive
+                ? Color.FromRgb(209, 37, 52)
+                : Color.FromArgb(150, 242, 92, 67));
+            fill.Freeze();
+            border.Freeze();
+
+            foreach (var region in match.Regions)
+            {
+                var highlight = new Rectangle
+                {
+                    Width = Math.Max(2, region.Width * pixelScale),
+                    Height = Math.Max(2, region.Height * pixelScale),
+                    Fill = fill,
+                    Stroke = border,
+                    StrokeThickness = isActive ? 1.4 : 0.65,
+                    IsHitTestVisible = false
+                };
+
+                Canvas.SetLeft(highlight, region.X * pixelScale);
+                Canvas.SetTop(highlight, region.Y * pixelScale);
+                targetCanvas.Children.Add(highlight);
+            }
+        }
+    }
+
+    internal void HandlePageLinkActivated(PdfPageLink link)
+    {
+        if (link.DestinationPage is int destinationPage &&
+            destinationPage >= 1 && destinationPage <= PageCount)
+        {
+            _ = NavigateToPageAsync(destinationPage);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(link.ExternalUri) ||
+            !Uri.TryCreate(link.ExternalUri, UriKind.Absolute, out var uri) ||
+            !(uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
+              uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+        {
+            ReaderStatusText.Text = "PPS blocked an unsupported PDF link destination.";
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri)
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            ReaderStatusText.Text = $"Could not open this link: {ex.Message}";
+        }
+    }
+
+    private void BeginAreaSelection()
+    {
+        if (_session == null || _isBusy || _isAreaSelecting)
+            return;
+
+        _restoreExtractionPanelAfterArea =
+            TextExtractionPanel.Visibility == Visibility.Visible;
+        TextExtractionPanel.Visibility = Visibility.Collapsed;
+        SearchPanel.Visibility = Visibility.Collapsed;
+
+        _isAreaSelecting = true;
+        _areaSelectionRectangle = null;
+        _areaSelectionCanvas = null;
+        _areaSelectionPageNumber = _currentPage;
+
+        foreach (var viewport in _realizedPageViewports.Values)
+        {
+            viewport.SelectionLayer.Visibility = Visibility.Visible;
+            viewport.SelectionLayer.Cursor = Cursors.Cross;
+            viewport.SelectionLayer.Children.Clear();
+        }
+
+        ReaderStatusText.Text = "Select Area · Drag over the PDF page to extract text · Esc cancels";
+    }
+
+    private void CancelAreaSelection()
+    {
+        if (!_isAreaSelecting)
+            return;
+
+        _isAreaSelecting = false;
+        _areaSelectionCanvas?.ReleaseMouseCapture();
+        _areaSelectionCanvas = null;
+        _areaSelectionRectangle = null;
+
+        foreach (var viewport in _realizedPageViewports.Values)
+        {
+            viewport.SelectionLayer.Children.Clear();
+            viewport.SelectionLayer.Visibility = _activeTool == EditorTool.Select
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            viewport.SelectionLayer.Cursor = Cursors.Arrow;
+        }
+
+        if (_restoreExtractionPanelAfterArea)
+            TextExtractionPanel.Visibility = Visibility.Visible;
+
+        _restoreExtractionPanelAfterArea = false;
+        ReaderStatusText.Text = "Area selection cancelled.";
+    }
+
+    private async Task ExtractSelectedAreaAsync(int pageNumber, Rect selectedRegion)
+    {
+        var session = _session;
+        if (session == null || _isBusy || selectedRegion.Width < 4 || selectedRegion.Height < 4)
+            return;
+
+        var sourceZoom = session.Zoom;
+        const double ocrZoom = 300.0 / 96.0;
+        var runId = Interlocked.Increment(ref _textExtractionRunId);
+
+        _textExtractionCancellation?.Cancel();
+        var cancellation = new CancellationTokenSource();
+        _textExtractionCancellation = cancellation;
+
+        TextExtractionPanel.Visibility = Visibility.Visible;
+        TextExtractionTextBox.Clear();
+        TextExtractionProgressBar.Value = 0;
+        TextExtractionProgressBar.IsIndeterminate = true;
+        TextExtractionProgressBar.Visibility = Visibility.Visible;
+        TextExtractionStatusText.Text = "Rendering selected region at 300 DPI…";
+        CancelExtractionButton.Visibility = Visibility.Visible;
+        CancelExtractionButton.IsEnabled = true;
+        RunExtractionButtonState(false);
+
+        try
+        {
+            var rendered = await Task.Run(
+                () => session.RenderPageAtZoom(pageNumber, ocrZoom, applyRotation: false),
+                cancellation.Token);
+
+            cancellation.Token.ThrowIfCancellationRequested();
+
+            var scale = ocrZoom / sourceZoom;
+            var left = Math.Clamp(
+                (int)Math.Floor(selectedRegion.Left * scale),
+                0,
+                rendered.PixelWidth - 1);
+            var top = Math.Clamp(
+                (int)Math.Floor(selectedRegion.Top * scale),
+                0,
+                rendered.PixelHeight - 1);
+            var right = Math.Clamp(
+                (int)Math.Ceiling(selectedRegion.Right * scale),
+                left + 1,
+                rendered.PixelWidth);
+            var bottom = Math.Clamp(
+                (int)Math.Ceiling(selectedRegion.Bottom * scale),
+                top + 1,
+                rendered.PixelHeight);
+
+            var cropWidth = right - left;
+            var cropHeight = bottom - top;
+            var cropStride = checked(cropWidth * 4);
+            var croppedPixels = new byte[checked(cropStride * cropHeight)];
+
+            for (var row = 0; row < cropHeight; row++)
+            {
+                var sourceOffset = checked((top + row) * rendered.Stride + left * 4);
+                var targetOffset = checked(row * cropStride);
+                Buffer.BlockCopy(
+                    rendered.BgraPixels,
+                    sourceOffset,
+                    croppedPixels,
+                    targetOffset,
+                    cropStride);
+            }
+
+            TextExtractionStatusText.Text =
+                $"Running Windows OCR · selected region {cropWidth:N0} × {cropHeight:N0} px · 300 DPI";
+
+            var result = await _textExtractionService.ExtractImageAreaAsync(
+                croppedPixels,
+                cropWidth,
+                cropHeight,
+                cancellation.Token);
+
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (runId != Volatile.Read(ref _textExtractionRunId))
+                return;
+
+            TextExtractionTextBox.Text = result.Text;
+            TextExtractionProgressBar.IsIndeterminate = false;
+            TextExtractionProgressBar.Value = 100;
+            TextExtractionStatusText.Text = string.IsNullOrWhiteSpace(result.Text)
+                ? "Area OCR complete · No readable text found · Offline"
+                : $"Area OCR complete · {result.Text.Length:N0} characters · 300 DPI · Offline";
+        }
+        catch (OperationCanceledException)
+        {
+            if (runId == Volatile.Read(ref _textExtractionRunId))
+                TextExtractionStatusText.Text = "Area extraction cancelled.";
+        }
+        catch (Exception ex)
+        {
+            if (runId == Volatile.Read(ref _textExtractionRunId))
+                TextExtractionStatusText.Text = ex.Message;
+        }
+        finally
+        {
+            if (runId == Volatile.Read(ref _textExtractionRunId))
+            {
+                TextExtractionProgressBar.IsIndeterminate = false;
+                TextExtractionProgressBar.Visibility = Visibility.Collapsed;
+                CancelExtractionButton.Visibility = Visibility.Collapsed;
+                RunExtractionButtonState(true);
+            }
+
+            if (ReferenceEquals(_textExtractionCancellation, cancellation))
+                _textExtractionCancellation = null;
+
+            cancellation.Dispose();
+        }
     }
 
     private async void PdfDocumentView_Loaded(object sender, RoutedEventArgs e)
@@ -256,6 +667,22 @@ public partial class PdfDocumentView : UserControl, IDisposable
             });
 
             var session = _session ?? throw new InvalidOperationException("PDF session was not created.");
+
+            try
+            {
+                var navigation = await Task.Run(() => session.GetNavigationMetadata());
+                SetDocumentOutline(navigation.Outlines);
+                _pageLinks.Clear();
+                foreach (var pair in navigation.LinksByPage)
+                    _pageLinks[pair.Key] = pair.Value;
+            }
+            catch
+            {
+                // Outline/link metadata is optional. A malformed outline must not prevent reading the pages.
+                SetDocumentOutline(Array.Empty<PdfOutlineEntry>());
+                _pageLinks.Clear();
+            }
+
             var dimensions = await Task.Run(() => ReadPageDimensions(session));
             SetPageGeometry(dimensions);
 
@@ -528,6 +955,13 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void PdfDocumentView_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && _isAreaSelecting)
+        {
+            CancelAreaSelection();
+            e.Handled = true;
+            return;
+        }
+
         var textInputFocused = IsTextInputFocused();
         var controlPressed = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
         var shiftPressed = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
@@ -1329,6 +1763,26 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private async void SelectionCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        if (_isAreaSelecting && _session != null && !_isBusy && sender is Canvas areaCanvas)
+        {
+            _areaSelectionCanvas = areaCanvas;
+            _areaSelectionPageNumber = _activePageViewport?.PageNumber ?? _currentPage;
+            _areaSelectionStart = e.GetPosition(areaCanvas);
+            _areaSelectionRectangle = new Rectangle
+            {
+                Fill = new SolidColorBrush(Color.FromArgb(45, 242, 92, 67)),
+                Stroke = new SolidColorBrush(Color.FromRgb(242, 92, 67)),
+                StrokeThickness = 1.5,
+                StrokeDashArray = new DoubleCollection { 4, 2 },
+                IsHitTestVisible = false
+            };
+            areaCanvas.Children.Clear();
+            areaCanvas.Children.Add(_areaSelectionRectangle);
+            areaCanvas.CaptureMouse();
+            e.Handled = true;
+            return;
+        }
+
         if (_activeTool != EditorTool.Select || _session == null || _isBusy)
             return;
 
@@ -1398,6 +1852,22 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void SelectionCanvas_MouseMove(object sender, MouseEventArgs e)
     {
+        if (_isAreaSelecting)
+        {
+            if (_areaSelectionCanvas != null &&
+                _areaSelectionRectangle != null &&
+                ReferenceEquals(sender, _areaSelectionCanvas))
+            {
+                var current = e.GetPosition(_areaSelectionCanvas);
+                var bounds = GetDragBounds(_areaSelectionStart, current, false);
+                _areaSelectionRectangle.Width = Math.Max(1, bounds.Width);
+                _areaSelectionRectangle.Height = Math.Max(1, bounds.Height);
+                Canvas.SetLeft(_areaSelectionRectangle, bounds.Left);
+                Canvas.SetTop(_areaSelectionRectangle, bounds.Top);
+            }
+            return;
+        }
+
         if (_isTextSelecting)
         {
             if (_textSelectionCanvas != null && ReferenceEquals(sender, _textSelectionCanvas))
@@ -1443,6 +1913,45 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void SelectionCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
+        if (_isAreaSelecting && _areaSelectionCanvas != null &&
+            _areaSelectionRectangle != null &&
+            ReferenceEquals(sender, _areaSelectionCanvas))
+        {
+            var current = e.GetPosition(_areaSelectionCanvas);
+            var bounds = GetDragBounds(_areaSelectionStart, current, false);
+            var pageNumber = _areaSelectionPageNumber;
+            var selectedRegion = new Rect(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
+
+            _areaSelectionCanvas.ReleaseMouseCapture();
+            _areaSelectionCanvas.Children.Clear();
+            _areaSelectionCanvas = null;
+            _areaSelectionRectangle = null;
+            _isAreaSelecting = false;
+
+            foreach (var viewport in _realizedPageViewports.Values)
+            {
+                viewport.SelectionLayer.Visibility = _activeTool == EditorTool.Select
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+                viewport.SelectionLayer.Cursor = Cursors.Arrow;
+            }
+
+            if (_restoreExtractionPanelAfterArea)
+                TextExtractionPanel.Visibility = Visibility.Visible;
+            _restoreExtractionPanelAfterArea = false;
+
+            e.Handled = true;
+
+            if (selectedRegion.Width < 8 || selectedRegion.Height < 8)
+            {
+                TextExtractionStatusText.Text = "Area too small · Drag a larger region to extract text.";
+                return;
+            }
+
+            _ = ExtractSelectedAreaAsync(pageNumber, selectedRegion);
+            return;
+        }
+
         if (_isTextSelecting)
         {
             _isTextSelecting = false;
@@ -1915,12 +2424,18 @@ public partial class PdfDocumentView : UserControl, IDisposable
         var wasVisible = TextExtractionPanel.Visibility == Visibility.Visible;
         TextExtractionPanel.Visibility = wasVisible ? Visibility.Collapsed : Visibility.Visible;
 
-        if (!wasVisible && string.IsNullOrWhiteSpace(TextExtractionTextBox.Text) && _session != null)
-            await RunTextExtractionAsync(forceOcr: false);
+        if (!wasVisible && _session != null)
+        {
+            if (ExtractionScopeComboBox.SelectedIndex == 2)
+                BeginAreaSelection();
+            else if (string.IsNullOrWhiteSpace(TextExtractionTextBox.Text))
+                await RunTextExtractionAsync(forceOcr: false);
+        }
     }
 
     private void CloseTextExtractionPanel_Click(object sender, RoutedEventArgs e)
     {
+        CancelAreaSelection();
         Interlocked.Increment(ref _textExtractionRunId);
         _textExtractionCancellation?.Cancel();
         TextExtractionProgressBar.IsIndeterminate = false;
@@ -1930,6 +2445,9 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void CancelExtraction_Click(object sender, RoutedEventArgs e)
     {
+        if (_isAreaSelecting)
+            CancelAreaSelection();
+
         _textExtractionCancellation?.Cancel();
         CancelExtractionButton.IsEnabled = false;
         TextExtractionStatusText.Text = "Cancelling OCR operation...";
@@ -1937,28 +2455,52 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private async void RunExtraction_Click(object sender, RoutedEventArgs e)
     {
+        if (ExtractionScopeComboBox.SelectedIndex == 2)
+        {
+            BeginAreaSelection();
+            return;
+        }
+
         await RunTextExtractionAsync(forceOcr: false);
     }
 
     private async void ForceOcr_Click(object sender, RoutedEventArgs e)
     {
+        if (ExtractionScopeComboBox.SelectedIndex == 2)
+        {
+            BeginAreaSelection();
+            return;
+        }
+
         await RunTextExtractionAsync(forceOcr: true);
     }
 
     private async void ExtractionScope_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (TextExtractionPanel.Visibility == Visibility.Visible &&
-            IsLoaded &&
-            _session != null)
+        if (TextExtractionPanel.Visibility != Visibility.Visible ||
+            !IsLoaded ||
+            _session == null)
+            return;
+
+        if (ExtractionScopeComboBox.SelectedIndex == 2)
         {
-            await RunTextExtractionAsync(forceOcr: false);
+            BeginAreaSelection();
+            return;
         }
+
+        await RunTextExtractionAsync(forceOcr: false);
     }
 
     private async Task RunTextExtractionAsync(bool forceOcr)
     {
         if (_session == null || _isBusy)
             return;
+
+        if (ExtractionScopeComboBox.SelectedIndex == 2)
+        {
+            BeginAreaSelection();
+            return;
+        }
 
         var session = _session;
         var sourcePath = FilePath;
@@ -2813,8 +3355,14 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void ApplyPageToViewport(PdfPageViewport viewport, PdfRenderedPage page)
     {
-        viewport.SetRenderedPage(page, _session?.GetPageRotation(page.PageNumber) ?? 0);
+        var session = _session;
+        viewport.SetRenderedPage(page, session?.GetPageRotation(page.PageNumber) ?? 0);
         DrawMarkupsForPage(page.PageNumber, viewport.MarkupCanvas);
+        DrawSearchHighlightsForPage(page.PageNumber, viewport.SearchHighlightLayer);
+
+        if (session != null && _pageLinks.TryGetValue(page.PageNumber, out var links))
+            viewport.SetLinks(links, session.Zoom);
+
         if (page.PageNumber == _currentPage)
         {
             _activePageViewport = viewport;
@@ -3011,6 +3559,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
         _isDisposed = true;
         Interlocked.Increment(ref _textExtractionRunId);
+        Interlocked.Increment(ref _searchRunId);
+        _searchCancellation?.Cancel();
         _textExtractionCancellation?.Cancel();
         _textSelectionCanvas?.ReleaseMouseCapture();
         _textSelectionCanvas = null;
