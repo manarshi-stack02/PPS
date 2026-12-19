@@ -1735,6 +1735,176 @@ public partial class PdfDocumentView : UserControl, IDisposable
         ReaderStatusText.Text = "Last annotation action redone";
     }
 
+    private async void ExtractText_Click(object sender, RoutedEventArgs e)
+    {
+        var wasVisible = TextExtractionPanel.Visibility == Visibility.Visible;
+        TextExtractionPanel.Visibility = wasVisible ? Visibility.Collapsed : Visibility.Visible;
+
+        if (!wasVisible && string.IsNullOrWhiteSpace(TextExtractionTextBox.Text) && _session != null)
+            await RunTextExtractionAsync(forceOcr: false);
+    }
+
+    private void CloseTextExtractionPanel_Click(object sender, RoutedEventArgs e)
+    {
+        _textExtractionCancellation?.Cancel();
+        TextExtractionPanel.Visibility = Visibility.Collapsed;
+    }
+
+    private async void RunExtraction_Click(object sender, RoutedEventArgs e)
+    {
+        await RunTextExtractionAsync(forceOcr: false);
+    }
+
+    private async void ForceOcr_Click(object sender, RoutedEventArgs e)
+    {
+        await RunTextExtractionAsync(forceOcr: true);
+    }
+
+    private async void ExtractionScope_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (TextExtractionPanel.Visibility == Visibility.Visible &&
+            IsLoaded &&
+            _session != null)
+        {
+            await RunTextExtractionAsync(forceOcr: false);
+        }
+    }
+
+    private async Task RunTextExtractionAsync(bool forceOcr)
+    {
+        if (_session == null || _isBusy)
+            return;
+
+        var requestedPages = ExtractionScopeComboBox.SelectedIndex == 1
+            ? Enumerable.Range(1, _session.PageCount).ToArray()
+            : new[] { _currentPage };
+
+        _textExtractionCancellation?.Cancel();
+        var cancellation = new CancellationTokenSource();
+        _textExtractionCancellation = cancellation;
+
+        TextExtractionPanel.Visibility = Visibility.Visible;
+        TextExtractionTextBox.Clear();
+        TextExtractionProgressBar.Value = 0;
+        TextExtractionProgressBar.Visibility = Visibility.Visible;
+        TextExtractionStatusText.Text = forceOcr
+            ? "Running local OCR at 300 DPI..."
+            : "Checking embedded PDF text...";
+        RunExtractionButtonState(false);
+
+        var progress = new Progress<PdfTextExtractionProgress>(update =>
+        {
+            if (cancellation.IsCancellationRequested)
+                return;
+
+            TextExtractionProgressBar.Value = update.TotalPages == 0
+                ? 0
+                : update.CompletedPages * 100.0 / update.TotalPages;
+            TextExtractionStatusText.Text = update.Stage;
+        });
+
+        try
+        {
+            var result = await Task.Run(
+                () => _textExtractionService.ExtractPagesAsync(
+                    FilePath,
+                    requestedPages,
+                    forceOcr,
+                    progress,
+                    cancellation.Token),
+                cancellation.Token);
+
+            cancellation.Token.ThrowIfCancellationRequested();
+            TextExtractionTextBox.Text = result.Text;
+            TextExtractionProgressBar.Value = 100;
+            TextExtractionStatusText.Text =
+                $"Complete · {result.NativePages} native · {result.OcrPages} OCR · {result.TotalPages} page(s) · Offline";
+
+            if (string.IsNullOrWhiteSpace(result.Text))
+                TextExtractionStatusText.Text += " · No readable text found";
+        }
+        catch (OperationCanceledException)
+        {
+            TextExtractionStatusText.Text = "Extraction cancelled.";
+        }
+        catch (Exception ex)
+        {
+            TextExtractionStatusText.Text = ex.Message;
+        }
+        finally
+        {
+            TextExtractionProgressBar.Visibility = Visibility.Collapsed;
+            RunExtractionButtonState(true);
+
+            if (ReferenceEquals(_textExtractionCancellation, cancellation))
+                _textExtractionCancellation = null;
+
+            cancellation.Dispose();
+        }
+    }
+
+    private void RunExtractionButtonState(bool enabled)
+    {
+        CopyExtractedTextButton.IsEnabled = enabled;
+        TextExtractionTextBox.IsEnabled = enabled;
+        ExtractionScopeComboBox.IsEnabled = enabled;
+    }
+
+    private async void CopyExtractedText_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(TextExtractionTextBox.Text))
+        {
+            TextExtractionStatusText.Text = "There is no extracted text to copy yet.";
+            return;
+        }
+
+        try
+        {
+            Clipboard.SetText(TextExtractionTextBox.Text);
+            CopyExtractedTextButton.Content = "Copied!";
+            TextExtractionStatusText.Text = "Text copied to the Windows clipboard.";
+            await Task.Delay(1100);
+
+            if (CopyExtractedTextButton.Content?.ToString() == "Copied!")
+                CopyExtractedTextButton.Content = "Copy Text";
+        }
+        catch (Exception ex)
+        {
+            TextExtractionStatusText.Text = $"Could not copy text: {ex.Message}";
+        }
+    }
+
+    private void ExportExtractedText_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(TextExtractionTextBox.Text))
+        {
+            TextExtractionStatusText.Text = "Extract text before exporting a .txt file.";
+            return;
+        }
+
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export extracted PDF text",
+            Filter = "Text files (*.txt)|*.txt",
+            DefaultExt = ".txt",
+            AddExtension = true,
+            FileName = $"{Path.GetFileNameWithoutExtension(FilePath)}-text.txt"
+        };
+
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true)
+            return;
+
+        try
+        {
+            File.WriteAllText(dialog.FileName, TextExtractionTextBox.Text, new UTF8Encoding(false));
+            TextExtractionStatusText.Text = $"Exported text · {Path.GetFileName(dialog.FileName)}";
+        }
+        catch (Exception ex)
+        {
+            TextExtractionStatusText.Text = $"Could not export text: {ex.Message}";
+        }
+    }
+
     private void Bookmark_Click(object sender, RoutedEventArgs e)
     {
         ToggleCurrentPageBookmark();
