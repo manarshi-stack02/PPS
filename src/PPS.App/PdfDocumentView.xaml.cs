@@ -4,6 +4,8 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -16,6 +18,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using Path = System.IO.Path;
 using PPS.PdfEngine;
+using PPS.App.Services;
 using PPS.App.Themes;
 using System.Printing;
 using System.Windows.Xps;
@@ -67,6 +70,14 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private readonly List<PdfMarkup> _markups = [];
     private readonly Stack<List<PdfMarkup>> _undoSnapshots = [];
+    private readonly Stack<List<PdfMarkup>> _redoSnapshots = [];
+    private readonly Dictionary<int, IReadOnlyList<PdfTextCharacter>> _pageTextCharacters = [];
+    private readonly PdfTextExtractionService _textExtractionService = new();
+    private CancellationTokenSource? _textExtractionCancellation;
+    private bool _isTextSelecting;
+    private Point _textSelectionStart;
+    private int _textSelectionPageNumber;
+    private string _selectedPdfText = string.Empty;
 
     private PdfDocumentSession? _session;
     private PdfRenderedPage? _renderedPage;
@@ -362,13 +373,47 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void PdfDocumentView_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if ((Keyboard.Modifiers & ModifierKeys.Control) != 0 &&
-            e.Key == Key.Z &&
-            !IsTextInputFocused())
+        var controlPressed = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+        var shiftPressed = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+
+        if (controlPressed && !IsTextInputFocused())
         {
-            Undo_Click(this, new RoutedEventArgs());
-            e.Handled = true;
-            return;
+            if (e.Key == Key.Z && shiftPressed)
+            {
+                Redo_Click(this, new RoutedEventArgs());
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.Z)
+            {
+                Undo_Click(this, new RoutedEventArgs());
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.Y)
+            {
+                Redo_Click(this, new RoutedEventArgs());
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.C && !string.IsNullOrWhiteSpace(_selectedPdfText))
+            {
+                try
+                {
+                    Clipboard.SetText(_selectedPdfText);
+                    ReaderStatusText.Text = $"Copied {_selectedPdfText.Length:N0} selected PDF text characters.";
+                }
+                catch (Exception ex)
+                {
+                    ReaderStatusText.Text = $"Could not copy selected text: {ex.Message}";
+                }
+
+                e.Handled = true;
+                return;
+            }
         }
 
         if (e.Key != Key.Space || IsTextInputFocused())
@@ -1078,7 +1123,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
     // Selection layer: move, resize and reshape any existing mark
     // ---------------------------------------------------------------------
 
-    private void SelectionCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private async void SelectionCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (_activeTool != EditorTool.Select || _session == null || _isBusy)
             return;
@@ -1094,11 +1139,29 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
         if (targetIndex < 0)
         {
+            // Empty page space starts a native PDF text-selection drag.
             _selectedMarkupIndex = -1;
             _selectionDragMode = SelectionDragMode.None;
-            DrawSelectionHandles();
-            ReaderStatusText.Text = "No mark selected · Click a highlight or cover to select it";
+            _isTextSelecting = true;
+            _textSelectionPageNumber = _activePageViewport?.PageNumber ?? _currentPage;
+            _textSelectionStart = point;
+            _selectedPdfText = string.Empty;
+            SelectionCanvas.Children.Clear();
+            SelectionCanvas.CaptureMouse();
+            ReaderStatusText.Text = "Drag across selectable PDF text · Ctrl+C to copy";
             e.Handled = true;
+
+            try
+            {
+                await EnsurePageTextCharactersAsync(_textSelectionPageNumber);
+                if (_isTextSelecting && _textSelectionPageNumber == _currentPage)
+                    UpdateTextSelection(Mouse.GetPosition(SelectionCanvas));
+            }
+            catch (Exception ex)
+            {
+                ReaderStatusText.Text = $"Could not read selectable text on this page: {ex.Message}";
+            }
+
             return;
         }
 
@@ -1124,6 +1187,12 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void SelectionCanvas_MouseMove(object sender, MouseEventArgs e)
     {
+        if (_isTextSelecting)
+        {
+            UpdateTextSelection(e.GetPosition(SelectionCanvas));
+            return;
+        }
+
         if (_activeTool != EditorTool.Select ||
             _selectionDragMode == SelectionDragMode.None ||
             _selectionOriginalMarkup == null ||
@@ -1162,6 +1231,17 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void SelectionCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
+        if (_isTextSelecting)
+        {
+            _isTextSelecting = false;
+            SelectionCanvas.ReleaseMouseCapture();
+            ReaderStatusText.Text = string.IsNullOrWhiteSpace(_selectedPdfText)
+                ? "No selectable text in this area · Scanned pages can use Extract Text / OCR"
+                : $"Selected {_selectedPdfText.Length:N0} text characters · Press Ctrl+C to copy";
+            e.Handled = true;
+            return;
+        }
+
         if (_selectionDragMode == SelectionDragMode.None)
             return;
 
@@ -1169,7 +1249,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
         if (_selectionChangedDuringDrag && _selectionSnapshot != null)
         {
-            _undoSnapshots.Push(_selectionSnapshot);
+            PushUndoSnapshot(_selectionSnapshot);
             _isDirty = true;
             DirtyChanged?.Invoke(this, EventArgs.Empty);
             ReaderStatusText.Text = "Layer reshaped · Move or resize again, undo, or save";
@@ -1184,6 +1264,105 @@ public partial class PdfDocumentView : UserControl, IDisposable
         UpdateActionButtons();
         DrawSelectionHandles();
         e.Handled = true;
+    }
+
+    private async Task<IReadOnlyList<PdfTextCharacter>> EnsurePageTextCharactersAsync(int pageNumber)
+    {
+        if (_pageTextCharacters.TryGetValue(pageNumber, out var cached))
+            return cached;
+
+        var session = _session ?? throw new InvalidOperationException("No PDF is open.");
+        var characters = await Task.Run(() => session.GetPageCharacters(pageNumber));
+        if (!ReferenceEquals(session, _session))
+            return Array.Empty<PdfTextCharacter>();
+
+        _pageTextCharacters[pageNumber] = characters;
+        return characters;
+    }
+
+    private void UpdateTextSelection(Point current)
+    {
+        if (!_pageTextCharacters.TryGetValue(_textSelectionPageNumber, out var characters))
+            return;
+
+        var left = Math.Min(_textSelectionStart.X, current.X);
+        var top = Math.Min(_textSelectionStart.Y, current.Y);
+        var right = Math.Max(_textSelectionStart.X, current.X);
+        var bottom = Math.Max(_textSelectionStart.Y, current.Y);
+
+        if (right - left < 2 || bottom - top < 2)
+        {
+            _selectedPdfText = string.Empty;
+            SelectionCanvas.Children.Clear();
+            return;
+        }
+
+        var selected = characters
+            .Where(character =>
+                character.Right >= left &&
+                character.Left <= right &&
+                character.Bottom >= top &&
+                character.Top <= bottom)
+            .OrderBy(character => character.Top)
+            .ThenBy(character => character.Left)
+            .ToArray();
+
+        SelectionCanvas.Children.Clear();
+        var selectionFill = new SolidColorBrush(Color.FromArgb(105, 209, 37, 52));
+        selectionFill.Freeze();
+
+        foreach (var character in selected)
+        {
+            var width = Math.Max(1, character.Right - character.Left);
+            var height = Math.Max(1, character.Bottom - character.Top);
+            var highlight = new Rectangle
+            {
+                Width = width,
+                Height = height,
+                Fill = selectionFill,
+                IsHitTestVisible = false
+            };
+            Canvas.SetLeft(highlight, character.Left);
+            Canvas.SetTop(highlight, character.Top);
+            SelectionCanvas.Children.Add(highlight);
+        }
+
+        _selectedPdfText = BuildSelectedPdfText(selected);
+    }
+
+    private static string BuildSelectedPdfText(IReadOnlyList<PdfTextCharacter> characters)
+    {
+        if (characters.Count == 0)
+            return string.Empty;
+
+        var builder = new StringBuilder();
+        PdfTextCharacter? previous = null;
+
+        foreach (var character in characters)
+        {
+            if (previous != null)
+            {
+                var previousHeight = Math.Max(1, previous.Bottom - previous.Top);
+                var currentHeight = Math.Max(1, character.Bottom - character.Top);
+                var lineThreshold = Math.Max(4, Math.Min(previousHeight, currentHeight) * 0.55);
+
+                if (character.Top - previous.Top > lineThreshold)
+                {
+                    builder.AppendLine();
+                }
+                else if (character.Left - previous.Right > Math.Max(3, previousHeight * 0.20) &&
+                         !char.IsWhiteSpace(character.Value) &&
+                         !char.IsWhiteSpace(previous.Value))
+                {
+                    builder.Append(' ');
+                }
+            }
+
+            builder.Append(character.Value);
+            previous = character;
+        }
+
+        return builder.ToString().Trim();
     }
 
     private int FindMarkupAt(Point point)
@@ -1493,7 +1672,19 @@ public partial class PdfDocumentView : UserControl, IDisposable
         UpdateActionButtons();
     }
 
-    private void PushUndoSnapshot() => _undoSnapshots.Push(CloneMarkups());
+    private void PushUndoSnapshot()
+    {
+        _undoSnapshots.Push(CloneMarkups());
+        _redoSnapshots.Clear();
+        UpdateActionButtons();
+    }
+
+    private void PushUndoSnapshot(List<PdfMarkup> snapshot)
+    {
+        _undoSnapshots.Push(snapshot.Select(CloneMarkup).ToList());
+        _redoSnapshots.Clear();
+        UpdateActionButtons();
+    }
 
     private void MarkDocumentDirty()
     {
@@ -1510,6 +1701,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
         if (_undoSnapshots.Count == 0 || _isBusy)
             return;
 
+        _redoSnapshots.Push(CloneMarkups());
         _markups.Clear();
         _markups.AddRange(_undoSnapshots.Pop());
         _selectedMarkupIndex = -1;
@@ -1523,6 +1715,24 @@ public partial class PdfDocumentView : UserControl, IDisposable
         ReaderStatusText.Text = _isDirty
             ? "Last action undone · Earlier unsaved changes remain"
             : "All unsaved annotation changes undone";
+    }
+
+    private void Redo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_redoSnapshots.Count == 0 || _isBusy)
+            return;
+
+        _undoSnapshots.Push(CloneMarkups());
+        _markups.Clear();
+        _markups.AddRange(_redoSnapshots.Pop());
+        _selectedMarkupIndex = -1;
+        _isDirty = _undoSnapshots.Count > 0;
+
+        DrawMarkupsForCurrentPage();
+        DrawSelectionHandles();
+        UpdateActionButtons();
+        DirtyChanged?.Invoke(this, EventArgs.Empty);
+        ReaderStatusText.Text = "Last annotation action redone";
     }
 
     private void Bookmark_Click(object sender, RoutedEventArgs e)
@@ -1777,6 +1987,9 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
             _markups.Clear();
             _undoSnapshots.Clear();
+            _redoSnapshots.Clear();
+            _pageTextCharacters.Clear();
+            _selectedPdfText = string.Empty;
             _selectedMarkupIndex = -1;
             _isDirty = false;
 
@@ -2068,6 +2281,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
         if (changed)
         {
             _selectedMarkupIndex = -1;
+            _selectedPdfText = string.Empty;
+            SelectionCanvas.Children.Clear();
             ThemeManager.RecordLastPage(FilePath, _currentPage);
             UpdateCurrentPageToolbar();
             DrawSelectionHandles();
@@ -2343,10 +2558,12 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void UpdateActionButtons()
     {
-        if (SaveButton == null || UndoButton == null)
+        if (SaveButton == null || UndoButton == null || RedoButton == null)
             return;
 
         UndoButton.IsEnabled = !_isBusy && _undoSnapshots.Count > 0;
+        RedoButton.IsEnabled = !_isBusy && _redoSnapshots.Count > 0;
+        TextExtractionButton.IsEnabled = !_isBusy && _session != null;
         SaveButton.IsEnabled = !_isBusy && _isDirty && _markups.Count > 0;
         SaveDirtyDot.Visibility = _isDirty ? Visibility.Visible : Visibility.Collapsed;
         SaveAsButton.IsEnabled = !_isBusy;
