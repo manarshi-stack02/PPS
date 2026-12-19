@@ -1719,8 +1719,18 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void CloseTextExtractionPanel_Click(object sender, RoutedEventArgs e)
     {
+        Interlocked.Increment(ref _textExtractionRunId);
         _textExtractionCancellation?.Cancel();
+        TextExtractionProgressBar.IsIndeterminate = false;
+        TextExtractionProgressBar.Visibility = Visibility.Collapsed;
         TextExtractionPanel.Visibility = Visibility.Collapsed;
+    }
+
+    private void CancelExtraction_Click(object sender, RoutedEventArgs e)
+    {
+        _textExtractionCancellation?.Cancel();
+        CancelExtractionButton.IsEnabled = false;
+        TextExtractionStatusText.Text = "Cancelling OCR operation...";
     }
 
     private async void RunExtraction_Click(object sender, RoutedEventArgs e)
@@ -1748,9 +1758,12 @@ public partial class PdfDocumentView : UserControl, IDisposable
         if (_session == null || _isBusy)
             return;
 
+        var session = _session;
+        var sourcePath = FilePath;
         var requestedPages = ExtractionScopeComboBox.SelectedIndex == 1
-            ? Enumerable.Range(1, _session.PageCount).ToArray()
+            ? Enumerable.Range(1, session.PageCount).ToArray()
             : new[] { _currentPage };
+        var runId = Interlocked.Increment(ref _textExtractionRunId);
 
         _textExtractionCancellation?.Cancel();
         var cancellation = new CancellationTokenSource();
@@ -1759,20 +1772,33 @@ public partial class PdfDocumentView : UserControl, IDisposable
         TextExtractionPanel.Visibility = Visibility.Visible;
         TextExtractionTextBox.Clear();
         TextExtractionProgressBar.Value = 0;
+        TextExtractionProgressBar.IsIndeterminate = false;
         TextExtractionProgressBar.Visibility = Visibility.Visible;
         TextExtractionStatusText.Text = forceOcr
             ? "Running local OCR at 300 DPI..."
             : "Checking embedded PDF text...";
+        CancelExtractionButton.Visibility = Visibility.Visible;
+        CancelExtractionButton.IsEnabled = true;
         RunExtractionButtonState(false);
 
         var progress = new Progress<PdfTextExtractionProgress>(update =>
         {
-            if (cancellation.IsCancellationRequested)
+            if (cancellation.IsCancellationRequested ||
+                runId != Volatile.Read(ref _textExtractionRunId))
                 return;
 
-            TextExtractionProgressBar.Value = update.TotalPages == 0
-                ? 0
-                : update.CompletedPages * 100.0 / update.TotalPages;
+            var inOcrStage =
+                update.Stage.StartsWith("Rendering page", StringComparison.OrdinalIgnoreCase) ||
+                update.Stage.StartsWith("Running Windows OCR", StringComparison.OrdinalIgnoreCase);
+
+            TextExtractionProgressBar.IsIndeterminate = inOcrStage;
+            if (!inOcrStage)
+            {
+                TextExtractionProgressBar.Value = update.TotalPages == 0
+                    ? 0
+                    : update.CompletedPages * 100.0 / update.TotalPages;
+            }
+
             TextExtractionStatusText.Text = update.Stage;
         });
 
@@ -1780,7 +1806,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
         {
             var result = await Task.Run(
                 () => _textExtractionService.ExtractPagesAsync(
-                    FilePath,
+                    sourcePath,
                     requestedPages,
                     forceOcr,
                     progress,
@@ -1788,7 +1814,11 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 cancellation.Token);
 
             cancellation.Token.ThrowIfCancellationRequested();
+            if (runId != Volatile.Read(ref _textExtractionRunId))
+                return;
+
             TextExtractionTextBox.Text = result.Text;
+            TextExtractionProgressBar.IsIndeterminate = false;
             TextExtractionProgressBar.Value = 100;
             TextExtractionStatusText.Text =
                 $"Complete · {result.NativePages} native · {result.OcrPages} OCR · {result.TotalPages} page(s) · Offline";
@@ -1798,16 +1828,23 @@ public partial class PdfDocumentView : UserControl, IDisposable
         }
         catch (OperationCanceledException)
         {
-            TextExtractionStatusText.Text = "Extraction cancelled.";
+            if (runId == Volatile.Read(ref _textExtractionRunId))
+                TextExtractionStatusText.Text = "Extraction cancelled.";
         }
         catch (Exception ex)
         {
-            TextExtractionStatusText.Text = ex.Message;
+            if (runId == Volatile.Read(ref _textExtractionRunId))
+                TextExtractionStatusText.Text = ex.Message;
         }
         finally
         {
-            TextExtractionProgressBar.Visibility = Visibility.Collapsed;
-            RunExtractionButtonState(true);
+            if (runId == Volatile.Read(ref _textExtractionRunId))
+            {
+                TextExtractionProgressBar.IsIndeterminate = false;
+                TextExtractionProgressBar.Visibility = Visibility.Collapsed;
+                CancelExtractionButton.Visibility = Visibility.Collapsed;
+                RunExtractionButtonState(true);
+            }
 
             if (ReferenceEquals(_textExtractionCancellation, cancellation))
                 _textExtractionCancellation = null;
@@ -1818,9 +1855,12 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private void RunExtractionButtonState(bool enabled)
     {
+        RunExtractionButton.IsEnabled = enabled;
+        ForceOcrButton.IsEnabled = enabled;
         CopyExtractedTextButton.IsEnabled = enabled;
-        TextExtractionTextBox.IsEnabled = enabled;
+        TextExtractionTextBox.IsEnabled = true;
         ExtractionScopeComboBox.IsEnabled = enabled;
+        CancelExtractionButton.IsEnabled = !enabled;
     }
 
     private async void CopyExtractedText_Click(object sender, RoutedEventArgs e)
