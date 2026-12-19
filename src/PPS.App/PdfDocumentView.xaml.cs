@@ -256,8 +256,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
     private async Task RunDocumentSearchAsync(string query)
     {
         _searchCancellation?.Cancel();
-        var cancellation = new CancellationTokenSource();
-        _searchCancellation = cancellation;
+        _searchCancellation = null;
         var runId = Interlocked.Increment(ref _searchRunId);
 
         if (string.IsNullOrWhiteSpace(query) || _session == null)
@@ -269,6 +268,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
             return;
         }
 
+        var cancellation = new CancellationTokenSource();
+        _searchCancellation = cancellation;
         SearchMatchCountText.Text = "Searching…";
 
         try
