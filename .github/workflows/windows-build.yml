@@ -122,10 +122,10 @@ jobs:
           Remove-Item $pdfPath -Force -ErrorAction SilentlyContinue
           Write-Host "PPS started and opened the supplied PDF directly in its reader tab."
 
-      # Avoid filling the repository artifact quota with every pull-request build.
-      # Portable packages are retained for main/manual validation and release builds only.
+      # The portable app is much larger than the installer. Keep it on main pushes only;
+      # manual workflow_dispatch builds upload the installer package only.
       - name: Upload PPS Windows application
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: PPS-Windows-x64
@@ -151,8 +151,10 @@ jobs:
             exit $LASTEXITCODE
           }
 
+      # PRs validate the installer build without consuming artifact quota.
+      # Manual runs and main pushes can publish the smaller installer package.
       - name: Upload PPS installer
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: PPS-Setup-x64
