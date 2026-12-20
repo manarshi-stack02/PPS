@@ -2,7 +2,9 @@ name: PPS Windows Build
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - fix/pps-viewer-ux-page-bookmarks
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -122,10 +124,10 @@ jobs:
           Remove-Item $pdfPath -Force -ErrorAction SilentlyContinue
           Write-Host "PPS started and opened the supplied PDF directly in its reader tab."
 
-      # The portable app is much larger than the installer. Keep it on main pushes only;
-      # manual workflow_dispatch builds upload the installer package only.
+      # The portable app is much larger than the installer. Upload it only on main pushes.
+      # Feature-branch pushes and manual workflow_dispatch builds publish the installer only.
       - name: Upload PPS Windows application
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: PPS-Windows-x64
