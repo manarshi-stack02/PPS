@@ -55,6 +55,10 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\PPS.App
 Root: HKLM; Subkey: "Software\Classes\pdf_auto_file"; Flags: deletekey
 Root: HKLM; Subkey: "Software\Classes\Applications\PPS.App.exe"; Flags: deletekey
 Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\PPS.App.exe"; Flags: deletekey
+; Remove the incorrect per-user Capabilities location created by older installers.
+Root: HKCU; Subkey: "Software\Classes\PPS.PDF\Capabilities"; Flags: deletekey
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "{#MyAppName}"; Flags: deletevalue
+
 
 ; ---------------------------------------------------------------------------
 ; Current application registration (all users).
