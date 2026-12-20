@@ -162,4 +162,4 @@ jobs:
           name: PPS-Setup-x64
           path: artifacts/installer/PPS-Setup-x64.exe
           if-no-files-found: error
-          retention-days: 5
+          retention-days: 3
