@@ -122,13 +122,16 @@ jobs:
           Remove-Item $pdfPath -Force -ErrorAction SilentlyContinue
           Write-Host "PPS started and opened the supplied PDF directly in its reader tab."
 
+      # Avoid filling the repository artifact quota with every pull-request build.
+      # Portable packages are retained for main/manual validation and release builds only.
       - name: Upload PPS Windows application
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: PPS-Windows-x64
           path: artifacts/PPS-win-x64/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 5
 
       - name: Install Inno Setup
         shell: pwsh
@@ -149,9 +152,10 @@ jobs:
           }
 
       - name: Upload PPS installer
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: PPS-Setup-x64
           path: artifacts/installer/PPS-Setup-x64.exe
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 5
