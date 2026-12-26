@@ -177,7 +177,8 @@ public partial class PdfPageOrganizerWindow : Window
 
     private async Task RenderVisibleThumbnailsAsync()
     {
-        if (_renderingVisibleThumbnails || _previewSession is null || _isBusy ||
+        var session = _previewSession;
+        if (_renderingVisibleThumbnails || session is null || _isBusy ||
             !IsLoaded || _pages.Count == 0)
         {
             return;
@@ -187,6 +188,9 @@ public partial class PdfPageOrganizerWindow : Window
         await Task.Yield();
         try
         {
+            if (!ReferenceEquals(session, _previewSession) || _isBusy)
+                return;
+
             PageListBox.UpdateLayout();
             var viewportHeight = ThumbnailScrollViewer.ViewportHeight;
 
@@ -214,7 +218,7 @@ public partial class PdfPageOrganizerWindow : Window
                 if (bounds.Bottom < 0 || bounds.Top > viewportHeight)
                     continue;
 
-                _ = RenderThumbnailAsync(item, _previewSession);
+                _ = RenderThumbnailAsync(item, session);
             }
         }
         finally

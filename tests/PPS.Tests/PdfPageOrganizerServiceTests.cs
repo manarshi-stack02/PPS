@@ -26,11 +26,13 @@ public sealed class PdfPageOrganizerServiceTests
             Assert.Equal(new[] { 100d, 110d, 200d, 210d },
                 ReadPageWidths(merged));
 
-            // Both source paths can be replaced after the operation has completed.
-            File.Copy(first, first + ".copy", overwrite: true);
-            File.Delete(first + ".copy");
-            File.Copy(second, second + ".copy", overwrite: true);
-            File.Delete(second + ".copy");
+            // Both source paths can be renamed after the operation has completed.
+            var firstMoved = first + ".moved";
+            var secondMoved = second + ".moved";
+            File.Move(first, firstMoved);
+            File.Move(firstMoved, first);
+            File.Move(second, secondMoved);
+            File.Move(secondMoved, second);
         }
         finally
         {
