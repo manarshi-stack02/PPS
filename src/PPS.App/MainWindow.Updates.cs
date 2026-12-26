@@ -160,7 +160,6 @@ public partial class MainWindow
             // The existing close handler asks about unsaved PDFs. If the user
             // declines, do not launch the installer.
             _updateDownloadCancellation = null;
-            cancellation.Dispose();
             Close();
 
             if (IsVisible)
@@ -184,6 +183,7 @@ public partial class MainWindow
             UpdateNowButton.Visibility = Visibility.Visible;
             UpdateNowButton.IsEnabled = true;
             LaterUpdateButton.Content = "Later";
+            LaterUpdateButton.IsEnabled = true;
         }
         catch (Exception exception)
         {
