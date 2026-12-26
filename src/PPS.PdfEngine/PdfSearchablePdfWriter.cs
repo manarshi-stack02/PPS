@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using PdfSharp.Drawing;
+using PdfSharp.Fonts;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
 
@@ -50,6 +51,19 @@ public static class PdfSearchablePdfWriter
             throw new FileNotFoundException("The source PDF could not be found.", inputPath);
 
         ArgumentNullException.ThrowIfNull(searchablePages);
+
+        // PDFsharp's Core build disables platform font lookup by default.
+        // This application targets Windows 11; opt into the supported Windows
+        // font resolver before opening documents or creating the first XFont.
+        // The setter accepts repeated calls with the same value, which keeps
+        // concurrent OCR export operations safe under PDFsharp's own lock.
+        if (!OperatingSystem.IsWindows())
+        {
+            throw new PlatformNotSupportedException(
+                "Searchable PDF export requires the Windows system font resolver. Run PPS on Windows.");
+        }
+
+        GlobalFontSettings.UseWindowsFontsUnderWindows = true;
 
         var sourceFullPath = Path.GetFullPath(inputPath);
         var destinationFullPath = Path.GetFullPath(outputPath);
