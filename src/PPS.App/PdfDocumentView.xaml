@@ -637,6 +637,48 @@
             </Border>
         </Border>
 
+        <!-- Dismissible scanned-page prompt. All brushes resolve from the active PPS theme. -->
+        <Border x:Name="ScannedPdfBanner"
+                Grid.Row="2"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                MaxWidth="700"
+                Margin="16,12,16,0"
+                Padding="12,9"
+                CornerRadius="9"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="1"
+                Panel.ZIndex="60"
+                Visibility="Collapsed"
+                Effect="{DynamicResource PdfPageShadowEffect}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="This looks like a scanned PDF. Run Offline OCR?"
+                           FontSize="11"
+                           VerticalAlignment="Center"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                <Button Grid.Column="1"
+                        Content="Run Offline OCR"
+                        Margin="12,0,6,0"
+                        Padding="10,5"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Click="ScannedPdfBannerOcr_Click"/>
+                <Button Grid.Column="2"
+                        Content="×"
+                        Width="28"
+                        Padding="0"
+                        Style="{StaticResource IconButtonStyle}"
+                        ToolTip="Dismiss this scanned-page suggestion"
+                        Click="DismissScannedPdfBanner_Click"/>
+            </Grid>
+        </Border>
+
         <!-- Offline text extraction / OCR panel. It overlays the page area without resizing it. -->
         <Border x:Name="TextExtractionPanel"
                 Grid.Row="2"
@@ -750,29 +792,51 @@
                          CaretBrush="{DynamicResource AccentHoverBrush}"
                          SpellCheck.IsEnabled="False"/>
 
-                <Grid Grid.Row="4" Margin="0,10,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" Margin="0,0,5,0">
-                        <Button x:Name="CopyExtractedTextButton"
-                                Content="Copy Text"
-                                Style="{StaticResource PrimaryButtonStyle}"
-                                Click="CopyExtractedText_Click"/>
-                        <Button x:Name="ForceOcrButton"
-                                Content="Force OCR"
-                                Margin="0,7,0,0"
+                <StackPanel Grid.Row="4" Margin="0,10,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,5,0">
+                            <Button x:Name="CopyExtractedTextButton"
+                                    Content="Copy Text"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Click="CopyExtractedText_Click"/>
+                            <Button x:Name="ForceOcrButton"
+                                    Content="Force OCR"
+                                    Margin="0,7,0,0"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Click="ForceOcr_Click"
+                                    ToolTip="Ignore embedded text and run local OCR"/>
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Content="Export .txt"
+                                Margin="5,0,0,0"
                                 Style="{StaticResource SecondaryButtonStyle}"
-                                Click="ForceOcr_Click"
-                                ToolTip="Ignore embedded text and run local OCR"/>
-                    </StackPanel>
-                    <Button Grid.Column="1"
-                            Content="Export .txt"
-                            Margin="5,0,0,0"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="ExportExtractedText_Click"/>
-                </Grid>
+                                Click="ExportExtractedText_Click"/>
+                    </Grid>
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="OcrCurrentPageCopyButton"
+                                Grid.Column="0"
+                                Content="OCR Current Page"
+                                Margin="0,0,5,0"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="OcrCurrentPageCopy_Click"
+                                ToolTip="Run offline OCR on the current page and copy the recognised text"/>
+                        <Button x:Name="MakeSearchablePdfButton"
+                                Grid.Column="1"
+                                Content="Make Searchable PDF"
+                                Margin="5,0,0,0"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="MakeSearchablePdf_Click"
+                                ToolTip="OCR scanned pages and save a separate searchable PDF copy"/>
+                    </Grid>
+                </StackPanel>
             </Grid>
         </Border>
 

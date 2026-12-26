@@ -28,6 +28,11 @@ namespace PPS.App;
 
 public partial class PdfDocumentView
 {
+    private readonly WindowsOcrService _windowsOcrService = new();
+    private readonly HashSet<int> _dismissedScannedBannerPages = [];
+    private int _scannedBannerCheckGeneration;
+    private int _lastScannedBannerPage;
+
     public void FocusSearch()
     {
         if (_session == null || _isDisposed)
@@ -801,22 +806,25 @@ public partial class PdfDocumentView
     }
 
 
-    private async Task RunTextExtractionAsync(bool forceOcr)
+    private async Task RunTextExtractionAsync(
+        bool forceOcr,
+        IReadOnlyList<int>? pageNumbersOverride = null,
+        bool copyToClipboard = false)
     {
         if (_session == null || _isBusy)
             return;
 
-        if (ExtractionScopeComboBox.SelectedIndex == 2)
+        if (pageNumbersOverride is null && ExtractionScopeComboBox.SelectedIndex == 2)
         {
             BeginAreaSelection();
             return;
         }
 
         var session = _session;
-        var sourcePath = FilePath;
-        var requestedPages = ExtractionScopeComboBox.SelectedIndex == 1
-            ? Enumerable.Range(1, session.PageCount).ToArray()
-            : new[] { _currentPage };
+        var requestedPages = pageNumbersOverride ??
+            (ExtractionScopeComboBox.SelectedIndex == 1
+                ? Enumerable.Range(1, session.PageCount).ToArray()
+                : new[] { _currentPage });
         var runId = Interlocked.Increment(ref _textExtractionRunId);
 
         _textExtractionCancellation?.Cancel();
@@ -829,7 +837,7 @@ public partial class PdfDocumentView
         TextExtractionProgressBar.IsIndeterminate = false;
         TextExtractionProgressBar.Visibility = Visibility.Visible;
         TextExtractionStatusText.Text = forceOcr
-            ? "Running local OCR at 300 DPI..."
+            ? "Running Windows Offline OCR at up to 300 DPI..."
             : "Checking embedded PDF text...";
         CancelExtractionButton.Visibility = Visibility.Visible;
         CancelExtractionButton.IsEnabled = true;
@@ -839,32 +847,28 @@ public partial class PdfDocumentView
         {
             if (cancellation.IsCancellationRequested ||
                 runId != Volatile.Read(ref _textExtractionRunId))
-                return;
-
-            var inOcrStage =
-                update.Stage.StartsWith("Rendering page", StringComparison.OrdinalIgnoreCase) ||
-                update.Stage.StartsWith("Running Windows OCR", StringComparison.OrdinalIgnoreCase);
-
-            TextExtractionProgressBar.IsIndeterminate = inOcrStage;
-            if (!inOcrStage)
             {
-                TextExtractionProgressBar.Value = update.TotalPages == 0
-                    ? 0
-                    : update.CompletedPages * 100.0 / update.TotalPages;
+                return;
             }
 
+            var inOcrStage =
+                update.Stage.StartsWith("Windows Offline OCR", StringComparison.OrdinalIgnoreCase) ||
+                update.Stage.StartsWith("Rendering page", StringComparison.OrdinalIgnoreCase);
+
+            TextExtractionProgressBar.IsIndeterminate = false;
+            TextExtractionProgressBar.Value = update.TotalPages == 0
+                ? 0
+                : Math.Clamp(update.CompletedPages * 100.0 / update.TotalPages, 0, 100);
             TextExtractionStatusText.Text = update.Stage;
         });
 
         try
         {
-            var result = await Task.Run(
-                () => _textExtractionService.ExtractPagesAsync(
-                    sourcePath,
-                    requestedPages,
-                    forceOcr,
-                    progress,
-                    cancellation.Token),
+            var result = await _textExtractionService.ExtractPagesAsync(
+                session,
+                requestedPages,
+                forceOcr,
+                progress,
                 cancellation.Token);
 
             cancellation.Token.ThrowIfCancellationRequested();
@@ -879,16 +883,29 @@ public partial class PdfDocumentView
 
             if (string.IsNullOrWhiteSpace(result.Text))
                 TextExtractionStatusText.Text += " · No readable text found";
+
+            if (copyToClipboard && !string.IsNullOrWhiteSpace(result.Text))
+            {
+                try
+                {
+                    Clipboard.SetText(result.Text);
+                    TextExtractionStatusText.Text += " · Copied to clipboard";
+                }
+                catch (Exception clipboardException)
+                {
+                    TextExtractionStatusText.Text += $" · Could not copy: {clipboardException.Message}";
+                }
+            }
         }
         catch (OperationCanceledException)
         {
             if (runId == Volatile.Read(ref _textExtractionRunId))
                 TextExtractionStatusText.Text = "Extraction cancelled.";
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
             if (runId == Volatile.Read(ref _textExtractionRunId))
-                TextExtractionStatusText.Text = ex.Message;
+                TextExtractionStatusText.Text = exception.Message;
         }
         finally
         {
@@ -913,9 +930,242 @@ public partial class PdfDocumentView
         RunExtractionButton.IsEnabled = enabled;
         ForceOcrButton.IsEnabled = enabled;
         CopyExtractedTextButton.IsEnabled = enabled;
+        OcrCurrentPageCopyButton.IsEnabled = enabled;
+        MakeSearchablePdfButton.IsEnabled = enabled;
         TextExtractionTextBox.IsEnabled = true;
         ExtractionScopeComboBox.IsEnabled = enabled;
         CancelExtractionButton.IsEnabled = !enabled;
+    }
+
+
+    private async void OcrCurrentPageCopy_Click(object sender, RoutedEventArgs e)
+    {
+        await RunTextExtractionAsync(
+            forceOcr: true,
+            pageNumbersOverride: new[] { _currentPage },
+            copyToClipboard: true);
+    }
+
+
+    private async void ScannedPdfBannerOcr_Click(object sender, RoutedEventArgs e)
+    {
+        await RunTextExtractionAsync(
+            forceOcr: true,
+            pageNumbersOverride: new[] { _currentPage });
+    }
+
+
+    private void DismissScannedPdfBanner_Click(object sender, RoutedEventArgs e)
+    {
+        _dismissedScannedBannerPages.Add(_currentPage);
+        ScannedPdfBanner.Visibility = Visibility.Collapsed;
+    }
+
+
+    private void ScheduleScannedPdfBannerCheck(int pageNumber)
+    {
+        var session = _session;
+        if (session is null || _isDisposed || pageNumber < 1 || pageNumber > session.PageCount)
+        {
+            ScannedPdfBanner.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (_lastScannedBannerPage == pageNumber)
+            return;
+
+        _lastScannedBannerPage = pageNumber;
+        var generation = Interlocked.Increment(ref _scannedBannerCheckGeneration);
+
+        if (_dismissedScannedBannerPages.Contains(pageNumber))
+        {
+            ScannedPdfBanner.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _ = CheckScannedPdfPageAsync(session, pageNumber, generation);
+    }
+
+
+    private async Task CheckScannedPdfPageAsync(
+        PdfDocumentSession session,
+        int pageNumber,
+        int generation)
+    {
+        try
+        {
+            var hasNativeText = await Task.Run(
+                () => PdfTextExtractionService.ContainsUsefulSelectableText(session.GetPageText(pageNumber)));
+
+            if (_isDisposed ||
+                generation != Volatile.Read(ref _scannedBannerCheckGeneration) ||
+                !ReferenceEquals(session, _session) ||
+                _currentPage != pageNumber)
+            {
+                return;
+            }
+
+            ScannedPdfBanner.Visibility =
+                !hasNativeText && !_dismissedScannedBannerPages.Contains(pageNumber)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+        }
+        catch (ObjectDisposedException)
+        {
+            // The document was closed while the background text check was running.
+        }
+        catch
+        {
+            if (generation == Volatile.Read(ref _scannedBannerCheckGeneration))
+                ScannedPdfBanner.Visibility = Visibility.Collapsed;
+        }
+    }
+
+
+    private async void MakeSearchablePdf_Click(object sender, RoutedEventArgs e)
+    {
+        var session = _session;
+        if (session is null || _isBusy)
+            return;
+
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Make Searchable PDF · Save Copy",
+            FileName = Path.GetFileNameWithoutExtension(FilePath) + "-searchable.pdf",
+            InitialDirectory = Path.GetDirectoryName(FilePath),
+            Filter = "PDF documents (*.pdf)|*.pdf",
+            DefaultExt = ".pdf",
+            AddExtension = true,
+            OverwritePrompt = ThemeManager.ConfirmBeforeOverwrite,
+            CheckPathExists = true
+        };
+
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true)
+            return;
+
+        var destination = Path.GetFullPath(dialog.FileName);
+        if (string.Equals(destination, Path.GetFullPath(FilePath), StringComparison.OrdinalIgnoreCase))
+        {
+            TextExtractionStatusText.Text = "Searchable PDF export always saves a separate copy. Choose another file name.";
+            return;
+        }
+
+        var runId = Interlocked.Increment(ref _textExtractionRunId);
+        _textExtractionCancellation?.Cancel();
+        var cancellation = new CancellationTokenSource();
+        _textExtractionCancellation = cancellation;
+
+        TextExtractionPanel.Visibility = Visibility.Visible;
+        TextExtractionProgressBar.Value = 0;
+        TextExtractionProgressBar.IsIndeterminate = true;
+        TextExtractionProgressBar.Visibility = Visibility.Visible;
+        CancelExtractionButton.Visibility = Visibility.Visible;
+        CancelExtractionButton.IsEnabled = true;
+        RunExtractionButtonState(false);
+        TextExtractionStatusText.Text = "Checking pages for embedded text...";
+
+        try
+        {
+            var pageNumbers = await Task.Run(() =>
+            {
+                var scanned = new List<int>();
+                for (var page = 1; page <= session.PageCount; page++)
+                {
+                    cancellation.Token.ThrowIfCancellationRequested();
+                    var text = session.GetPageText(page);
+                    if (!PdfTextExtractionService.ContainsUsefulSelectableText(text))
+                        scanned.Add(page);
+                }
+
+                return scanned;
+            }, cancellation.Token);
+
+            cancellation.Token.ThrowIfCancellationRequested();
+
+            IReadOnlyList<PdfOcrPageResult> recognisedPages = Array.Empty<PdfOcrPageResult>();
+            if (pageNumbers.Count > 0)
+            {
+                TextExtractionProgressBar.IsIndeterminate = false;
+                TextExtractionStatusText.Text = $"Preparing offline OCR · {pageNumbers.Count} scanned page(s)...";
+
+                var progress = new Progress<(int currentPage, int totalPages)>(update =>
+                {
+                    if (cancellation.IsCancellationRequested ||
+                        runId != Volatile.Read(ref _textExtractionRunId))
+                    {
+                        return;
+                    }
+
+                    TextExtractionProgressBar.Value = update.totalPages == 0
+                        ? 0
+                        : update.currentPage * 100.0 / update.totalPages;
+                    TextExtractionStatusText.Text =
+                        $"Offline OCR · scanned page {update.currentPage} of {update.totalPages}";
+                });
+
+                var ocrDocument = await _windowsOcrService.RecognizePagesAsync(
+                    session,
+                    pageNumbers,
+                    progress,
+                    cancellation.Token);
+                recognisedPages = ocrDocument.Pages;
+            }
+
+            cancellation.Token.ThrowIfCancellationRequested();
+            TextExtractionStatusText.Text = "Writing invisible searchable text layer...";
+            TextExtractionProgressBar.IsIndeterminate = true;
+
+            var searchablePages = recognisedPages
+                .Select(page => new PdfSearchablePageText(
+                    page.PageNumber,
+                    page.Words.Select(word => new PdfSearchableWord(
+                        word.Text,
+                        word.Left,
+                        word.Top,
+                        word.Width,
+                        word.Height)).ToArray(),
+                    page.RotationDegrees))
+                .ToArray();
+
+            await Task.Run(
+                () => session.SaveSearchableCopy(destination, searchablePages),
+                cancellation.Token);
+
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (runId != Volatile.Read(ref _textExtractionRunId))
+                return;
+
+            TextExtractionProgressBar.IsIndeterminate = false;
+            TextExtractionProgressBar.Value = 100;
+            TextExtractionStatusText.Text = pageNumbers.Count == 0
+                ? $"No scanned pages detected · searchable copy saved · {Path.GetFileName(destination)}"
+                : $"Searchable PDF saved · {recognisedPages.Count} scanned page(s) OCR'd · {Path.GetFileName(destination)}";
+        }
+        catch (OperationCanceledException)
+        {
+            if (runId == Volatile.Read(ref _textExtractionRunId))
+                TextExtractionStatusText.Text = "Searchable PDF creation cancelled.";
+        }
+        catch (Exception exception)
+        {
+            if (runId == Volatile.Read(ref _textExtractionRunId))
+                TextExtractionStatusText.Text = exception.Message;
+        }
+        finally
+        {
+            if (runId == Volatile.Read(ref _textExtractionRunId))
+            {
+                TextExtractionProgressBar.IsIndeterminate = false;
+                TextExtractionProgressBar.Visibility = Visibility.Collapsed;
+                CancelExtractionButton.Visibility = Visibility.Collapsed;
+                RunExtractionButtonState(true);
+            }
+
+            if (ReferenceEquals(_textExtractionCancellation, cancellation))
+                _textExtractionCancellation = null;
+
+            cancellation.Dispose();
+        }
     }
 
 

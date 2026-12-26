@@ -496,6 +496,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
         _isTextSelecting = false;
         _scrollAnimationVersion++;
         _renderGeneration++;
+        Interlocked.Increment(ref _scannedBannerCheckGeneration);
+        ScannedPdfBanner.Visibility = Visibility.Collapsed;
     }
 
     // ---------------------------------------------------------------------

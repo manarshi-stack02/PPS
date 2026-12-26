@@ -878,6 +878,7 @@ public partial class PdfDocumentView
         NextPageButton.IsEnabled = !_isBusy && _currentPage < PageCount;
         ZoomText.Text = $"{(_session?.Zoom ?? 1.0):P0}";
         UpdatePageBookmarkButton();
+        ScheduleScannedPdfBannerCheck(_currentPage);
     }
 
 
