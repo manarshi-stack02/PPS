@@ -37,7 +37,8 @@ public sealed class PdfPageOrganizerService
     public Task MergeAsync(
         IReadOnlyList<string> inputPaths,
         string outputPath,
-        string? password = null)
+        string? password = null,
+        IReadOnlyDictionary<string, string>? inputPasswords = null)
     {
         ArgumentNullException.ThrowIfNull(inputPaths);
         if (inputPaths.Count < 2)
@@ -51,7 +52,10 @@ public sealed class PdfPageOrganizerService
             using var output = new PdfDocument();
             foreach (var path in paths)
             {
-                using var input = OpenForImport(path, password);
+                var sourcePassword = inputPasswords is not null && inputPasswords.TryGetValue(path, out var specificPassword)
+                    ? specificPassword
+                    : password;
+                using var input = OpenForImport(path, sourcePassword);
                 for (var pageIndex = 0; pageIndex < input.Document.Pages.Count; pageIndex++)
                     output.AddPage(input.Document.Pages[pageIndex]);
             }

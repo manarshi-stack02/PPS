@@ -743,23 +743,49 @@
                         </Grid>
 
                         <Grid x:Name="OrganisePage" Visibility="Collapsed">
-<Grid Margin="30" Background="{DynamicResource WindowBackgroundBrush}">
-    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="600">
-        <TextBlock Text="Organise Pages"
-                   FontSize="26"
-                   FontWeight="Bold"
-                   Foreground="{DynamicResource TextPrimaryBrush}"
-                   HorizontalAlignment="Center"/>
-        <TextBlock Text="Page thumbnails, rotate, reorder, delete, extract and merge tools are being built on the same document-tab foundation. Open a PDF and use the reader navigation while this module is being completed."
-                   TextWrapping="Wrap"
-                   TextAlignment="Center"
-                   Margin="0,12,0,0"
-                   FontSize="13"
-                   Foreground="{DynamicResource TextSecondaryBrush}"/>
-    </StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="34,28,34,34" MaxWidth="980" HorizontalAlignment="Left">
+            <TextBlock Text="Page Organiser &amp; PDF Tools"
+                       FontSize="27"
+                       FontWeight="Bold"
+                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+            <TextBlock Text="Reorder, rotate, delete, extract, split and merge PDF pages. Changes are staged in a temporary working copy until you save."
+                       Margin="0,6,0,22"
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+            <Border Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="20">
+                <StackPanel>
+                    <TextBlock Text="PAGE ORGANISER"
+                               FontSize="10"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource AccentBrush}"/>
+                    <TextBlock Text="Open a PDF to see a responsive page-thumbnail grid. Select multiple pages with Ctrl or Shift, drag pages to change their order, and use the page tools to prepare a new PDF."
+                               Margin="0,9,0,16"
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <Button Content="Open Page Organiser..."
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            HorizontalAlignment="Left"
+                            MinWidth="190"
+                            Click="OpenPageOrganizer_Click"/>
+                    <TextBlock Text="Large documents load their low-resolution thumbnails as you scroll. The original PDF is not changed until Save is selected."
+                               Margin="0,15,0,0"
+                               FontSize="10"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
 </Grid>
-                        </Grid>
 
+                        
                         <Grid x:Name="SignProtectPage" Visibility="Collapsed">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="34,28,34,34" MaxWidth="980" HorizontalAlignment="Left">

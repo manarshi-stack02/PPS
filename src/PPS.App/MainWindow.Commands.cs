@@ -80,7 +80,58 @@ public partial class MainWindow
 
     private void Bookmarks_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Bookmarks");
 
-    private void OrganisePages_Click(object sender, RoutedEventArgs e) => ShowWorkspacePage("Organise Pages");
+    private void OrganisePages_Click(object sender, RoutedEventArgs e)
+    {
+        ShowWorkspacePage("Organise Pages");
+        OpenPageOrganizer();
+    }
+
+    private void OpenPageOrganizer_Click(object sender, RoutedEventArgs e)
+    {
+        OpenPageOrganizer();
+    }
+
+    private void OpenPageOrganizer()
+    {
+        var existingTab = DocumentTabs.SelectedItem as TabItem ?? GetMostRecentlyOpenedDocumentTab();
+        var existingView = existingTab?.Content as PdfDocumentView;
+        string documentPath;
+
+        if (existingView is not null)
+        {
+            if (existingView.IsDirty)
+            {
+                StudioDialogService.ShowToast(this,
+                    "Save the open PDF's unsaved annotations or form edits before opening Page Organiser.",
+                    StudioNotificationKind.Warning);
+                return;
+            }
+
+            documentPath = existingView.FilePath;
+            if (existingTab is not null)
+                CloseDocumentTab(existingTab);
+        }
+        else
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "Choose a PDF to organise",
+                Filter = "PDF documents (*.pdf)|*.pdf",
+                CheckFileExists = true,
+                Multiselect = false
+            };
+            if (dialog.ShowDialog(this) != true)
+                return;
+
+            documentPath = dialog.FileName;
+        }
+
+        var organiser = new PdfPageOrganizerWindow(documentPath) { Owner = this };
+        organiser.ShowDialog();
+
+        if (File.Exists(organiser.CurrentDocumentPath))
+            OpenPdfInTab(organiser.CurrentDocumentPath);
+    }
 
     private async void SignProtect_Click(object sender, RoutedEventArgs e)
     {
@@ -546,6 +597,7 @@ public partial class MainWindow
     private void ManagePagesCard_Click(object sender, MouseButtonEventArgs e)
     {
         ShowWorkspacePage("Organise Pages");
+        OpenPageOrganizer();
         e.Handled = true;
     }
 

@@ -100,7 +100,7 @@ public sealed class PdfPageOrganizerServiceTests
                 pageCounts.Add(split.Pages.Count);
             }
 
-            Assert.Equal(new[] { 1, 2, 1 }, pageCounts.OrderByDescending(x => x));
+            Assert.Equal(new[] { 2, 1, 1 }, pageCounts.OrderByDescending(x => x));
         }
         finally
         {
