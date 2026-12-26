@@ -30,6 +30,8 @@
                             </Track>
                         </Border>
                     </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style TargetType="{x:Type Expander}">
