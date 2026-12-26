@@ -1,215 +1,183 @@
 ================================================================================
-PPS - PERSONAL PDF STUDIO
-TERMS AND CONDITIONS & END-USER LICENCE AGREEMENT (EULA)
+END-USER LICENCE AGREEMENT (EULA) AND TERMS OF USE
+PPS — PERSONAL PDF STUDIO
 ================================================================================
 
-Application:      PPS - Personal PDF Studio
-Document Version: 1.0
-Effective Date:   December 19, 2026
-Governing Law:    India (Courts of Kolkata, West Bengal)
+Effective Date:    December 27, 2026
+EULA Version:      2.0
+Software Name:     PPS — Personal PDF Studio ("Software")
+Developer:         Advocate Manarshi Kumar Roy ("Developer")
+Contact Email:     adv.manarshi@gmail.com
+Repository:        https://github.com/manarshi-stack02/PPS
 
-IMPORTANT — READ CAREFULLY:
-Please read these Terms and Conditions ("Terms") carefully before installing,
-accessing, or using PPS - Personal PDF Studio ("the Software" or "PPS"). This
-Software was created by an independent computer enthusiast for personal work
-purposes with the assistance of Artificial Intelligence (including ChatGPT) and
-is provided strictly "AS IS" and at your own risk.
-
-By selecting "I accept the agreement" during installation, clicking "Accept &
-Continue", installing, or using the Software, you ("the User") agree to be
-legally bound by these Terms. If you do not agree, do not install or use the
-Software, and cancel the installation immediately.
+PLEASE READ THIS END-USER LICENCE AGREEMENT ("AGREEMENT") CAREFULLY BEFORE
+INSTALLING, COPYING, OR USING PPS — PERSONAL PDF STUDIO. BY INSTALLING,
+LAUNCHING, OR USING THE SOFTWARE, YOU AGREE TO BE BOUND BY THE TERMS OF THIS
+AGREEMENT. IF YOU DO NOT AGREE TO THESE TERMS, DO NOT INSTALL OR USE THE
+SOFTWARE.
 
 --------------------------------------------------------------------------------
-1. DEFINITIONS
+1. ACCEPTANCE OF TERMS
 --------------------------------------------------------------------------------
-For the purposes of these Terms:
-(a) "Software" or "PPS" means the Windows desktop application "PPS - Personal
-    PDF Studio", including its executable files, user interface, icons,
-    documentation, and any updates, patches, or upgrades provided by the
-    Developer.
-(b) "Developer" or "Licensor" means Advocate Manarshi Kumar Roy, the individual
-    creator of PPS - Personal PDF Studio, as identified in Section 15.
-(c) "User" or "You" means the individual or legal entity installing, accessing,
-    or using the Software.
+This Agreement is a legally binding contract between you (either an individual
+or a single legal entity, referred to as "User" or "You") and the Developer
+governing your download, installation, and use of PPS — Personal PDF Studio,
+including all associated documentation, installers, and updates.
 
 --------------------------------------------------------------------------------
-2. INDEPENDENT & AI-ASSISTED DEVELOPMENT DISCLOSURE (USE AT YOUR OWN RISK)
+2. GRANT OF LICENCE
 --------------------------------------------------------------------------------
-You expressly acknowledge and understand that PPS - Personal PDF Studio is an
-independent hobbyist and personal-utility project created by a computer
-enthusiast — not a commercial software corporation or certified software
-engineering firm — primarily to assist with the Developer's own day-to-day work.
-
-- AI-Assisted Creation: The code, architecture, and development steps of this
-  Software were generated and assembled with the extensive assistance of
-  Artificial Intelligence tools, specifically ChatGPT, alongside the Developer's
-  limited personal programming knowledge.
-- No Professional Warranty: Because the Software is built using AI-generated
-  code without enterprise-level security audits, formal QA certification, or
-  professional software engineering guarantees, it may contain unforeseen bugs,
-  glitches, compatibility issues, or unexpected behaviour.
-- Assumption of Risk: Your decision to download, install, and use this Software
-  is entirely voluntary and strictly at your own sole risk. If anything happens
-  to your system, files, documents, or workflow as a result of using this
-  Software, the Developer shall bear zero responsibility or liability
-  whatsoever.
+Subject to your compliance with this Agreement, the Developer grants you a
+limited, non-exclusive, non-transferable, revocable, royalty-free licence to
+download, install, and run the Software on Microsoft Windows devices owned or
+controlled by you for personal, academic, or internal professional use.
 
 --------------------------------------------------------------------------------
-3. LICENCE GRANT
+3. RESTRICTIONS ON USE
 --------------------------------------------------------------------------------
-Subject to your strict compliance with these Terms, the Developer grants you a
-limited, non-exclusive, non-transferable, non-sublicensable, and revocable
-licence to download, install, and use PPS - Personal PDF Studio on Microsoft
-Windows devices owned or controlled by you. This Software is licensed, not
-sold, and no title or ownership in the Software is transferred to you.
+Except as expressly permitted by applicable law or by the open-source licences
+of bundled third-party components, you shall not:
+  (a) Sell, rent, lease, sublicence, or commercially redistribute the Software
+      as a standalone paid product without prior written consent from the
+      Developer;
+  (b) Remove, obscure, or alter any copyright, trademark, creator attribution,
+      or legal notices contained within the Software or its installer;
+  (c) Misrepresent the origin of the Software or claim authorship of the
+      Software; or
+  (d) Use the Software for any unlawful purpose or in violation of any
+      applicable local, national, or international law.
 
 --------------------------------------------------------------------------------
-4. RESTRICTIONS ON USE
+4. INDEPENDENT & AI-ASSISTED DEVELOPMENT DISCLOSURE
 --------------------------------------------------------------------------------
-Except as expressly permitted by these Terms or applicable law, you agree that
-you shall not:
-- Copy, redistribute, sell, rent, lease, lend, sublicence, or commercially
-  exploit the Software or its installer without the prior written consent of
-  the Developer.
-- Reverse-engineer, decompile, disassemble, modify, translate, or attempt to
-  derive the source code or underlying algorithms of the Software.
-- Remove, alter, obscure, or tamper with any copyright, trademark, Studio Navy
-  & Crimson branding, or proprietary notices embedded in the Software.
-- Use the Software for any unlawful, fraudulent, or unauthorised purpose, or in
-  violation of any applicable local, state, national, or international law.
+You expressly acknowledge and understand that PPS — Personal PDF Studio is an
+independently developed desktop utility created by the Developer with the
+assistance of Artificial Intelligence (AI) coding and design tools. While
+reasonable care has been taken to test core functionality, the Software has not
+undergone formal enterprise security certification or third-party compliance
+audits. The Software is provided strictly on an "AS-IS" and "AS-AVAILABLE"
+basis, and the Developer assumes no liability for any defects, unexpected
+behaviour, or data loss arising from its use.
 
 --------------------------------------------------------------------------------
-5. OFFLINE PROCESSING & DATA PRIVACY
+5. DATA PRIVACY & LOCAL-FIRST ARCHITECTURE
 --------------------------------------------------------------------------------
-- Local-Only Operation: PPS - Personal PDF Studio is designed as an
-  offline-first desktop application. All PDF viewing, rendering, annotating,
-  bookmarking, printing, text extraction, and Optical Character Recognition
-  (OCR) operations are executed strictly locally on your Windows device.
-- No Document Collection: The Software does not upload, transmit, store,
-  analyse, or share your PDF files, document contents, annotations, bookmarks,
-  or extracted text to any external server, cloud service, or third party.
-- Local Configuration Storage: Application preferences (such as theme
-  selection, default zoom, recent document history, per-document page
-  bookmarks, and Terms acceptance records) are stored locally on your machine
-  solely for your convenience.
-- Update Checks: When automatic or manual update checks are enabled, the
-  Software connects to the designated update host solely to verify the latest
-  version number, retrieve release notes, and download official installers. No
-  personal documents, file paths, or user files are transmitted during an update
-  check.
+PPS — Personal PDF Studio is designed with a local-first, offline architecture:
+  (a) All PDF viewing, rendering, text extraction, markup, page organisation
+      (merge, split, rotate, reorder, delete), digital signature inspection,
+      and Windows offline OCR processing occur locally on your device.
+  (b) The Software does not collect, track, log, transmit, or upload your PDF
+      documents, file contents, passwords, or personal information to the
+      Developer or any third-party analytics server.
+  (c) If the optional Auto-Update feature is enabled, the Software connects
+      solely to GitHub Releases (https://api.github.com/repos/manarshi-stack02/PPS)
+      to check for newer versions and verify SHA-256 checksums. No personal
+      data or document metadata is transmitted during update checks.
 
 --------------------------------------------------------------------------------
-6. USER RESPONSIBILITY, ANNOTATIONS & OCR ACCURACY
+6. DOCUMENT MODIFICATION, OCR & DIGITAL SIGNATURE DISCLAIMER
 --------------------------------------------------------------------------------
-- Document Backups: You are solely responsible for maintaining independent
-  backups of your original PDF documents. The Developer shall not be liable for
-  any accidental overwriting, file corruption, or loss of data.
-- Cover & Redaction Tool: Markup tools — including Highlight, Pen, and Cover
-  shapes — are intended for general document annotation and visual presentation.
-  Before sharing sensitive, confidential, privileged, or legally binding
-  documents, you are solely responsible for inspecting the saved output file to
-  verify that covered content is permanently flattened and no longer
-  recoverable.
-- OCR & Text Extraction: Offline text extraction and OCR accuracy depend on
-  source scan quality, resolution, layout complexity, and embedded fonts. The
-  Developer does not warrant 100% accuracy of extracted text. You must
-  independently review and verify all extracted text before relying on it for
-  legal, financial, regulatory, academic, or official purposes.
+  (a) File Backups: Operations such as saving annotations, merging, splitting,
+      rotating, deleting pages, or generating searchable PDFs modify or create
+      document files on your storage. You are solely responsible for
+      maintaining independent backups of important or original documents before
+      editing them with the Software.
+  (b) OCR Accuracy: Offline Optical Character Recognition (OCR) relies on the
+      Windows system OCR engine and may produce inaccuracies depending on scan
+      quality, fonts, or layout. Always verify extracted text before relying on
+      it for legal, financial, or official purposes.
+  (c) Digital Signatures: Signature display and verification features are
+      provided for convenience only and do not constitute legal certification,
+      notarisation, or a guarantee of cryptographic validity under the
+      Information Technology Act, 2000 or any other statute.
 
 --------------------------------------------------------------------------------
-7. SOFTWARE UPDATES & MODIFICATIONS
+7. THIRD-PARTY COMPONENTS & OPEN-SOURCE LIBRARIES
 --------------------------------------------------------------------------------
-The Developer may periodically release updates, bug fixes, or feature
-enhancements. Updates may be designated as optional or mandatory. If you choose
-to install an update, the Software will download and execute the official
-installer to replace the installed version. The Developer reserves the right to
-modify, suspend, or discontinue any feature or component of the Software at any
-time without prior notice or obligation.
+The Software incorporates third-party libraries and system frameworks,
+including but not limited to Docnet.Core (PDFium), PDFsharp, the .NET runtime,
+and Microsoft Windows SDK / Windows.Media.Ocr APIs. All third-party components
+remain the property of their respective owners and are governed by their
+respective licences. Nothing in this Agreement limits your rights under, or
+grants you rights that supersede, the terms of any applicable open-source
+licence.
 
 --------------------------------------------------------------------------------
-8. THIRD-PARTY & OPEN-SOURCE COMPONENTS
+8. SOFTWARE UPDATES
 --------------------------------------------------------------------------------
-PPS - Personal PDF Studio may incorporate or interoperate with third-party
-libraries and operating system APIs (including, without limitation, PDFium for
-PDF rendering and Windows OCR or Tesseract OCR for offline text recognition).
-Such third-party components remain governed by their respective open-source or
-platform licences, and nothing in these Terms restricts your rights under those
-applicable licences.
+The Developer may, at their sole discretion, release updates, patches, or new
+versions of the Software via GitHub Releases. The Developer is under no
+obligation to provide ongoing maintenance, technical support, bug fixes, or
+future updates. Any update installed by you shall be governed by this Agreement
+unless accompanied by a separate updated licence.
 
 --------------------------------------------------------------------------------
 9. INTELLECTUAL PROPERTY RIGHTS
 --------------------------------------------------------------------------------
-All right, title, and interest in and to PPS - Personal PDF Studio — including
-its name, logo, visual identity, and user interface design (excluding
-third-party open-source components) — are and shall remain the property of the
-Developer, protected under applicable copyright and intellectual property laws.
+All title, ownership rights, and intellectual property rights in and to the
+Software—including its name ("PPS — Personal PDF Studio"), branding, custom
+icons, user interface design, source code, and documentation (excluding
+third-party open-source components)—are and shall remain the sole and exclusive
+property of Advocate Manarshi Kumar Roy.
 
 --------------------------------------------------------------------------------
 10. DISCLAIMER OF WARRANTIES
 --------------------------------------------------------------------------------
-THE SOFTWARE IS PROVIDED "AS IS" AND "AS AVAILABLE", WITH ALL FAULTS AND WITHOUT
-WARRANTY OF ANY KIND, EXPRESS, IMPLIED, OR STATUTORY, INCLUDING BUT NOT LIMITED
-TO IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE,
-ACCURACY, QUIET ENJOYMENT, OR NON-INFRINGEMENT. THE DEVELOPER DOES NOT WARRANT
-THAT THE SOFTWARE WILL BE UNINTERRUPTED, ERROR-FREE, FREE OF DEFECTS, OR
-COMPATIBLE WITH EVERY SYSTEM CONFIGURATION OR PDF SPECIFICATION.
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE SOFTWARE IS PROVIDED
+"AS IS" AND "AS AVAILABLE", WITH ALL FAULTS AND WITHOUT WARRANTY OF ANY KIND.
+THE DEVELOPER EXPRESSLY DISCLAIMS ALL WARRANTIES, WHETHER EXPRESS, IMPLIED,
+OR STATUTORY, INCLUDING BUT NOT LIMITED TO IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, ACCURACY, QUIET ENJOYMENT,
+AND NON-INFRINGEMENT. THE DEVELOPER DOES NOT WARRANT THAT THE SOFTWARE WILL BE
+UNINTERRUPTED, ERROR-FREE, OR FREE FROM SECURITY VULNERABILITIES.
 
 --------------------------------------------------------------------------------
 11. LIMITATION OF LIABILITY
 --------------------------------------------------------------------------------
 TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL THE
 DEVELOPER BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
-CONSEQUENTIAL, EXEMPLARY, OR PUNITIVE DAMAGES — INCLUDING BUT NOT LIMITED TO
-LOSS OF DATA, FILE CORRUPTION, SYSTEM ISSUES, LOSS OF PROFITS, BUSINESS
-INTERRUPTION, OR INACCURATE OCR OR ANNOTATION OUTPUT — ARISING OUT OF OR IN
-CONNECTION WITH YOUR USE OF OR INABILITY TO USE THE SOFTWARE (WHETHER CAUSED BY
-AI-GENERATED CODE, BUGS, OR OTHERWISE), EVEN IF THE DEVELOPER HAS BEEN ADVISED
-OF THE POSSIBILITY OF SUCH DAMAGES.
+CONSEQUENTIAL, OR EXEMPLARY DAMAGES—INCLUDING WITHOUT LIMITATION LOSS OF DATA,
+CORRUPTION OF PDF FILES, LOSS OF PROFITS, BUSINESS INTERRUPTION, OR SYSTEM
+FAILURE—ARISING OUT OF OR IN CONNECTION WITH THE USE OR INABILITY TO USE THE
+SOFTWARE, EVEN IF THE DEVELOPER HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH
+DAMAGES. YOUR SOLE AND EXCLUSIVE REMEDY FOR DISSATISFACTION WITH THE SOFTWARE
+IS TO STOP USING AND UNINSTALL IT.
 
 --------------------------------------------------------------------------------
-12. TERMINATION
+12. INDEMNIFICATION
 --------------------------------------------------------------------------------
-This licence remains effective until terminated by either party. You may
-terminate it at any time by uninstalling and deleting all copies of the Software
-from your devices. Your rights under these Terms shall terminate automatically
-and immediately without notice if you breach any provision herein. Upon
-termination, you must cease all use of the Software and destroy all copies in
-your possession or control.
+You agree to indemnify, defend, and hold harmless the Developer from and
+against any claims, damages, losses, liabilities, costs, or expenses arising
+out of your misuse of the Software, your breach of this Agreement, or your
+violation of any applicable law or third-party right.
 
 --------------------------------------------------------------------------------
-13. CHANGES TO THESE TERMS
+13. TERM AND TERMINATION
 --------------------------------------------------------------------------------
-The Developer reserves the right to revise or update these Terms from time to
-time. When material changes are introduced, the Terms version number will be
-incremented, and you will be prompted to review and accept the updated Terms
-upon installing or launching the updated Software. Continued use of the Software
-following acceptance of revised Terms constitutes your binding agreement to the
-updated version.
+This Agreement remains effective until terminated. You may terminate it at any
+time by uninstalling the Software and deleting all copies in your possession.
+Your rights under this Agreement will terminate automatically without notice if
+you fail to comply with any of its terms. Clauses 4, 6, 9, 10, 11, 12, and 14
+shall survive termination.
 
 --------------------------------------------------------------------------------
-14. GOVERNING LAW & JURISDICTION
+14. GOVERNING LAW & EXCLUSIVE JURISDICTION
 --------------------------------------------------------------------------------
-These Terms and any dispute or claim arising out of or in connection with them
-or the use of the Software shall be governed by and construed in accordance with
-the laws of India, without regard to conflict-of-law principles. The competent
-courts located in Kolkata, West Bengal, India shall have exclusive jurisdiction
-over all disputes arising under or relating to these Terms.
+This Agreement shall be governed by and construed in accordance with the laws
+of India, without regard to conflict-of-law principles. Any dispute, claim, or
+controversy arising out of or relating to this Agreement or the use of the
+Software shall be subject to the exclusive jurisdiction of the competent courts
+located in Kolkata, West Bengal, India.
 
 --------------------------------------------------------------------------------
-15. CONTACT INFORMATION
+CONTACT INFORMATION
 --------------------------------------------------------------------------------
-For feedback, bug reports, or questions regarding these Terms, please contact:
+For questions, feedback, or legal notices regarding this Agreement or the
+Software, please contact:
 
-Developer / Creator: Advocate Manarshi Kumar Roy
-Contact Email:       adv.mkr02@gmail.com
-GitHub Repository:   https://github.com/manarshi-stack02/PPS
+  Developer: Advocate Manarshi Kumar Roy
+  Email:     adv.manarshi@gmail.com
+  GitHub:    https://github.com/manarshi-stack02/PPS
 
-================================================================================
-USER ACKNOWLEDGEMENT
-By accepting these Terms during installation or first launch of PPS - Personal
-PDF Studio, you acknowledge that you have read, understood, and agreed to be
-bound by Version 1.0 of these Terms and Conditions & End-User Licence Agreement,
-including the Independent & AI-Assisted Development Disclosure and full
-Assumption of Risk.
+Copyright (c) 2026 Advocate Manarshi Kumar Roy. All rights reserved.
 ================================================================================

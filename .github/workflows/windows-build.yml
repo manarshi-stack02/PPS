@@ -103,7 +103,7 @@ jobs:
           $termsConfigDir = Join-Path $env:LOCALAPPDATA "PPS"
           New-Item -ItemType Directory -Path $termsConfigDir -Force | Out-Null
           $termsAcceptance = @{
-            acceptedTermsVersion = "1.0"
+            acceptedTermsVersion = "2.0"
             acceptedAt = [DateTimeOffset]::UtcNow.ToString("O")
           } | ConvertTo-Json -Compress
           [System.IO.File]::WriteAllText(

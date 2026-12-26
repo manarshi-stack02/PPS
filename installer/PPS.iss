@@ -4,7 +4,7 @@
 #endif
 #define MyAppPublisher "Advocate Manarshi Kumar Roy"
 #define MyAppExeName "PPS.exe"
-#define TermsVersion "1.0" ; Keep aligned with the EULA and TermsAcceptanceService.
+#define TermsVersion "2.0" ; Keep aligned with EULA Version and TermsAcceptanceService.
 
 [Setup]
 AppId={{7F8B8C46-10C4-4B56-9B8A-4F3E6C2D0A91}}
@@ -110,6 +110,33 @@ begin
     Result := WizardForm.LicenseAcceptedRadio.Checked;
 end;
 
+function JsonStringPropertyHasValue(const JsonContent, PropertyName: string): Boolean;
+var
+  PropertyPosition: Integer;
+  ColonPosition: Integer;
+  ClosingQuotePosition: Integer;
+  Remaining: string;
+begin
+  Result := False;
+  PropertyPosition := Pos('"' + PropertyName + '"', JsonContent);
+  if PropertyPosition = 0 then
+    Exit;
+
+  Remaining := Copy(JsonContent,
+    PropertyPosition + Length(PropertyName) + 2,
+    Length(JsonContent));
+  ColonPosition := Pos(':', Remaining);
+  if ColonPosition = 0 then
+    Exit;
+
+  Remaining := Trim(Copy(Remaining, ColonPosition + 1, Length(Remaining)));
+  if (Length(Remaining) < 2) or (Remaining[1] <> '"') then
+    Exit;
+
+  ClosingQuotePosition := Pos('"', Copy(Remaining, 2, Length(Remaining)));
+  Result := ClosingQuotePosition > 1;
+end;
+
 function SilentUpgradeHasAcceptedTerms(): Boolean;
 var
   TermsConfigPath: string;
@@ -124,12 +151,13 @@ begin
   if not LoadStringFromFile(TermsConfigPath, JsonContent) then
     Exit;
 
-  // TermsAcceptanceService writes indented JSON while older installer versions
-  // wrote compact JSON. Match the property, accepted version and timestamp.
+  // Silent upgrades may proceed only for an existing PPS user with a recorded
+  // prior EULA acceptance. The silent installer must not mark a revised EULA
+  // as accepted: the upgraded PPS app checks its current Terms version and
+  // displays the new agreement before opening the main window.
   Result :=
-    (Pos('"acceptedTermsVersion"', JsonContent) > 0) and
-    (Pos('"{#TermsVersion}"', JsonContent) > 0) and
-    (Pos('"acceptedAt"', JsonContent) > 0);
+    JsonStringPropertyHasValue(JsonContent, 'acceptedTermsVersion') and
+    JsonStringPropertyHasValue(JsonContent, 'acceptedAt');
 end;
 
 function InitializeSetup(): Boolean;
@@ -153,6 +181,11 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
+    // A silent upgrade cannot display the updated EULA. Keep the previous
+    // acceptance record so PPS prompts for EULA 2.0 before opening its main window.
+    if WizardSilent then
+      Exit;
+
     // Setup reaches ssPostInstall only after the required LicenseFile page is accepted.
     TermsConfigDirectory := ExpandConstant('{localappdata}\PPS');
 
