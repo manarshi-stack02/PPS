@@ -1280,6 +1280,96 @@
                                Margin="0,12,0,0"/>
                 </StackPanel>
             </Border>
+            <!-- APP & SUPPORT -->
+            <Border Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="14"
+                    Padding="24"
+                    Margin="0,0,0,18">
+                <StackPanel>
+                    <TextBlock Text="App &amp; Support"
+                               FontSize="19"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="Get help, review the EULA and manage PPS updates."
+                               Margin="0,7,0,18"
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+
+                    <Button Content="Help &amp; FAQs"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            HorizontalAlignment="Left"
+                            Padding="14,8"
+                            Click="OpenHelpDrawer_Click"/>
+
+                    <Border Margin="0,18,0,16"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="0,1,0,0"/>
+
+                    <TextBlock Text="Updates"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock x:Name="SettingsInstalledVersionText"
+                               Text="Installed version: v0.1.0"
+                               Margin="0,6,0,12"
+                               FontSize="11"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+
+                    <CheckBox x:Name="AutoUpdateCheckCheckBox"
+                              Content="Check for updates automatically"
+                              IsChecked="True"
+                              FontSize="12"
+                              Foreground="{DynamicResource TextPrimaryBrush}"
+                              Click="AutoUpdateCheck_Click"/>
+                    <TextBlock Text="PPS checks GitHub Releases after startup. Your PDF files and document contents are never uploaded."
+                               FontSize="10.5"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="22,4,0,12"/>
+
+                    <Button Content="Check for Updates"
+                            x:Name="CheckForUpdatesButton"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            HorizontalAlignment="Left"
+                            Padding="14,8"
+                            Click="CheckForUpdates_Click"/>
+                    <TextBlock x:Name="UpdateCheckStatusText"
+                               Margin="0,8,0,0"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+
+                    <Button x:Name="SettingsDownloadAndInstallButton"
+                            Content="Download &amp; Install"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            HorizontalAlignment="Left"
+                            Padding="14,8"
+                            Margin="0,12,0,0"
+                            Visibility="Collapsed"
+                            Click="SettingsDownloadAndInstall_Click"/>
+                    <StackPanel x:Name="SettingsUpdateProgressPanel"
+                                Visibility="Collapsed"
+                                Margin="0,12,0,0">
+                        <ProgressBar x:Name="SettingsUpdateProgressBar"
+                                     Height="7"
+                                     Minimum="0"
+                                     Maximum="100"
+                                     Value="0"
+                                     Background="{DynamicResource SurfaceAltBrush}"
+                                     Foreground="{DynamicResource AccentBrush}"/>
+                        <TextBlock x:Name="SettingsUpdateProgressText"
+                                   Text="Preparing update..."
+                                   Margin="0,6,0,0"
+                                   FontSize="10.5"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <!-- ABOUT -->
             <Border Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrush}"
@@ -1293,39 +1383,11 @@
                     <TextBlock x:Name="AboutVersionText"
                                Text="Version 0.1.0 · Offline Windows PDF reader and editor"
                                FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    <TextBlock Text="Review the current End-User Licence Agreement and Terms &amp; Conditions at any time."
-                               FontSize="12" TextWrapping="Wrap"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               Margin="0,10,0,14"/>
-                    <CheckBox x:Name="AutoUpdateCheckCheckBox"
-                              Content="Check for updates automatically"
-                              IsChecked="True"
-                              FontSize="12"
-                              Foreground="{DynamicResource TextPrimaryBrush}"
-                              Click="AutoUpdateCheck_Click"/>
-                    <TextBlock Text="PPS checks GitHub Releases after startup. PDF documents and personal files are never uploaded."
-                               FontSize="10.5"
+                    <TextBlock Text="Help, FAQs and the current EULA are available in Settings → App &amp; Support."
+                               FontSize="12"
                                TextWrapping="Wrap"
                                Foreground="{DynamicResource TextSecondaryBrush}"
-                               Margin="22,4,0,12"/>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Content="Check for Updates"
-                                x:Name="CheckForUpdatesButton"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                HorizontalAlignment="Left"
-                                Click="CheckForUpdates_Click"/>
-                        <TextBlock x:Name="UpdateCheckStatusText"
-                                   Margin="12,0,0,0"
-                                   VerticalAlignment="Center"
-                                   FontSize="10.5"
-                                   TextWrapping="Wrap"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    </StackPanel>
-                    <Button Content="View Terms &amp; Conditions"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            HorizontalAlignment="Left"
-                            Margin="0,14,0,0"
-                            Click="ViewTermsAndConditions_Click"/>
+                               Margin="0,10,0,0"/>
                 </StackPanel>
             </Border>
         </StackPanel>
@@ -1342,6 +1404,10 @@
             </Grid>
 
             <TextBlock x:Name="DocumentStatusText" Visibility="Collapsed"/>
+            <local:HelpDrawer x:Name="HelpDrawer"
+                              Visibility="Collapsed"
+                              Panel.ZIndex="1000"
+                              CloseRequested="HelpDrawer_CloseRequested"/>
         </Grid>
     </Grid>
 </Window>

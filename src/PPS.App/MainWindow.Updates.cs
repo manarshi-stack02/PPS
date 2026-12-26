@@ -25,6 +25,7 @@ public partial class MainWindow
         var version = AppSemanticVersion.FromAssemblyVersion(
             Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0));
         AboutVersionText.Text = $"Version {version} · Offline Windows PDF reader and editor";
+        SettingsInstalledVersionText.Text = $"Installed version: v{version}";
     }
 
     private async void MainWindow_UpdateStartupCheck(object? sender, RoutedEventArgs e)
@@ -47,6 +48,7 @@ public partial class MainWindow
         {
             CheckForUpdatesButton.IsEnabled = false;
             UpdateCheckStatusText.Text = "Checking GitHub Releases...";
+            SettingsDownloadAndInstallButton.Visibility = Visibility.Collapsed;
         }
 
         try
@@ -74,30 +76,36 @@ public partial class MainWindow
                     UpdateDownloadProgressText.Visibility = Visibility.Collapsed;
                     LaterUpdateButton.Content = "Later";
                     UpdateBanner.Visibility = Visibility.Visible;
-                    if (manual)
-                        UpdateCheckStatusText.Text = $"Update available: {result.Release.TagName}.";
+                    UpdateCheckStatusText.Text = $"Update available: {result.Release.TagName}.";
+                    SettingsDownloadAndInstallButton.Visibility = Visibility.Visible;
+                    SettingsDownloadAndInstallButton.IsEnabled = true;
+                    SettingsUpdateProgressPanel.Visibility = Visibility.Collapsed;
                     break;
 
                 case AppUpdateCheckOutcome.UpToDate:
                     _availableRelease = null;
                     UpdateBanner.Visibility = Visibility.Collapsed;
-                    if (manual)
-                        UpdateCheckStatusText.Text = $"You're up to date ({result.CurrentVersion}).";
+                    UpdateCheckStatusText.Text = $"You're up to date (v{result.CurrentVersion}).";
+                    SettingsDownloadAndInstallButton.Visibility = Visibility.Collapsed;
+                    SettingsUpdateProgressPanel.Visibility = Visibility.Collapsed;
                     break;
 
                 case AppUpdateCheckOutcome.NoRelease:
                     if (manual)
                         UpdateCheckStatusText.Text = "No public PPS release is available yet.";
+                    SettingsDownloadAndInstallButton.Visibility = Visibility.Collapsed;
                     break;
 
                 case AppUpdateCheckOutcome.InvalidRelease:
                     if (manual)
                         UpdateCheckStatusText.Text = "A release was found, but its installer or checksum could not be verified.";
+                    SettingsDownloadAndInstallButton.Visibility = Visibility.Collapsed;
                     break;
 
                 default:
                     if (manual)
                         UpdateCheckStatusText.Text = "Couldn't check for updates. Check your internet connection and try again.";
+                    SettingsDownloadAndInstallButton.Visibility = Visibility.Collapsed;
                     break;
             }
         }
@@ -131,9 +139,16 @@ public partial class MainWindow
         WhatsNewButton.Content = _updateNotesExpanded ? "Hide Notes" : "What's New";
     }
 
-    private async void UpdateNow_Click(object sender, RoutedEventArgs e)
+    private async void UpdateNow_Click(object sender, RoutedEventArgs e) =>
+        await DownloadAndInstallUpdateAsync();
+
+    private async void SettingsDownloadAndInstall_Click(object sender, RoutedEventArgs e) =>
+        await DownloadAndInstallUpdateAsync();
+
+    private async Task DownloadAndInstallUpdateAsync()
     {
-        if (_availableRelease is null || _updateDownloadCancellation is not null) return;
+        if (_availableRelease is null || _updateDownloadCancellation is not null)
+            return;
 
         var release = _availableRelease;
         var cancellation = new CancellationTokenSource();
@@ -148,10 +163,19 @@ public partial class MainWindow
         LaterUpdateButton.Content = "Cancel";
         LaterUpdateButton.IsEnabled = true;
 
+        SettingsDownloadAndInstallButton.IsEnabled = false;
+        SettingsDownloadAndInstallButton.Visibility = Visibility.Collapsed;
+        SettingsUpdateProgressPanel.Visibility = Visibility.Visible;
+        SettingsUpdateProgressBar.Value = 0;
+        SettingsUpdateProgressText.Text = "Preparing verified download...";
+
         var progress = new Progress<double>(value =>
         {
-            UpdateDownloadProgressBar.Value = Math.Clamp(value * 100.0, 0, 100);
+            var percent = Math.Clamp(value * 100.0, 0, 100);
+            UpdateDownloadProgressBar.Value = percent;
             UpdateDownloadProgressText.Text = $"Downloading and verifying · {value:P0}";
+            SettingsUpdateProgressBar.Value = percent;
+            SettingsUpdateProgressText.Text = $"Downloading and verifying · {value:P0}";
         });
 
         try
@@ -161,20 +185,25 @@ public partial class MainWindow
 
             UpdateDownloadProgressBar.Value = 100;
             UpdateDownloadProgressText.Text = "SHA-256 verified. Closing PPS to install...";
+            SettingsUpdateProgressBar.Value = 100;
+            SettingsUpdateProgressText.Text = "SHA-256 verified. Closing PPS to install...";
 
-            // The existing close handler asks about unsaved PDFs. If the user
-            // declines, do not launch the installer.
             _updateDownloadCancellation = null;
             Close();
 
             if (IsVisible)
             {
-                UpdateDownloadProgressText.Text =
-                    "The update is downloaded and verified. Save your open PDFs, then select Update Now again.";
+                const string message =
+                    "The update is downloaded and verified. Save your open PDFs, then select Download & Install again.";
+                UpdateDownloadProgressText.Text = message;
                 UpdateDownloadProgressBar.Visibility = Visibility.Collapsed;
                 UpdateNowButton.Visibility = Visibility.Visible;
                 UpdateNowButton.IsEnabled = true;
                 LaterUpdateButton.Content = "Later";
+                SettingsUpdateProgressPanel.Visibility = Visibility.Collapsed;
+                SettingsDownloadAndInstallButton.Visibility = Visibility.Visible;
+                SettingsDownloadAndInstallButton.IsEnabled = true;
+                UpdateCheckStatusText.Text = message;
                 return;
             }
 
@@ -182,13 +211,19 @@ public partial class MainWindow
         }
         catch (OperationCanceledException)
         {
-            UpdateDownloadProgressText.Text = "Update download cancelled.";
+            const string message = "Update download cancelled.";
+            UpdateDownloadProgressText.Text = message;
             UpdateDownloadProgressBar.Visibility = Visibility.Collapsed;
             UpdateDownloadProgressText.Visibility = Visibility.Collapsed;
             UpdateNowButton.Visibility = Visibility.Visible;
             UpdateNowButton.IsEnabled = true;
             LaterUpdateButton.Content = "Later";
             LaterUpdateButton.IsEnabled = true;
+            SettingsUpdateProgressText.Text = message;
+            SettingsUpdateProgressPanel.Visibility = Visibility.Collapsed;
+            SettingsDownloadAndInstallButton.Visibility = Visibility.Visible;
+            SettingsDownloadAndInstallButton.IsEnabled = true;
+            UpdateCheckStatusText.Text = message;
         }
         catch (Exception exception)
         {
@@ -198,11 +233,18 @@ public partial class MainWindow
             UpdateNowButton.Visibility = Visibility.Visible;
             UpdateNowButton.IsEnabled = true;
             LaterUpdateButton.Content = "Later";
+            LaterUpdateButton.IsEnabled = true;
+            SettingsUpdateProgressText.Text = exception.Message;
+            SettingsUpdateProgressPanel.Visibility = Visibility.Visible;
+            SettingsDownloadAndInstallButton.Visibility = Visibility.Visible;
+            SettingsDownloadAndInstallButton.IsEnabled = true;
+            UpdateCheckStatusText.Text = exception.Message;
         }
         finally
         {
             if (ReferenceEquals(_updateDownloadCancellation, cancellation))
                 _updateDownloadCancellation = null;
+
             cancellation.Dispose();
         }
     }
