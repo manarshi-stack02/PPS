@@ -204,7 +204,8 @@ public sealed class AppUpdateService : IDisposable
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
             uri.Scheme != Uri.UriSchemeHttps ||
-            !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
+            !(string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) ||
+              string.Equals(uri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("The update URL is not an HTTPS GitHub URL.");
 
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);

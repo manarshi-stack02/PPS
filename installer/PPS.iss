@@ -116,7 +116,7 @@ var
   JsonContent: string;
 begin
   Result := False;
-  TermsConfigPath := ExpandConstant('{localappdata}\\PPS\\terms-acceptance.json');
+  TermsConfigPath := ExpandConstant('{localappdata}\PPS\terms-acceptance.json');
 
   if not FileExists(TermsConfigPath) then
     Exit;

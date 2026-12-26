@@ -50,8 +50,367 @@ jobs:
 
           if ($env:GITHUB_REF_TYPE -eq "tag") {
             $releaseVersion = $env:GITHUB_REF_NAME -replace '^v', ''
-            if ($releaseVersion -notmatch '^\d+\.\d+\.\d+
+            if ($releaseVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+
+      - name: Smoke test PPS Windows startup and direct PDF opening
+        shell: pwsh
+        run: |
+          $exePath = Join-Path $PWD "artifacts\\PPS-win-x64\\PPS.exe"
+          if (-not (Test-Path $exePath)) {
+            throw "Published PPS executable not found: $exePath"
+          }
 
+          # Create a valid one-page PDF to test the same quoted-path launch used by File Explorer.
+          $pdfPath = Join-Path $env:TEMP "PPS-FileOpen-SmokeTest.pdf"
+          $nl = [Environment]::NewLine
+          $pdf = [System.Text.StringBuilder]::new()
+          [void]$pdf.Append("%PDF-1.4" + $nl)
+          $objects = @(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 4 0 R >>",
+            "<< /Length 0 >>" + $nl + "stream" + $nl + $nl + "endstream"
+          )
+          $offsets = @()
+          for ($i = 0; $i -lt $objects.Count; $i++) {
+            $offsets += [System.Text.Encoding]::ASCII.GetByteCount($pdf.ToString())
+            [void]$pdf.Append("$($i + 1) 0 obj" + $nl + $objects[$i] + $nl + "endobj" + $nl)
+          }
+          $xrefOffset = [System.Text.Encoding]::ASCII.GetByteCount($pdf.ToString())
+          [void]$pdf.Append("xref" + $nl + "0 5" + $nl + "0000000000 65535 f " + $nl)
+          foreach ($offset in $offsets) {
+            [void]$pdf.Append(("{0:D10} 00000 n " -f $offset) + $nl)
+          }
+          [void]$pdf.Append("trailer" + $nl + "<< /Size 5 /Root 1 0 R >>" + $nl + "startxref" + $nl + $xrefOffset + $nl + "%%EOF" + $nl)
+          [System.IO.File]::WriteAllText($pdfPath, $pdf.ToString(), [System.Text.Encoding]::ASCII)
+
+          # Keep the production Terms gate enabled; seed consent only in this disposable runner profile.
+          $termsFilePath = Join-Path $PWD "artifacts\PPS-win-x64\PPS_Terms_and_Conditions.txt"
+          if (-not (Test-Path $termsFilePath)) {
+            throw "Published PPS Terms file is missing: $termsFilePath"
+          }
+          $termsConfigDir = Join-Path $env:LOCALAPPDATA "PPS"
+          New-Item -ItemType Directory -Path $termsConfigDir -Force | Out-Null
+          $termsAcceptance = @{
+            acceptedTermsVersion = "1.0"
+            acceptedAt = [DateTimeOffset]::UtcNow.ToString("O")
+          } | ConvertTo-Json -Compress
+          [System.IO.File]::WriteAllText(
+            (Join-Path $termsConfigDir "terms-acceptance.json"),
+            $termsAcceptance,
+            [System.Text.UTF8Encoding]::new($false))
+          $logPath = Join-Path $env:LOCALAPPDATA "PPS\\Logs\\startup.log"
+          if (Test-Path $logPath) {
+            Remove-Item $logPath -Force
+          }
+
+          $arguments = @("--smoke-test", "`"$pdfPath`"")
+          $process = Start-Process -FilePath $exePath -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(30000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            if (Test-Path $logPath) {
+              Get-Content $logPath
+            }
+            throw "PPS did not open the PDF reader tab within 30 seconds."
+          }
+
+          if ($process.ExitCode -ne 0) {
+            if (Test-Path $logPath) {
+              Get-Content $logPath
+            }
+            throw "PPS PDF-open smoke test failed with exit code $($process.ExitCode)."
+          }
+
+          if (-not (Test-Path $logPath) -or
+              -not (Select-String -Path $logPath -Pattern "SMOKE TEST PASSED: PDF opened in its reader tab:" -Quiet)) {
+            if (Test-Path $logPath) {
+              Get-Content $logPath
+            }
+            throw "PPS exited without confirming that the supplied PDF was opened in a reader tab."
+          }
+
+          Get-Content $logPath
+          Remove-Item $pdfPath -Force -ErrorAction SilentlyContinue
+          Write-Host "PPS started and opened the supplied PDF directly in its reader tab."
+
+      # The portable app is much larger than the installer. Upload it only on main pushes.
+      # Feature-branch pushes and manual workflow_dispatch builds publish the installer only.
+      - name: Upload PPS Windows application
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PPS-Windows-x64
+          path: artifacts/PPS-win-x64/
+          if-no-files-found: error
+          retention-days: 5
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            throw "Inno Setup compiler was not found at: $iscc"
+          }
+
+      - name: Build PPS installer
+        shell: pwsh
+        run: |
+          $programFilesX86 = [Environment]::GetFolderPath('ProgramFilesX86')
+          $iscc = Join-Path $programFilesX86 'Inno Setup 6\ISCC.exe'
+          $compileArgs = @()
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $releaseVersion = $env:GITHUB_REF_NAME -replace '^v', ''
+            if ($releaseVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+
+      - name: Generate installer SHA-256 checksum
+        shell: pwsh
+        run: |
+          $installerPath = Join-Path $PWD "artifacts\installer\PPS-Setup-x64.exe"
+          if (-not (Test-Path $installerPath)) {
+            throw "PPS installer was not generated: $installerPath"
+          }
+
+          $hash = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $checksumPath = Join-Path $PWD "artifacts\installer\SHA256SUMS.txt"
+          $checksumLine = "{0} *{1}" -f $hash, [System.IO.Path]::GetFileName($installerPath)
+          [System.IO.File]::WriteAllText(
+            $checksumPath,
+            $checksumLine + [Environment]::NewLine,
+            [System.Text.UTF8Encoding]::new($false))
+
+      - name: Upload PPS installer and checksum
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PPS-Setup-x64
+          path: |
+            artifacts/installer/PPS-Setup-x64.exe
+            artifacts/installer/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Publish GitHub Release assets
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: PPS ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            artifacts/installer/PPS-Setup-x64.exe
+            artifacts/installer/SHA256SUMS.txt) {
+              throw "Release tag must be vMAJOR.MINOR.PATCH (example: v1.2.0)."
+            }
+            $publishArgs += "-p:Version=$releaseVersion"
+            $publishArgs += "-p:AssemblyVersion=$($releaseVersion).0"
+            $publishArgs += "-p:FileVersion=$($releaseVersion).0"
+            $publishArgs += "-p:InformationalVersion=$releaseVersion"
+          }
+
+          dotnet publish @publishArgs
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+      - name: Smoke test PPS Windows startup and direct PDF opening
+        shell: pwsh
+        run: |
+          $exePath = Join-Path $PWD "artifacts\\PPS-win-x64\\PPS.exe"
+          if (-not (Test-Path $exePath)) {
+            throw "Published PPS executable not found: $exePath"
+          }
+
+          # Create a valid one-page PDF to test the same quoted-path launch used by File Explorer.
+          $pdfPath = Join-Path $env:TEMP "PPS-FileOpen-SmokeTest.pdf"
+          $nl = [Environment]::NewLine
+          $pdf = [System.Text.StringBuilder]::new()
+          [void]$pdf.Append("%PDF-1.4" + $nl)
+          $objects = @(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 4 0 R >>",
+            "<< /Length 0 >>" + $nl + "stream" + $nl + $nl + "endstream"
+          )
+          $offsets = @()
+          for ($i = 0; $i -lt $objects.Count; $i++) {
+            $offsets += [System.Text.Encoding]::ASCII.GetByteCount($pdf.ToString())
+            [void]$pdf.Append("$($i + 1) 0 obj" + $nl + $objects[$i] + $nl + "endobj" + $nl)
+          }
+          $xrefOffset = [System.Text.Encoding]::ASCII.GetByteCount($pdf.ToString())
+          [void]$pdf.Append("xref" + $nl + "0 5" + $nl + "0000000000 65535 f " + $nl)
+          foreach ($offset in $offsets) {
+            [void]$pdf.Append(("{0:D10} 00000 n " -f $offset) + $nl)
+          }
+          [void]$pdf.Append("trailer" + $nl + "<< /Size 5 /Root 1 0 R >>" + $nl + "startxref" + $nl + $xrefOffset + $nl + "%%EOF" + $nl)
+          [System.IO.File]::WriteAllText($pdfPath, $pdf.ToString(), [System.Text.Encoding]::ASCII)
+
+          # Keep the production Terms gate enabled; seed consent only in this disposable runner profile.
+          $termsFilePath = Join-Path $PWD "artifacts\PPS-win-x64\PPS_Terms_and_Conditions.txt"
+          if (-not (Test-Path $termsFilePath)) {
+            throw "Published PPS Terms file is missing: $termsFilePath"
+          }
+          $termsConfigDir = Join-Path $env:LOCALAPPDATA "PPS"
+          New-Item -ItemType Directory -Path $termsConfigDir -Force | Out-Null
+          $termsAcceptance = @{
+            acceptedTermsVersion = "1.0"
+            acceptedAt = [DateTimeOffset]::UtcNow.ToString("O")
+          } | ConvertTo-Json -Compress
+          [System.IO.File]::WriteAllText(
+            (Join-Path $termsConfigDir "terms-acceptance.json"),
+            $termsAcceptance,
+            [System.Text.UTF8Encoding]::new($false))
+          $logPath = Join-Path $env:LOCALAPPDATA "PPS\\Logs\\startup.log"
+          if (Test-Path $logPath) {
+            Remove-Item $logPath -Force
+          }
+
+          $arguments = @("--smoke-test", "`"$pdfPath`"")
+          $process = Start-Process -FilePath $exePath -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(30000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            if (Test-Path $logPath) {
+              Get-Content $logPath
+            }
+            throw "PPS did not open the PDF reader tab within 30 seconds."
+          }
+
+          if ($process.ExitCode -ne 0) {
+            if (Test-Path $logPath) {
+              Get-Content $logPath
+            }
+            throw "PPS PDF-open smoke test failed with exit code $($process.ExitCode)."
+          }
+
+          if (-not (Test-Path $logPath) -or
+              -not (Select-String -Path $logPath -Pattern "SMOKE TEST PASSED: PDF opened in its reader tab:" -Quiet)) {
+            if (Test-Path $logPath) {
+              Get-Content $logPath
+            }
+            throw "PPS exited without confirming that the supplied PDF was opened in a reader tab."
+          }
+
+          Get-Content $logPath
+          Remove-Item $pdfPath -Force -ErrorAction SilentlyContinue
+          Write-Host "PPS started and opened the supplied PDF directly in its reader tab."
+
+      # The portable app is much larger than the installer. Upload it only on main pushes.
+      # Feature-branch pushes and manual workflow_dispatch builds publish the installer only.
+      - name: Upload PPS Windows application
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PPS-Windows-x64
+          path: artifacts/PPS-win-x64/
+          if-no-files-found: error
+          retention-days: 5
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            throw "Inno Setup compiler was not found at: $iscc"
+          }
+
+      - name: Build PPS installer
+        shell: pwsh
+        run: |
+          $iscc = Join-Path \${env:ProgramFiles(x86)} "Inno Setup 6\\ISCC.exe"
+          $compileArgs = @()
+          if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $releaseVersion = $env:GITHUB_REF_NAME -replace '^v', ''
+            if ($releaseVersion -notmatch '^\d+\.\d+\.\d+
+      - name: Generate installer SHA-256 checksum
+        shell: pwsh
+        run: |
+          $installerPath = Join-Path $PWD "artifacts\installer\PPS-Setup-x64.exe"
+          if (-not (Test-Path $installerPath)) {
+            throw "PPS installer was not generated: $installerPath"
+          }
+
+          $hash = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $checksumPath = Join-Path $PWD "artifacts\installer\SHA256SUMS.txt"
+          $checksumLine = "{0} *{1}" -f $hash, [System.IO.Path]::GetFileName($installerPath)
+          [System.IO.File]::WriteAllText(
+            $checksumPath,
+            $checksumLine + [Environment]::NewLine,
+            [System.Text.UTF8Encoding]::new($false))
+
+      - name: Upload PPS installer and checksum
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PPS-Setup-x64
+          path: |
+            artifacts/installer/PPS-Setup-x64.exe
+            artifacts/installer/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Publish GitHub Release assets
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: PPS ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            artifacts/installer/PPS-Setup-x64.exe
+            artifacts/installer/SHA256SUMS.txt) {
+              throw "Release tag must be vMAJOR.MINOR.PATCH (example: v1.2.0)."
+            }
+            $compileArgs += "/DMyAppVersion=$releaseVersion"
+          }
+
+          & $iscc @compileArgs "installer\PPS.iss"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+      - name: Generate installer SHA-256 checksum
+        shell: pwsh
+        run: |
+          $installerPath = Join-Path $PWD "artifacts\installer\PPS-Setup-x64.exe"
+          if (-not (Test-Path $installerPath)) {
+            throw "PPS installer was not generated: $installerPath"
+          }
+
+          $hash = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $checksumPath = Join-Path $PWD "artifacts\installer\SHA256SUMS.txt"
+          $checksumLine = "{0} *{1}" -f $hash, [System.IO.Path]::GetFileName($installerPath)
+          [System.IO.File]::WriteAllText(
+            $checksumPath,
+            $checksumLine + [Environment]::NewLine,
+            [System.Text.UTF8Encoding]::new($false))
+
+      - name: Upload PPS installer and checksum
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PPS-Setup-x64
+          path: |
+            artifacts/installer/PPS-Setup-x64.exe
+            artifacts/installer/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Publish GitHub Release assets
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: PPS ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            artifacts/installer/PPS-Setup-x64.exe
+            artifacts/installer/SHA256SUMS.txt) {
+              throw "Release tag must be vMAJOR.MINOR.PATCH (example: v1.2.0)."
+            }
+            $publishArgs += "-p:Version=$releaseVersion"
+            $publishArgs += "-p:AssemblyVersion=$($releaseVersion).0"
+            $publishArgs += "-p:FileVersion=$($releaseVersion).0"
+            $publishArgs += "-p:InformationalVersion=$releaseVersion"
+          }
+
+          dotnet publish @publishArgs
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
       - name: Smoke test PPS Windows startup and direct PDF opening
         shell: pwsh
         run: |
