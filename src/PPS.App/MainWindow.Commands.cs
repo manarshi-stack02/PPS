@@ -82,8 +82,9 @@ public partial class MainWindow
 
     private void OrganisePages_Click(object sender, RoutedEventArgs e)
     {
+        var preferredTab = DocumentTabs.SelectedItem as TabItem;
         ShowWorkspacePage("Organise Pages");
-        OpenPageOrganizer();
+        OpenPageOrganizer(preferredTab);
     }
 
     private void OpenPageOrganizer_Click(object sender, RoutedEventArgs e)
@@ -91,9 +92,9 @@ public partial class MainWindow
         OpenPageOrganizer();
     }
 
-    private void OpenPageOrganizer()
+    private void OpenPageOrganizer(TabItem? preferredTab = null)
     {
-        var existingTab = DocumentTabs.SelectedItem as TabItem ?? GetMostRecentlyOpenedDocumentTab();
+        var existingTab = preferredTab ?? DocumentTabs.SelectedItem as TabItem ?? GetMostRecentlyOpenedDocumentTab();
         var existingView = existingTab?.Content as PdfDocumentView;
         string documentPath;
 
@@ -596,8 +597,9 @@ public partial class MainWindow
 
     private void ManagePagesCard_Click(object sender, MouseButtonEventArgs e)
     {
+        var preferredTab = DocumentTabs.SelectedItem as TabItem;
         ShowWorkspacePage("Organise Pages");
-        OpenPageOrganizer();
+        OpenPageOrganizer(preferredTab);
         e.Handled = true;
     }
 

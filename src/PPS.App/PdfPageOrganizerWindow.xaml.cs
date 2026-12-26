@@ -106,7 +106,6 @@ public partial class PdfPageOrganizerWindow : Window
             // Temporary working files are best-effort cleanup.
         }
 
-        _thumbnailSemaphore.Dispose();
     }
 
     private async Task LoadPreviewSessionAsync(bool resetPages)
@@ -179,6 +178,7 @@ public partial class PdfPageOrganizerWindow : Window
         }
 
         _renderingVisibleThumbnails = true;
+        await Task.Yield();
         try
         {
             PageListBox.UpdateLayout();
@@ -468,7 +468,7 @@ public partial class PdfPageOrganizerWindow : Window
         }
         finally
         {
-            SetBusy(false, "Ready");
+            SetBusy(false, StatusText.Text);
         }
     }
 
@@ -523,7 +523,7 @@ public partial class PdfPageOrganizerWindow : Window
         {
             if (materializedPath is not null && File.Exists(materializedPath))
                 File.Delete(materializedPath);
-            SetBusy(false, "Ready");
+            SetBusy(false, StatusText.Text);
         }
     }
 
@@ -561,7 +561,7 @@ public partial class PdfPageOrganizerWindow : Window
         {
             if (materializedPath is not null && File.Exists(materializedPath))
                 File.Delete(materializedPath);
-            SetBusy(false, "Ready");
+            SetBusy(false, StatusText.Text);
         }
     }
 
@@ -665,7 +665,7 @@ public partial class PdfPageOrganizerWindow : Window
         {
             if (File.Exists(orderedPath))
                 File.Delete(orderedPath);
-            SetBusy(false, "Ready");
+            SetBusy(false, StatusText.Text);
         }
     }
 
@@ -673,8 +673,6 @@ public partial class PdfPageOrganizerWindow : Window
     {
         var outputPath = Path.Combine(_workingDirectory, $"materialized-{Guid.NewGuid():N}.pdf");
         var orderedPath = Path.Combine(_workingDirectory, $"ordered-{Guid.NewGuid():N}.pdf");
-        var previousSession = _previewSession;
-
         DisposePreviewSession();
         try
         {
