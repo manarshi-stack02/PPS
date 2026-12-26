@@ -1140,7 +1140,8 @@ public partial class PdfDocumentView
             await Task.Run(
                 () => session.SaveSearchableCopy(destination, searchablePages));
 
-            cancellation.Token.ThrowIfCancellationRequested();
+            // Once the atomic writer has published the copy, do not report the
+            // operation as cancelled merely because the view unloaded meanwhile.
             if (runId != Volatile.Read(ref _textExtractionRunId))
                 return;
 
