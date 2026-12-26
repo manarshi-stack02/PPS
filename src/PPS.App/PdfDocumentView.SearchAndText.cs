@@ -1,0 +1,998 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using Path = System.IO.Path;
+using PPS.PdfEngine;
+using PPS.App.Services;
+using PPS.App.Themes;
+using System.Printing;
+using System.Windows.Xps;
+
+namespace PPS.App;
+
+public partial class PdfDocumentView
+{
+    public void FocusSearch()
+    {
+        if (_session == null || _isDisposed)
+            return;
+
+        TextExtractionPanel.Visibility = Visibility.Collapsed;
+        SearchPanel.Visibility = Visibility.Visible;
+        SearchTextBox.Focus();
+        SearchTextBox.SelectAll();
+    }
+
+
+    private void SearchButton_Click(object sender, RoutedEventArgs e) => FocusSearch();
+
+
+    private void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_suppressSearchTextChanged)
+            _ = RunDocumentSearchAsync(SearchTextBox.Text);
+    }
+
+
+    private async Task RunDocumentSearchAsync(string query)
+    {
+        _searchCancellation?.Cancel();
+        _searchCancellation = null;
+        var runId = Interlocked.Increment(ref _searchRunId);
+
+        if (string.IsNullOrWhiteSpace(query) || _session == null)
+        {
+            _searchMatches.Clear();
+            _activeSearchMatchIndex = -1;
+            SearchMatchCountText.Text = "0 of 0";
+            RefreshSearchHighlights();
+            return;
+        }
+
+        var cancellation = new CancellationTokenSource();
+        _searchCancellation = cancellation;
+        SearchMatchCountText.Text = "Searching…";
+
+        try
+        {
+            // Avoid scanning the full document on every keystroke.
+            await Task.Delay(140, cancellation.Token);
+            var session = _session;
+            if (session == null)
+                return;
+
+            var matches = await Task.Run(
+                () => session.SearchText(query, cancellation.Token),
+                cancellation.Token);
+
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (runId != Volatile.Read(ref _searchRunId) ||
+                !ReferenceEquals(session, _session))
+                return;
+
+            _searchMatches.Clear();
+            _searchMatches.AddRange(matches);
+            _activeSearchMatchIndex = _searchMatches.Count > 0 ? 0 : -1;
+            UpdateSearchMatchCounter();
+            RefreshSearchHighlights();
+
+            if (_activeSearchMatchIndex >= 0)
+                await NavigateToSearchMatchAsync(_activeSearchMatchIndex);
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer query or a closed search panel replaced this request.
+        }
+        catch (Exception ex)
+        {
+            if (runId == Volatile.Read(ref _searchRunId))
+            {
+                SearchMatchCountText.Text = "Search error";
+                ReaderStatusText.Text = $"Could not search this PDF: {ex.Message}";
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_searchCancellation, cancellation))
+                _searchCancellation = null;
+
+            cancellation.Dispose();
+        }
+    }
+
+
+    private void UpdateSearchMatchCounter()
+    {
+        SearchMatchCountText.Text = _searchMatches.Count == 0 ||
+                                    _activeSearchMatchIndex < 0
+            ? "0 of 0"
+            : $"{_activeSearchMatchIndex + 1} of {_searchMatches.Count}";
+    }
+
+
+    private async Task NavigateToSearchMatchAsync(int matchIndex)
+    {
+        if (_session == null || matchIndex < 0 || matchIndex >= _searchMatches.Count)
+            return;
+
+        _activeSearchMatchIndex = matchIndex;
+        UpdateSearchMatchCounter();
+
+        var match = _searchMatches[matchIndex];
+        await NavigateToPageAsync(match.PageNumber, smooth: false);
+
+        var region = match.Regions.FirstOrDefault();
+        if (region != null)
+        {
+            var pixelScale = (96.0 * _session.Zoom) / 72.0;
+            var targetOffset = GetPageTopOffset(match.PageNumber) + 8 +
+                               region.Y * pixelScale -
+                               Math.Max(40, PageScrollViewer.ViewportHeight * 0.32);
+
+            await AnimateScrollToOffsetAsync(Math.Max(0, targetOffset));
+            await Dispatcher.InvokeAsync(
+                () => UpdateCurrentPageFromViewport(),
+                DispatcherPriority.Render);
+        }
+
+        RefreshSearchHighlights();
+    }
+
+
+    private async void SearchNext_Click(object sender, RoutedEventArgs e) =>
+        await MoveSearchMatchAsync(1);
+
+
+    private async void SearchPrevious_Click(object sender, RoutedEventArgs e) =>
+        await MoveSearchMatchAsync(-1);
+
+
+    private async Task MoveSearchMatchAsync(int direction)
+    {
+        if (_searchMatches.Count == 0)
+            return;
+
+        var next = (_activeSearchMatchIndex + direction) % _searchMatches.Count;
+        if (next < 0)
+            next += _searchMatches.Count;
+
+        await NavigateToSearchMatchAsync(next);
+    }
+
+
+    private async void SearchTextBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            await MoveSearchMatchAsync(
+                (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1);
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            CloseSearchPanel();
+        }
+    }
+
+
+    private void CloseSearch_Click(object sender, RoutedEventArgs e) => CloseSearchPanel();
+
+
+    private void CloseSearchPanel()
+    {
+        _searchCancellation?.Cancel();
+        Interlocked.Increment(ref _searchRunId);
+        SearchPanel.Visibility = Visibility.Collapsed;
+
+        _suppressSearchTextChanged = true;
+        SearchTextBox.Clear();
+        _suppressSearchTextChanged = false;
+
+        _searchMatches.Clear();
+        _activeSearchMatchIndex = -1;
+        SearchMatchCountText.Text = "0 of 0";
+        RefreshSearchHighlights();
+    }
+
+
+    private void RefreshSearchHighlights()
+    {
+        foreach (var viewport in _realizedPageViewports.Values.ToArray())
+            DrawSearchHighlightsForPage(viewport.PageNumber, viewport.SearchHighlightLayer);
+    }
+
+
+    private void DrawSearchHighlightsForPage(int pageNumber, Canvas targetCanvas)
+    {
+        targetCanvas.Children.Clear();
+        if (_session == null || _searchMatches.Count == 0)
+            return;
+
+        var pixelScale = (96.0 * _session.Zoom) / 72.0;
+
+        for (var matchIndex = 0; matchIndex < _searchMatches.Count; matchIndex++)
+        {
+            var match = _searchMatches[matchIndex];
+            if (match.PageNumber != pageNumber)
+                continue;
+
+            var isActive = matchIndex == _activeSearchMatchIndex;
+            var fill = isActive
+                ? new SolidColorBrush(Color.FromArgb(112, 242, 92, 67))
+                : new SolidColorBrush(Color.FromArgb(68, 242, 92, 67));
+            var border = new SolidColorBrush(isActive
+                ? Color.FromRgb(209, 37, 52)
+                : Color.FromArgb(150, 242, 92, 67));
+            fill.Freeze();
+            border.Freeze();
+
+            foreach (var region in match.Regions)
+            {
+                var highlight = new Rectangle
+                {
+                    Width = Math.Max(2, region.Width * pixelScale),
+                    Height = Math.Max(2, region.Height * pixelScale),
+                    Fill = fill,
+                    Stroke = border,
+                    StrokeThickness = isActive ? 1.4 : 0.65,
+                    IsHitTestVisible = false
+                };
+
+                Canvas.SetLeft(highlight, region.X * pixelScale);
+                Canvas.SetTop(highlight, region.Y * pixelScale);
+                targetCanvas.Children.Add(highlight);
+            }
+        }
+    }
+
+
+    private void BeginAreaSelection()
+    {
+        if (_session == null || _isBusy || _isAreaSelecting)
+            return;
+
+        _restoreExtractionPanelAfterArea =
+            TextExtractionPanel.Visibility == Visibility.Visible;
+        TextExtractionPanel.Visibility = Visibility.Collapsed;
+        SearchPanel.Visibility = Visibility.Collapsed;
+
+        _isAreaSelecting = true;
+        _areaSelectionRectangle = null;
+        _areaSelectionCanvas = null;
+        _areaSelectionPageNumber = _currentPage;
+
+        foreach (var viewport in _realizedPageViewports.Values)
+        {
+            viewport.SelectionLayer.Visibility = Visibility.Visible;
+            viewport.SelectionLayer.Cursor = Cursors.Cross;
+            viewport.SelectionLayer.Children.Clear();
+        }
+
+        ReaderStatusText.Text = "Select Area · Drag over the PDF page to extract text · Esc cancels";
+    }
+
+
+    private void CancelAreaSelection()
+    {
+        if (!_isAreaSelecting)
+            return;
+
+        _isAreaSelecting = false;
+        _areaSelectionCanvas?.ReleaseMouseCapture();
+        _areaSelectionCanvas = null;
+        _areaSelectionRectangle = null;
+
+        foreach (var viewport in _realizedPageViewports.Values)
+        {
+            viewport.SelectionLayer.Children.Clear();
+            viewport.SelectionLayer.Visibility = _activeTool == EditorTool.Select
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            viewport.SelectionLayer.Cursor = Cursors.Arrow;
+        }
+
+        if (_restoreExtractionPanelAfterArea)
+            TextExtractionPanel.Visibility = Visibility.Visible;
+
+        _restoreExtractionPanelAfterArea = false;
+        ReaderStatusText.Text = "Area selection cancelled.";
+    }
+
+
+    private async Task ExtractSelectedAreaAsync(int pageNumber, Rect selectedRegion)
+    {
+        var session = _session;
+        if (session == null || _isBusy || selectedRegion.Width < 4 || selectedRegion.Height < 4)
+            return;
+
+        var sourceZoom = session.Zoom;
+        const double ocrZoom = 300.0 / 96.0;
+        var runId = Interlocked.Increment(ref _textExtractionRunId);
+
+        _textExtractionCancellation?.Cancel();
+        var cancellation = new CancellationTokenSource();
+        _textExtractionCancellation = cancellation;
+
+        TextExtractionPanel.Visibility = Visibility.Visible;
+        TextExtractionTextBox.Clear();
+        TextExtractionProgressBar.Value = 0;
+        TextExtractionProgressBar.IsIndeterminate = true;
+        TextExtractionProgressBar.Visibility = Visibility.Visible;
+        TextExtractionStatusText.Text = "Rendering selected region at 300 DPI…";
+        CancelExtractionButton.Visibility = Visibility.Visible;
+        CancelExtractionButton.IsEnabled = true;
+        RunExtractionButtonState(false);
+
+        try
+        {
+            var rendered = await Task.Run(
+                () => session.RenderPageAtZoom(pageNumber, ocrZoom, applyRotation: false),
+                cancellation.Token);
+
+            cancellation.Token.ThrowIfCancellationRequested();
+
+            var scale = ocrZoom / sourceZoom;
+            var left = Math.Clamp(
+                (int)Math.Floor(selectedRegion.Left * scale),
+                0,
+                rendered.PixelWidth - 1);
+            var top = Math.Clamp(
+                (int)Math.Floor(selectedRegion.Top * scale),
+                0,
+                rendered.PixelHeight - 1);
+            var right = Math.Clamp(
+                (int)Math.Ceiling(selectedRegion.Right * scale),
+                left + 1,
+                rendered.PixelWidth);
+            var bottom = Math.Clamp(
+                (int)Math.Ceiling(selectedRegion.Bottom * scale),
+                top + 1,
+                rendered.PixelHeight);
+
+            var cropWidth = right - left;
+            var cropHeight = bottom - top;
+            var cropStride = checked(cropWidth * 4);
+            var croppedPixels = new byte[checked(cropStride * cropHeight)];
+
+            for (var row = 0; row < cropHeight; row++)
+            {
+                var sourceOffset = checked((top + row) * rendered.Stride + left * 4);
+                var targetOffset = checked(row * cropStride);
+                Buffer.BlockCopy(
+                    rendered.BgraPixels,
+                    sourceOffset,
+                    croppedPixels,
+                    targetOffset,
+                    cropStride);
+            }
+
+            TextExtractionStatusText.Text =
+                $"Running Windows OCR · selected region {cropWidth:N0} × {cropHeight:N0} px · 300 DPI";
+
+            var result = await _textExtractionService.ExtractImageAreaAsync(
+                croppedPixels,
+                cropWidth,
+                cropHeight,
+                cancellation.Token);
+
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (runId != Volatile.Read(ref _textExtractionRunId))
+                return;
+
+            TextExtractionTextBox.Text = result.Text;
+            TextExtractionProgressBar.IsIndeterminate = false;
+            TextExtractionProgressBar.Value = 100;
+            TextExtractionStatusText.Text = string.IsNullOrWhiteSpace(result.Text)
+                ? "Area OCR complete · No readable text found · Offline"
+                : $"Area OCR complete · {result.Text.Length:N0} characters · 300 DPI · Offline";
+        }
+        catch (OperationCanceledException)
+        {
+            if (runId == Volatile.Read(ref _textExtractionRunId))
+                TextExtractionStatusText.Text = "Area extraction cancelled.";
+        }
+        catch (Exception ex)
+        {
+            if (runId == Volatile.Read(ref _textExtractionRunId))
+                TextExtractionStatusText.Text = ex.Message;
+        }
+        finally
+        {
+            if (runId == Volatile.Read(ref _textExtractionRunId))
+            {
+                TextExtractionProgressBar.IsIndeterminate = false;
+                TextExtractionProgressBar.Visibility = Visibility.Collapsed;
+                CancelExtractionButton.Visibility = Visibility.Collapsed;
+                RunExtractionButtonState(true);
+            }
+
+            if (ReferenceEquals(_textExtractionCancellation, cancellation))
+                _textExtractionCancellation = null;
+
+            cancellation.Dispose();
+        }
+    }
+
+
+    private async void SelectionCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_isAreaSelecting && _session != null && !_isBusy && sender is Canvas areaCanvas)
+        {
+            _areaSelectionCanvas = areaCanvas;
+            _areaSelectionPageNumber = _activePageViewport?.PageNumber ?? _currentPage;
+            _areaSelectionStart = e.GetPosition(areaCanvas);
+            _areaSelectionRectangle = new Rectangle
+            {
+                Fill = new SolidColorBrush(Color.FromArgb(45, 242, 92, 67)),
+                Stroke = new SolidColorBrush(Color.FromRgb(242, 92, 67)),
+                StrokeThickness = 1.5,
+                StrokeDashArray = new DoubleCollection { 4, 2 },
+                IsHitTestVisible = false
+            };
+            areaCanvas.Children.Clear();
+            areaCanvas.Children.Add(_areaSelectionRectangle);
+            areaCanvas.CaptureMouse();
+            e.Handled = true;
+            return;
+        }
+
+        if (_activeTool != EditorTool.Select || _session == null || _isBusy)
+            return;
+
+        var sourceCanvas = sender as Canvas ?? SelectionCanvas;
+        var point = e.GetPosition(sourceCanvas);
+        var handle = _selectedMarkupIndex >= 0
+            ? GetSelectionHandle(point, GetSelectedBoundsPixels())
+            : ResizeHandle.None;
+
+        var targetIndex = handle != ResizeHandle.None
+            ? _selectedMarkupIndex
+            : FindMarkupAt(point);
+
+        if (targetIndex < 0)
+        {
+            // Empty page space starts a native PDF text-selection drag.
+            _selectedMarkupIndex = -1;
+            _selectionDragMode = SelectionDragMode.None;
+            DrawSelectionHandles();
+            UpdateActionButtons();
+            _isTextSelecting = true;
+            _textSelectionCanvas = sourceCanvas;
+            _textSelectionPageNumber = _activePageViewport?.PageNumber ?? _currentPage;
+            _textSelectionStart = point;
+            _selectedPdfText = string.Empty;
+            _textSelectionCanvas.Children.Clear();
+            _textSelectionCanvas.CaptureMouse();
+            ReaderStatusText.Text = "Drag across selectable PDF text · Ctrl+C to copy";
+            e.Handled = true;
+
+            try
+            {
+                await EnsurePageTextCharactersAsync(_textSelectionPageNumber);
+                if (_isTextSelecting &&
+                    ReferenceEquals(_textSelectionCanvas, sender) &&
+                    _textSelectionPageNumber == _currentPage &&
+                    sender is Canvas selectionCanvas)
+                {
+                    UpdateTextSelection(Mouse.GetPosition(selectionCanvas));
+                }
+            }
+            catch (Exception ex)
+            {
+                ReaderStatusText.Text = $"Could not read selectable text on this page: {ex.Message}";
+            }
+
+            return;
+        }
+
+        _selectedMarkupIndex = targetIndex;
+        _selectionOriginalMarkup = CloneMarkup(_markups[targetIndex]);
+        _selectionSnapshot = CloneMarkups();
+        _selectionDragStart = point;
+        _activeResizeHandle = handle;
+        _selectionDragMode = handle == ResizeHandle.None
+            ? SelectionDragMode.Move
+            : SelectionDragMode.Resize;
+        _selectionChangedDuringDrag = false;
+        UpdateActionButtons();
+
+        SelectionCanvas.CaptureMouse();
+        DrawSelectionHandles();
+
+        ReaderStatusText.Text = _selectionDragMode == SelectionDragMode.Resize
+            ? "Reshape layer · Drag a selection handle"
+            : "Selected layer · Drag to move, or drag a handle to reshape";
+
+        e.Handled = true;
+    }
+
+
+    private void SelectionCanvas_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_isAreaSelecting)
+        {
+            if (_areaSelectionCanvas != null &&
+                _areaSelectionRectangle != null &&
+                ReferenceEquals(sender, _areaSelectionCanvas))
+            {
+                var areaCurrent = e.GetPosition(_areaSelectionCanvas);
+                var bounds = GetDragBounds(_areaSelectionStart, areaCurrent, false);
+                _areaSelectionRectangle.Width = Math.Max(1, bounds.Width);
+                _areaSelectionRectangle.Height = Math.Max(1, bounds.Height);
+                Canvas.SetLeft(_areaSelectionRectangle, bounds.Left);
+                Canvas.SetTop(_areaSelectionRectangle, bounds.Top);
+            }
+            return;
+        }
+
+        if (_isTextSelecting)
+        {
+            if (_textSelectionCanvas != null && ReferenceEquals(sender, _textSelectionCanvas))
+                UpdateTextSelection(e.GetPosition(_textSelectionCanvas));
+            return;
+        }
+
+        if (_activeTool != EditorTool.Select ||
+            _selectionDragMode == SelectionDragMode.None ||
+            _selectionOriginalMarkup == null ||
+            _selectionSnapshot == null ||
+            _selectedMarkupIndex < 0 ||
+            _session == null)
+            return;
+
+        var current = e.GetPosition(SelectionCanvas);
+        var pointScale = 72.0 / (96.0 * _session.Zoom);
+        var dx = (current.X - _selectionDragStart.X) * pointScale;
+        var dy = (current.Y - _selectionDragStart.Y) * pointScale;
+
+        PdfMarkup updated;
+
+        if (_selectionDragMode == SelectionDragMode.Move)
+        {
+            updated = TranslateMarkup(_selectionOriginalMarkup, dx, dy);
+        }
+        else
+        {
+            updated = ResizeMarkup(
+                _selectionOriginalMarkup,
+                _activeResizeHandle,
+                _selectionDragStart,
+                current,
+                pointScale);
+        }
+
+        _markups[_selectedMarkupIndex] = updated;
+        _selectionChangedDuringDrag = !MarkupEquals(_selectionOriginalMarkup, updated);
+
+        DrawMarkupsForCurrentPage();
+        DrawSelectionHandles();
+    }
+
+
+    private void SelectionCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_isAreaSelecting && _areaSelectionCanvas != null &&
+            _areaSelectionRectangle != null &&
+            ReferenceEquals(sender, _areaSelectionCanvas))
+        {
+            var current = e.GetPosition(_areaSelectionCanvas);
+            var bounds = GetDragBounds(_areaSelectionStart, current, false);
+            var pageNumber = _areaSelectionPageNumber;
+            var selectedRegion = new Rect(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
+
+            _areaSelectionCanvas.ReleaseMouseCapture();
+            _areaSelectionCanvas.Children.Clear();
+            _areaSelectionCanvas = null;
+            _areaSelectionRectangle = null;
+            _isAreaSelecting = false;
+
+            foreach (var viewport in _realizedPageViewports.Values)
+            {
+                viewport.SelectionLayer.Visibility = _activeTool == EditorTool.Select
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+                viewport.SelectionLayer.Cursor = Cursors.Arrow;
+            }
+
+            if (_restoreExtractionPanelAfterArea)
+                TextExtractionPanel.Visibility = Visibility.Visible;
+            _restoreExtractionPanelAfterArea = false;
+
+            e.Handled = true;
+
+            if (selectedRegion.Width < 8 || selectedRegion.Height < 8)
+            {
+                TextExtractionStatusText.Text = "Area too small · Drag a larger region to extract text.";
+                return;
+            }
+
+            _ = ExtractSelectedAreaAsync(pageNumber, selectedRegion);
+            return;
+        }
+
+        if (_isTextSelecting)
+        {
+            _isTextSelecting = false;
+            _textSelectionCanvas?.ReleaseMouseCapture();
+            _textSelectionCanvas = null;
+            ReaderStatusText.Text = string.IsNullOrWhiteSpace(_selectedPdfText)
+                ? "No selectable text in this area · Scanned pages can use Extract Text / OCR"
+                : $"Selected {_selectedPdfText.Length:N0} text characters · Press Ctrl+C to copy";
+            e.Handled = true;
+            return;
+        }
+
+        if (_selectionDragMode == SelectionDragMode.None)
+            return;
+
+        SelectionCanvas.ReleaseMouseCapture();
+
+        if (_selectionChangedDuringDrag && _selectionSnapshot != null)
+        {
+            PushUndoSnapshot(_selectionSnapshot);
+            _isDirty = true;
+            DirtyChanged?.Invoke(this, EventArgs.Empty);
+            ReaderStatusText.Text = "Layer reshaped · Move or resize again, undo, or save";
+        }
+
+        _selectionDragMode = SelectionDragMode.None;
+        _activeResizeHandle = ResizeHandle.None;
+        _selectionOriginalMarkup = null;
+        _selectionSnapshot = null;
+        _selectionChangedDuringDrag = false;
+
+        UpdateActionButtons();
+        DrawSelectionHandles();
+        e.Handled = true;
+    }
+
+
+    private async Task<IReadOnlyList<PdfTextCharacter>> EnsurePageTextCharactersAsync(int pageNumber)
+    {
+        if (_pageTextCharacters.TryGetValue(pageNumber, out var cached))
+            return cached;
+
+        var session = _session ?? throw new InvalidOperationException("No PDF is open.");
+        var requestedZoom = session.Zoom;
+        var characters = await Task.Run(() => session.GetPageCharacters(pageNumber));
+
+        // A zoom change replaces PDFium's internal page reader. Do not cache
+        // character bounds from the old scale after a zoom operation has completed.
+        if (!ReferenceEquals(session, _session) ||
+            Math.Abs(session.Zoom - requestedZoom) > 0.001)
+            return Array.Empty<PdfTextCharacter>();
+
+        _pageTextCharacters[pageNumber] = characters;
+        return characters;
+    }
+
+
+    private void UpdateTextSelection(Point current)
+    {
+        var selectionCanvas = _textSelectionCanvas;
+        if (selectionCanvas == null ||
+            !_pageTextCharacters.TryGetValue(_textSelectionPageNumber, out var characters))
+            return;
+
+        var selected = PdfTextSelectionBuilder.Select(
+            characters,
+            new PdfTextSelectionRegion(
+                _textSelectionStart.X,
+                _textSelectionStart.Y,
+                current.X,
+                current.Y));
+
+        selectionCanvas.Children.Clear();
+        _selectedPdfText = PdfTextSelectionBuilder.BuildText(selected);
+
+        var selectionFill = new SolidColorBrush(Color.FromArgb(105, 209, 37, 52));
+        selectionFill.Freeze();
+
+        foreach (var character in selected)
+        {
+            var width = Math.Max(1, character.Right - character.Left);
+            var height = Math.Max(1, character.Bottom - character.Top);
+            var highlight = new Rectangle
+            {
+                Width = width,
+                Height = height,
+                Fill = selectionFill,
+                IsHitTestVisible = false
+            };
+            Canvas.SetLeft(highlight, character.Left);
+            Canvas.SetTop(highlight, character.Top);
+            selectionCanvas.Children.Add(highlight);
+        }
+    }
+
+
+    private async void ExtractText_Click(object sender, RoutedEventArgs e)
+    {
+        var wasVisible = TextExtractionPanel.Visibility == Visibility.Visible;
+        TextExtractionPanel.Visibility = wasVisible ? Visibility.Collapsed : Visibility.Visible;
+
+        if (!wasVisible && _session != null)
+        {
+            if (ExtractionScopeComboBox.SelectedIndex == 2)
+                BeginAreaSelection();
+            else if (string.IsNullOrWhiteSpace(TextExtractionTextBox.Text))
+                await RunTextExtractionAsync(forceOcr: false);
+        }
+    }
+
+
+    private void CloseTextExtractionPanel_Click(object sender, RoutedEventArgs e)
+    {
+        CancelAreaSelection();
+        Interlocked.Increment(ref _textExtractionRunId);
+        _textExtractionCancellation?.Cancel();
+        TextExtractionProgressBar.IsIndeterminate = false;
+        TextExtractionProgressBar.Visibility = Visibility.Collapsed;
+        TextExtractionPanel.Visibility = Visibility.Collapsed;
+    }
+
+
+    private void CancelExtraction_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isAreaSelecting)
+            CancelAreaSelection();
+
+        _textExtractionCancellation?.Cancel();
+        CancelExtractionButton.IsEnabled = false;
+        TextExtractionStatusText.Text = "Cancelling OCR operation...";
+    }
+
+
+    private async void RunExtraction_Click(object sender, RoutedEventArgs e)
+    {
+        if (ExtractionScopeComboBox.SelectedIndex == 2)
+        {
+            BeginAreaSelection();
+            return;
+        }
+
+        await RunTextExtractionAsync(forceOcr: false);
+    }
+
+
+    private async void ForceOcr_Click(object sender, RoutedEventArgs e)
+    {
+        if (ExtractionScopeComboBox.SelectedIndex == 2)
+        {
+            BeginAreaSelection();
+            return;
+        }
+
+        await RunTextExtractionAsync(forceOcr: true);
+    }
+
+
+    private async void ExtractionScope_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (TextExtractionPanel.Visibility != Visibility.Visible ||
+            !IsLoaded ||
+            _session == null)
+            return;
+
+        if (ExtractionScopeComboBox.SelectedIndex == 2)
+        {
+            BeginAreaSelection();
+            return;
+        }
+
+        await RunTextExtractionAsync(forceOcr: false);
+    }
+
+
+    private async Task RunTextExtractionAsync(bool forceOcr)
+    {
+        if (_session == null || _isBusy)
+            return;
+
+        if (ExtractionScopeComboBox.SelectedIndex == 2)
+        {
+            BeginAreaSelection();
+            return;
+        }
+
+        var session = _session;
+        var sourcePath = FilePath;
+        var requestedPages = ExtractionScopeComboBox.SelectedIndex == 1
+            ? Enumerable.Range(1, session.PageCount).ToArray()
+            : new[] { _currentPage };
+        var runId = Interlocked.Increment(ref _textExtractionRunId);
+
+        _textExtractionCancellation?.Cancel();
+        var cancellation = new CancellationTokenSource();
+        _textExtractionCancellation = cancellation;
+
+        TextExtractionPanel.Visibility = Visibility.Visible;
+        TextExtractionTextBox.Clear();
+        TextExtractionProgressBar.Value = 0;
+        TextExtractionProgressBar.IsIndeterminate = false;
+        TextExtractionProgressBar.Visibility = Visibility.Visible;
+        TextExtractionStatusText.Text = forceOcr
+            ? "Running local OCR at 300 DPI..."
+            : "Checking embedded PDF text...";
+        CancelExtractionButton.Visibility = Visibility.Visible;
+        CancelExtractionButton.IsEnabled = true;
+        RunExtractionButtonState(false);
+
+        var progress = new Progress<PdfTextExtractionProgress>(update =>
+        {
+            if (cancellation.IsCancellationRequested ||
+                runId != Volatile.Read(ref _textExtractionRunId))
+                return;
+
+            var inOcrStage =
+                update.Stage.StartsWith("Rendering page", StringComparison.OrdinalIgnoreCase) ||
+                update.Stage.StartsWith("Running Windows OCR", StringComparison.OrdinalIgnoreCase);
+
+            TextExtractionProgressBar.IsIndeterminate = inOcrStage;
+            if (!inOcrStage)
+            {
+                TextExtractionProgressBar.Value = update.TotalPages == 0
+                    ? 0
+                    : update.CompletedPages * 100.0 / update.TotalPages;
+            }
+
+            TextExtractionStatusText.Text = update.Stage;
+        });
+
+        try
+        {
+            var result = await Task.Run(
+                () => _textExtractionService.ExtractPagesAsync(
+                    sourcePath,
+                    requestedPages,
+                    forceOcr,
+                    progress,
+                    cancellation.Token),
+                cancellation.Token);
+
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (runId != Volatile.Read(ref _textExtractionRunId))
+                return;
+
+            TextExtractionTextBox.Text = result.Text;
+            TextExtractionProgressBar.IsIndeterminate = false;
+            TextExtractionProgressBar.Value = 100;
+            TextExtractionStatusText.Text =
+                $"Complete · {result.NativePages} native · {result.OcrPages} OCR · {result.TotalPages} page(s) · Offline";
+
+            if (string.IsNullOrWhiteSpace(result.Text))
+                TextExtractionStatusText.Text += " · No readable text found";
+        }
+        catch (OperationCanceledException)
+        {
+            if (runId == Volatile.Read(ref _textExtractionRunId))
+                TextExtractionStatusText.Text = "Extraction cancelled.";
+        }
+        catch (Exception ex)
+        {
+            if (runId == Volatile.Read(ref _textExtractionRunId))
+                TextExtractionStatusText.Text = ex.Message;
+        }
+        finally
+        {
+            if (runId == Volatile.Read(ref _textExtractionRunId))
+            {
+                TextExtractionProgressBar.IsIndeterminate = false;
+                TextExtractionProgressBar.Visibility = Visibility.Collapsed;
+                CancelExtractionButton.Visibility = Visibility.Collapsed;
+                RunExtractionButtonState(true);
+            }
+
+            if (ReferenceEquals(_textExtractionCancellation, cancellation))
+                _textExtractionCancellation = null;
+
+            cancellation.Dispose();
+        }
+    }
+
+
+    private void RunExtractionButtonState(bool enabled)
+    {
+        RunExtractionButton.IsEnabled = enabled;
+        ForceOcrButton.IsEnabled = enabled;
+        CopyExtractedTextButton.IsEnabled = enabled;
+        TextExtractionTextBox.IsEnabled = true;
+        ExtractionScopeComboBox.IsEnabled = enabled;
+        CancelExtractionButton.IsEnabled = !enabled;
+    }
+
+
+    private async void CopyExtractedText_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(TextExtractionTextBox.Text))
+        {
+            TextExtractionStatusText.Text = "There is no extracted text to copy yet.";
+            return;
+        }
+
+        try
+        {
+            Clipboard.SetText(TextExtractionTextBox.Text);
+            CopyExtractedTextButton.Content = "Copied!";
+            TextExtractionStatusText.Text = "Text copied to the Windows clipboard.";
+            await Task.Delay(1100);
+
+            if (CopyExtractedTextButton.Content?.ToString() == "Copied!")
+                CopyExtractedTextButton.Content = "Copy Text";
+        }
+        catch (Exception ex)
+        {
+            TextExtractionStatusText.Text = $"Could not copy text: {ex.Message}";
+        }
+    }
+
+
+    private void ExportExtractedText_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(TextExtractionTextBox.Text))
+        {
+            TextExtractionStatusText.Text = "Extract text before exporting a .txt file.";
+            return;
+        }
+
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export extracted PDF text",
+            Filter = "Text files (*.txt)|*.txt",
+            DefaultExt = ".txt",
+            AddExtension = true,
+            FileName = $"{Path.GetFileNameWithoutExtension(FilePath)}-text.txt"
+        };
+
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true)
+            return;
+
+        try
+        {
+            File.WriteAllText(dialog.FileName, TextExtractionTextBox.Text, new UTF8Encoding(false));
+            TextExtractionStatusText.Text = $"Exported text · {Path.GetFileName(dialog.FileName)}";
+        }
+        catch (Exception ex)
+        {
+            TextExtractionStatusText.Text = $"Could not export text: {ex.Message}";
+        }
+    }
+
+
+    internal void HandlePageSelectionMouseDown(PdfPageViewport viewport, MouseButtonEventArgs e)
+    {
+        ActivatePageViewport(viewport);
+        SelectionCanvas_MouseLeftButtonDown(viewport.SelectionLayer, e);
+    }
+
+    internal void HandlePageSelectionMouseMove(PdfPageViewport viewport, MouseEventArgs e)
+    {
+        if (!ReferenceEquals(_activePageViewport, viewport)) ActivatePageViewport(viewport);
+        SelectionCanvas_MouseMove(viewport.SelectionLayer, e);
+    }
+
+    internal void HandlePageSelectionMouseUp(PdfPageViewport viewport, MouseButtonEventArgs e)
+    {
+        if (!ReferenceEquals(_activePageViewport, viewport)) ActivatePageViewport(viewport);
+        SelectionCanvas_MouseLeftButtonUp(viewport.SelectionLayer, e);
+    }
+
+
+}

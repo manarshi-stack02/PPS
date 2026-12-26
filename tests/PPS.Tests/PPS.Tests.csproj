@@ -19,8 +19,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\PPS.Core\PPS.Core.csproj" />
-    <ProjectReference Include="..\..\src\PPS.Application\PPS.Application.csproj" />
     <ProjectReference Include="..\..\src\PPS.PdfEngine\PPS.PdfEngine.csproj" />
   </ItemGroup>
 
