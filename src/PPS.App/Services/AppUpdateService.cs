@@ -163,7 +163,9 @@ public sealed class AppUpdateService : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
 
             var actualHash = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
-            if (!string.Equals(actualHash, release.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
+            if (!CryptographicOperations.FixedTimeEquals(
+                    Convert.FromHexString(actualHash),
+                    Convert.FromHexString(release.ExpectedSha256!)))
                 throw new InvalidDataException(
                     "The downloaded installer failed SHA-256 verification. The file has been deleted and will not be executed.");
 
