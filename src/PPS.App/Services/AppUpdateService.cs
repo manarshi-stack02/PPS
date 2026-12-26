@@ -17,6 +17,7 @@ public enum AppUpdateCheckOutcome
     Unavailable,
     UpToDate,
     UpdateAvailable,
+    NoRelease,
     InvalidRelease
 }
 
@@ -89,6 +90,10 @@ public sealed class AppUpdateService : IDisposable
         catch (OperationCanceledException)
         {
             return new AppUpdateCheckResult(AppUpdateCheckOutcome.Unavailable, _currentVersion);
+        }
+        catch (NoPublishedReleaseException)
+        {
+            return new AppUpdateCheckResult(AppUpdateCheckOutcome.NoRelease, _currentVersion);
         }
         catch (InvalidDataException exception)
         {
@@ -221,7 +226,10 @@ public sealed class AppUpdateService : IDisposable
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             response.Dispose();
-            throw new InvalidDataException("No published PPS GitHub Release was found.");
+            if (string.Equals(url, LatestReleaseApiUrl, StringComparison.Ordinal))
+                throw new NoPublishedReleaseException();
+
+            throw new HttpRequestException("A PPS release asset was not found on GitHub.");
         }
 
         if (!response.IsSuccessStatusCode)
@@ -232,6 +240,10 @@ public sealed class AppUpdateService : IDisposable
         }
 
         return response;
+    }
+
+    private sealed class NoPublishedReleaseException : Exception
+    {
     }
 
     private static void TryDelete(string path)

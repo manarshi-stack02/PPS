@@ -85,6 +85,11 @@ public partial class MainWindow
                         UpdateCheckStatusText.Text = $"You're up to date ({result.CurrentVersion}).";
                     break;
 
+                case AppUpdateCheckOutcome.NoRelease:
+                    if (manual)
+                        UpdateCheckStatusText.Text = "No public PPS release is available yet.";
+                    break;
+
                 case AppUpdateCheckOutcome.InvalidRelease:
                     if (manual)
                         UpdateCheckStatusText.Text = "A release was found, but its installer or checksum could not be verified.";
