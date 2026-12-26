@@ -56,6 +56,9 @@ public partial class MainWindow : Window
 
         LoadWorkspaceState();
         InitializeSettingsControls();
+        InitializeUpdateSettings();
+        Loaded += MainWindow_UpdateStartupCheck;
+        Closed += MainWindow_UpdateClosed;
         UpdateSettingsThemeState();
         UpdateThemeToggleIcon();
         ShowWorkspacePage("Home");

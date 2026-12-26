@@ -1,0 +1,254 @@
+using PPS.PdfEngine;
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace PPS.App.Services;
+
+public enum AppUpdateCheckOutcome
+{
+    Unavailable,
+    UpToDate,
+    UpdateAvailable,
+    InvalidRelease
+}
+
+public sealed record AppUpdateCheckResult(
+    AppUpdateCheckOutcome Outcome,
+    AppSemanticVersion CurrentVersion,
+    AppUpdateReleaseMetadata? Release = null,
+    string? ErrorMessage = null);
+
+public sealed class AppUpdateService : IDisposable
+{
+    public const string LatestReleaseApiUrl =
+        "https://api.github.com/repos/manarshi-stack02/PPS/releases/latest";
+
+    private static readonly TimeSpan MetadataTimeout = TimeSpan.FromSeconds(7);
+    private readonly HttpClient _httpClient;
+    private readonly bool _ownsHttpClient;
+    private readonly AppSemanticVersion _currentVersion;
+    private bool _disposed;
+
+    public AppSemanticVersion CurrentVersion => _currentVersion;
+
+    public AppUpdateService(HttpClient? httpClient = null)
+    {
+        _currentVersion = AppSemanticVersion.FromAssemblyVersion(
+            Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0));
+
+        if (httpClient is null)
+        {
+            _httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+            _ownsHttpClient = true;
+        }
+        else
+        {
+            _httpClient = httpClient;
+        }
+    }
+
+    public async Task<AppUpdateCheckResult> CheckForLatestReleaseAsync(
+        CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(MetadataTimeout);
+
+        try
+        {
+            using var releaseResponse = await SendGitHubGetAsync(
+                LatestReleaseApiUrl, timeout.Token).ConfigureAwait(false);
+            var releaseJson = await releaseResponse.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+            var release = AppUpdateReleaseParser.ParseReleaseJson(releaseJson);
+
+            using var checksumResponse = await SendGitHubGetAsync(
+                release.ChecksumAsset.DownloadUrl, timeout.Token).ConfigureAwait(false);
+            var checksumText = await checksumResponse.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+            var checksum = AppUpdateReleaseParser.ParseExpectedChecksum(
+                checksumText, release.InstallerAsset.Name, release.ChecksumAsset.Name);
+
+            release = release with { ExpectedSha256 = checksum };
+            var outcome = release.Version.CompareTo(_currentVersion) > 0
+                ? AppUpdateCheckOutcome.UpdateAvailable
+                : AppUpdateCheckOutcome.UpToDate;
+
+            return new AppUpdateCheckResult(outcome, _currentVersion, release);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return new AppUpdateCheckResult(AppUpdateCheckOutcome.Unavailable, _currentVersion);
+        }
+        catch (InvalidDataException exception)
+        {
+            return new AppUpdateCheckResult(
+                AppUpdateCheckOutcome.InvalidRelease, _currentVersion, ErrorMessage: exception.Message);
+        }
+        catch
+        {
+            return new AppUpdateCheckResult(AppUpdateCheckOutcome.Unavailable, _currentVersion);
+        }
+    }
+
+    public async Task<string> DownloadVerifiedInstallerAsync(
+        AppUpdateReleaseMetadata release,
+        IProgress<double>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(release);
+
+        if (!AppUpdateReleaseParser.IsValidSha256(release.ExpectedSha256))
+            throw new InvalidDataException("The release does not contain a valid SHA-256 checksum.");
+
+        var updateDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "PPS",
+            "Updates",
+            release.Version.ToString());
+        Directory.CreateDirectory(updateDirectory);
+
+        var installerName = Path.GetFileName(release.InstallerAsset.Name);
+        if (!installerName.StartsWith("PPS-Setup-", StringComparison.OrdinalIgnoreCase) ||
+            !installerName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("The selected release asset is not a PPS Windows installer.");
+
+        var destinationPath = Path.Combine(updateDirectory, installerName);
+        var partialPath = destinationPath + ".partial";
+
+        try
+        {
+            using var response = await SendGitHubGetAsync(
+                release.InstallerAsset.DownloadUrl,
+                cancellationToken,
+                HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+
+            var contentLength = response.Content.Headers.ContentLength;
+            await using var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            await using var destination = new FileStream(
+                partialPath,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None,
+                81920,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+
+            var buffer = new byte[81920];
+            long total = 0;
+            int count;
+            while ((count = await source.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                hash.AppendData(buffer, 0, count);
+                await destination.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                total += count;
+
+                if (contentLength is > 0)
+                    progress?.Report(Math.Clamp(total / (double)contentLength.Value, 0, 1));
+            }
+
+            await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var actualHash = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+            if (!string.Equals(actualHash, release.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException(
+                    "The downloaded installer failed SHA-256 verification. The file has been deleted and will not be executed.");
+
+            File.Move(partialPath, destinationPath, overwrite: true);
+            progress?.Report(1.0);
+            return destinationPath;
+        }
+        catch
+        {
+            TryDelete(partialPath);
+            TryDelete(destinationPath);
+            throw;
+        }
+    }
+
+    public static Process LaunchVerifiedInstaller(string installerPath)
+    {
+        if (string.IsNullOrWhiteSpace(installerPath) || !File.Exists(installerPath))
+            throw new FileNotFoundException("The verified PPS installer could not be found.", installerPath);
+
+        var fullPath = Path.GetFullPath(installerPath);
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = fullPath,
+            WorkingDirectory = Path.GetDirectoryName(fullPath)!,
+            UseShellExecute = true,
+            Arguments = "/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS"
+        };
+
+        return Process.Start(startInfo)
+            ?? throw new InvalidOperationException("Windows could not start the PPS installer.");
+    }
+
+    private async Task<HttpResponseMessage> SendGitHubGetAsync(
+        string url,
+        CancellationToken cancellationToken,
+        HttpCompletionOption completionOption = HttpCompletionOption.ResponseContentRead)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps ||
+            !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("The update URL is not an HTTPS GitHub URL.");
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        request.Headers.UserAgent.ParseAdd($"PPS-Desktop/{_currentVersion}");
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+
+        var response = await _httpClient.SendAsync(
+            request, completionOption, cancellationToken).ConfigureAwait(false);
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            response.Dispose();
+            throw new InvalidDataException("No published PPS GitHub Release was found.");
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var status = response.StatusCode;
+            response.Dispose();
+            throw new HttpRequestException($"GitHub returned HTTP {(int)status} while checking for PPS updates.");
+        }
+
+        return response;
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch
+        {
+            // Best-effort cleanup of partial or unverified installer files.
+        }
+    }
+
+    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        if (_ownsHttpClient) _httpClient.Dispose();
+    }
+}

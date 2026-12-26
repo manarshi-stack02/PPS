@@ -385,12 +385,78 @@
         <!-- MAIN CONTENT -->
         <Grid Grid.Column="1">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="40"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
+            <!-- Slim dismissible GitHub update banner. All brushes follow the active PPS theme. -->
+            <Border x:Name="UpdateBanner"
+                    Grid.Row="0"
+                    Visibility="Collapsed"
+                    Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="16,8">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock x:Name="UpdateBannerTitle"
+                                   Text="A PPS update is available"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock x:Name="UpdateBannerNotes"
+                                   Visibility="Collapsed"
+                                   Margin="0,6,0,2"
+                                   MaxHeight="90"
+                                   FontSize="10.5"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    </StackPanel>
+                    <WrapPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <Button x:Name="WhatsNewButton"
+                                Content="What's New"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="10,5"
+                                Margin="0,0,7,0"
+                                Click="WhatsNew_Click"/>
+                        <Button x:Name="UpdateNowButton"
+                                Content="Update Now"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Padding="12,5"
+                                Margin="0,0,7,0"
+                                Click="UpdateNow_Click"/>
+                        <ProgressBar x:Name="UpdateDownloadProgressBar"
+                                     Width="118" Height="7"
+                                     Minimum="0" Maximum="100"
+                                     Visibility="Collapsed"
+                                     VerticalAlignment="Center"
+                                     Background="{DynamicResource SurfaceAltBrush}"
+                                     Foreground="{DynamicResource AccentBrush}"
+                                     Margin="0,0,7,0"/>
+                        <TextBlock x:Name="UpdateDownloadProgressText"
+                                   Visibility="Collapsed"
+                                   Width="150"
+                                   Margin="0,0,7,0"
+                                   VerticalAlignment="Center"
+                                   FontSize="10"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <Button x:Name="LaterUpdateButton"
+                                Content="Later"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="10,5"
+                                Click="LaterUpdate_Click"/>
+                    </WrapPanel>
+                </Grid>
+            </Border>
+
             <!-- COMPACT WORKSPACE / DOCUMENT HEADER -->
-            <Grid Grid.Row="0">
+            <Grid Grid.Row="1">
                 <Border x:Name="WorkspaceTopBar"
                         Background="{DynamicResource SurfaceBrush}"
                         BorderBrush="{DynamicResource BorderBrush}"
@@ -452,7 +518,7 @@
             </Grid>
 
             <!-- DOCUMENT TABS ONLY: workspace pages remain in the sidebar -->
-            <Grid Grid.Row="1">
+            <Grid Grid.Row="2">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
@@ -1224,15 +1290,41 @@
                     <TextBlock Text="PPS - Personal PDF Studio" FontSize="14"
                                FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
                                Margin="0,10,0,4"/>
-                    <TextBlock Text="Version 0.1.0 · Offline Windows PDF reader and editor"
+                    <TextBlock x:Name="AboutVersionText"
+                               Text="Version 0.1.0 · Offline Windows PDF reader and editor"
                                FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                     <TextBlock Text="Review the current End-User Licence Agreement and Terms &amp; Conditions at any time."
                                FontSize="12" TextWrapping="Wrap"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Margin="0,10,0,14"/>
+                    <CheckBox x:Name="AutoUpdateCheckCheckBox"
+                              Content="Check for updates automatically"
+                              IsChecked="True"
+                              FontSize="12"
+                              Foreground="{DynamicResource TextPrimaryBrush}"
+                              Click="AutoUpdateCheck_Click"/>
+                    <TextBlock Text="PPS checks GitHub Releases after startup. PDF documents and personal files are never uploaded."
+                               FontSize="10.5"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="22,4,0,12"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Check for Updates"
+                                x:Name="CheckForUpdatesButton"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                HorizontalAlignment="Left"
+                                Click="CheckForUpdates_Click"/>
+                        <TextBlock x:Name="UpdateCheckStatusText"
+                                   Margin="12,0,0,0"
+                                   VerticalAlignment="Center"
+                                   FontSize="10.5"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    </StackPanel>
                     <Button Content="View Terms &amp; Conditions"
                             Style="{StaticResource SecondaryButtonStyle}"
                             HorizontalAlignment="Left"
+                            Margin="0,14,0,0"
                             Click="ViewTermsAndConditions_Click"/>
                 </StackPanel>
             </Border>
