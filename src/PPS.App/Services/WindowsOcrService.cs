@@ -267,8 +267,32 @@ public sealed class WindowsOcrService
 
         cancellationToken.ThrowIfCancellationRequested();
 
+        // PDFium exposes a byte stride. Windows SoftwareBitmap expects a tightly
+        // packed BGRA buffer when CreateCopyFromBuffer is used without a stride.
+        var bytesPerRow = checked(rendered.PixelWidth * 4);
+        var ocrPixels = rendered.BgraPixels;
+        if (rendered.Stride != bytesPerRow)
+        {
+            if (rendered.Stride < bytesPerRow ||
+                rendered.BgraPixels.Length < checked(rendered.Stride * rendered.PixelHeight))
+            {
+                throw new InvalidDataException($"Page {pageNumber} has an invalid BGRA stride.");
+            }
+
+            ocrPixels = new byte[checked(bytesPerRow * rendered.PixelHeight)];
+            for (var row = 0; row < rendered.PixelHeight; row++)
+            {
+                Buffer.BlockCopy(
+                    rendered.BgraPixels,
+                    checked(row * rendered.Stride),
+                    ocrPixels,
+                    checked(row * bytesPerRow),
+                    bytesPerRow);
+            }
+        }
+
         using var softwareBitmap = SoftwareBitmap.CreateCopyFromBuffer(
-            CryptographicBuffer.CreateFromByteArray(rendered.BgraPixels),
+            CryptographicBuffer.CreateFromByteArray(ocrPixels),
             BitmapPixelFormat.Bgra8,
             rendered.PixelWidth,
             rendered.PixelHeight,
