@@ -1,5 +1,7 @@
 #define MyAppName "PPS - Personal PDF Studio"
-#define MyAppVersion "0.1.0"
+#ifndef MyAppVersion
+  #define MyAppVersion "0.1.0"
+#endif
 #define MyAppPublisher "Advocate Manarshi Kumar Roy"
 #define MyAppExeName "PPS.exe"
 #define TermsVersion "1.0" ; Keep aligned with the EULA and TermsAcceptanceService.
@@ -26,8 +28,8 @@ WizardStyle=modern
 LicenseFile=assets\PPS_Terms_and_Conditions.txt
 CloseApplications=yes
 ChangesAssociations=yes
-RestartApplications=no
-VersionInfoVersion=0.1.0.0
+RestartApplications=yes
+VersionInfoVersion={#MyAppVersion}.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=PPS - Personal PDF Studio
 VersionInfoProductName={#MyAppName}
@@ -108,14 +110,33 @@ begin
     Result := WizardForm.LicenseAcceptedRadio.Checked;
 end;
 
+function SilentUpgradeHasAcceptedTerms(): Boolean;
+var
+  TermsConfigPath: string;
+  JsonContent: string;
+begin
+  Result := False;
+  TermsConfigPath := ExpandConstant('{localappdata}\\PPS\\terms-acceptance.json');
+
+  if not FileExists(TermsConfigPath) then
+    Exit;
+
+  if not LoadStringFromFile(TermsConfigPath, JsonContent) then
+    Exit;
+
+  // TermsAcceptanceService writes indented JSON while older installer versions
+  // wrote compact JSON. Match the property, accepted version and timestamp.
+  Result :=
+    (Pos('"acceptedTermsVersion"', JsonContent) > 0) and
+    (Pos('"{#TermsVersion}"', JsonContent) > 0) and
+    (Pos('"acceptedAt"', JsonContent) > 0);
+end;
+
 function InitializeSetup(): Boolean;
 begin
-  if WizardSilent then
+  if WizardSilent and not SilentUpgradeHasAcceptedTerms() then
   begin
-    MsgBox(
-      'PPS requires an interactive review and acceptance of the Terms & Conditions. Silent installation is disabled.',
-      mbError,
-      MB_OK);
+    Log('Silent update blocked: the current PPS Terms version has not been accepted by this Windows user.');
     Result := False;
     Exit;
   end;
