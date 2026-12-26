@@ -118,7 +118,13 @@ public partial class PdfPageOrganizerWindow : Window
     {
         var path = _workingBasePath;
         var session = await Task.Run(() =>
-            new PdfDocumentSession(path, RequestPdfPassword, renderDpi: 48));
+        {
+            // PdfDocumentSession requires a base render DPI of at least 96.
+            // A 0.5 render zoom produces lightweight ~48-DPI thumbnail pixels.
+            var preview = new PdfDocumentSession(path, RequestPdfPassword, renderDpi: 96);
+            preview.SetZoom(0.5);
+            return preview;
+        });
 
         _previewSession = session;
 
