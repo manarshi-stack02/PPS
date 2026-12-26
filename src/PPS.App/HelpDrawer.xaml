@@ -166,7 +166,6 @@
                                      HorizontalScrollBarVisibility="Disabled"
                                      FontFamily="Segoe UI"
                                      FontSize="11"
-                                     LineHeight="18"
                                      Padding="14"
                                      Background="{DynamicResource SurfaceBrush}"
                                      Foreground="{DynamicResource TextPrimaryBrush}"
