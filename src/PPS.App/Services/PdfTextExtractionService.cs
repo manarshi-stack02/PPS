@@ -53,7 +53,9 @@ public sealed class PdfTextExtractionService
         if (!File.Exists(pdfPath))
             throw new FileNotFoundException("The selected PDF could not be found.", pdfPath);
 
-        using var session = new PdfDocumentSession(pdfPath);
+        using var session = await Task.Run(
+            () => new PdfDocumentSession(pdfPath),
+            cancellationToken).ConfigureAwait(false);
         return await ExtractPagesAsync(
             session,
             pageNumbers,
@@ -75,48 +77,56 @@ public sealed class PdfTextExtractionService
         if (pageNumbers.Count == 0)
             throw new ArgumentException("Select at least one PDF page.", nameof(pageNumbers));
 
-        var seen = new HashSet<int>();
-        var nativeTextByPage = new Dictionary<int, string>();
-        var ocrPageNumbers = new List<int>();
-
-        for (var index = 0; index < pageNumbers.Count; index++)
+        var scanResult = await Task.Run(() =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var pageNumber = pageNumbers[index];
+            var seen = new HashSet<int>();
+            var nativeText = new Dictionary<int, string>();
+            var pagesNeedingOcr = new List<int>();
 
-            if (pageNumber < 1 || pageNumber > session.PageCount)
-                throw new ArgumentOutOfRangeException(nameof(pageNumbers),
-                    $"Page {pageNumber} is outside the PDF page range.");
-            if (!seen.Add(pageNumber))
-                throw new ArgumentException($"Page {pageNumber} appears more than once.", nameof(pageNumbers));
-
-            var nativeText = string.Empty;
-            if (!forceOcr)
+            for (var index = 0; index < pageNumbers.Count; index++)
             {
-                try
+                cancellationToken.ThrowIfCancellationRequested();
+                var pageNumber = pageNumbers[index];
+
+                if (pageNumber < 1 || pageNumber > session.PageCount)
+                    throw new ArgumentOutOfRangeException(nameof(pageNumbers),
+                        $"Page {pageNumber} is outside the PDF page range.");
+                if (!seen.Add(pageNumber))
+                    throw new ArgumentException($"Page {pageNumber} appears more than once.", nameof(pageNumbers));
+
+                var pageText = string.Empty;
+                if (!forceOcr)
                 {
-                    nativeText = session.GetPageText(pageNumber);
+                    try
+                    {
+                        pageText = session.GetPageText(pageNumber);
+                    }
+                    catch
+                    {
+                        // Broken embedded text should not prevent a clean OCR attempt.
+                    }
                 }
-                catch
-                {
-                    // Broken embedded text should not prevent a clean OCR attempt.
-                }
+
+                if (forceOcr || !ContainsUsefulSelectableText(pageText))
+                    pagesNeedingOcr.Add(pageNumber);
+                else
+                    nativeText[pageNumber] = pageText;
+
+                progress?.Report(new PdfTextExtractionProgress(
+                    forceOcr ? 0 : index + 1,
+                    pageNumbers.Count,
+                    pageNumber,
+                    forceOcr ? $"Queued page {pageNumber} for offline OCR" :
+                        nativeText.ContainsKey(pageNumber)
+                            ? $"Embedded text found · page {pageNumber}"
+                            : $"Scanned page detected · page {pageNumber}"));
             }
 
-            if (forceOcr || !ContainsUsefulSelectableText(nativeText))
-                ocrPageNumbers.Add(pageNumber);
-            else
-                nativeTextByPage[pageNumber] = nativeText;
+            return (NativeTextByPage: nativeText, OcrPageNumbers: pagesNeedingOcr);
+        }, cancellationToken);
 
-            progress?.Report(new PdfTextExtractionProgress(
-                forceOcr ? 0 : index + 1,
-                pageNumbers.Count,
-                pageNumber,
-                forceOcr ? $"Queued page {pageNumber} for offline OCR" :
-                    nativeTextByPage.ContainsKey(pageNumber)
-                        ? $"Embedded text found · page {pageNumber}"
-                        : $"Scanned page detected · page {pageNumber}"));
-        }
+        var nativeTextByPage = scanResult.NativeTextByPage;
+        var ocrPageNumbers = scanResult.OcrPageNumbers;
 
         var ocrTextByPage = new Dictionary<int, string>();
         if (ocrPageNumbers.Count > 0)

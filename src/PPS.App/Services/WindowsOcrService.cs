@@ -199,48 +199,53 @@ public sealed class WindowsOcrService
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        // GetPageDimensions returns 96-DPI logical dimensions at the session's
-        // current zoom. Divide out that zoom to recover the PDF point size.
-        var currentDimensions = session.GetPageDimensions(pageNumber, applyRotation: false);
-        var currentZoom = session.Zoom;
-        var pageWidthPoints = currentDimensions.Width * 72.0 / (BaseDpi * currentZoom);
-        var pageHeightPoints = currentDimensions.Height * 72.0 / (BaseDpi * currentZoom);
-
-        if (!double.IsFinite(pageWidthPoints) || !double.IsFinite(pageHeightPoints) ||
-            pageWidthPoints <= 0 || pageHeightPoints <= 0)
+        // Page metrics and PDFium rendering are synchronous native operations.
+        // Keep both off the WPF dispatcher so large or complex pages remain responsive.
+        var renderData = await Task.Run(() =>
         {
-            throw new InvalidDataException($"Page {pageNumber} has invalid PDF dimensions.");
-        }
+            cancellationToken.ThrowIfCancellationRequested();
 
-        var effectiveDpi = Math.Min(
-            TargetDpi,
-            OcrEngine.MaxImageDimension * 72.0 / Math.Max(pageWidthPoints, pageHeightPoints));
-        effectiveDpi = Math.Max(BaseDpi * PdfDocumentSession.MinimumZoom, effectiveDpi);
-        var renderZoom = Math.Clamp(effectiveDpi / BaseDpi,
-            PdfDocumentSession.MinimumZoom,
-            PdfDocumentSession.MaximumZoom);
+            // GetPageDimensions returns 96-DPI logical dimensions at the session's
+            // current zoom. Divide out that zoom to recover the PDF point size.
+            var currentDimensions = session.GetPageDimensions(pageNumber, applyRotation: false);
+            var currentZoom = session.Zoom;
+            var pageWidth = currentDimensions.Width * 72.0 / (BaseDpi * currentZoom);
+            var pageHeight = currentDimensions.Height * 72.0 / (BaseDpi * currentZoom);
 
-        var rendered = await Task.Run(
-            () => session.RenderPageAtZoom(pageNumber, renderZoom, applyRotation: false),
-            cancellationToken).ConfigureAwait(false);
+            if (!double.IsFinite(pageWidth) || !double.IsFinite(pageHeight) ||
+                pageWidth <= 0 || pageHeight <= 0)
+            {
+                throw new InvalidDataException($"Page {pageNumber} has invalid PDF dimensions.");
+            }
 
-        cancellationToken.ThrowIfCancellationRequested();
-
-        // Defensively downscale again if a PDFium page unexpectedly exceeds the
-        // recognizer's limit because of crop boxes, intrinsic page rotations or rounding.
-        if (rendered.PixelWidth > OcrEngine.MaxImageDimension ||
-            rendered.PixelHeight > OcrEngine.MaxImageDimension)
-        {
-            var additionalScale = OcrEngine.MaxImageDimension /
-                (double)Math.Max(rendered.PixelWidth, rendered.PixelHeight);
-            renderZoom = Math.Max(
+            var effective = Math.Min(
+                TargetDpi,
+                OcrEngine.MaxImageDimension * 72.0 / Math.Max(pageWidth, pageHeight));
+            effective = Math.Max(BaseDpi * PdfDocumentSession.MinimumZoom, effective);
+            var zoom = Math.Clamp(effective / BaseDpi,
                 PdfDocumentSession.MinimumZoom,
-                renderZoom * additionalScale);
+                PdfDocumentSession.MaximumZoom);
 
-            rendered = await Task.Run(
-                () => session.RenderPageAtZoom(pageNumber, renderZoom, applyRotation: false),
-                cancellationToken).ConfigureAwait(false);
-        }
+            var page = session.RenderPageAtZoom(pageNumber, zoom, applyRotation: false);
+
+            // Defensively downscale again if PDFium returns dimensions beyond the
+            // OCR recognizer's limit because of crop boxes or rounding.
+            if (page.PixelWidth > OcrEngine.MaxImageDimension ||
+                page.PixelHeight > OcrEngine.MaxImageDimension)
+            {
+                var additionalScale = OcrEngine.MaxImageDimension /
+                    (double)Math.Max(page.PixelWidth, page.PixelHeight);
+                zoom = Math.Max(PdfDocumentSession.MinimumZoom, zoom * additionalScale);
+                page = session.RenderPageAtZoom(pageNumber, zoom, applyRotation: false);
+            }
+
+            return (Rendered: page, PageWidthPoints: pageWidth, PageHeightPoints: pageHeight, RenderZoom: zoom);
+        }, cancellationToken).ConfigureAwait(false);
+
+        var rendered = renderData.Rendered;
+        var pageWidthPoints = renderData.PageWidthPoints;
+        var pageHeightPoints = renderData.PageHeightPoints;
+        var renderZoom = renderData.RenderZoom;
 
         if (rendered.PixelWidth > OcrEngine.MaxImageDimension ||
             rendered.PixelHeight > OcrEngine.MaxImageDimension)
@@ -248,6 +253,8 @@ public sealed class WindowsOcrService
             throw new InvalidOperationException(
                 $"Page {pageNumber} is too large for Windows OCR even at the minimum supported render resolution.");
         }
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         cancellationToken.ThrowIfCancellationRequested();
 
