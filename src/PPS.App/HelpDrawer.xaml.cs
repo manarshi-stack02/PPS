@@ -17,7 +17,7 @@ public partial class HelpDrawer : UserControl
 {
     public event EventHandler? CloseRequested;
 
-    private bool _contentLoaded;
+    private bool _helpContentInitialized;
 
     public HelpDrawer()
     {
@@ -42,7 +42,7 @@ public partial class HelpDrawer : UserControl
 
     private void LoadDrawerContent()
     {
-        if (_contentLoaded)
+        if (_helpContentInitialized)
             return;
 
         var version = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0);
@@ -60,7 +60,7 @@ public partial class HelpDrawer : UserControl
                 "Please repair or reinstall PPS. Details: " + exception.Message;
         }
 
-        _contentLoaded = true;
+        _helpContentInitialized = true;
     }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e)
