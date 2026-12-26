@@ -1,14 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using PPS.PdfEngine;
-using Windows.Graphics.Imaging;
-using Windows.Media.Ocr;
-using Windows.Security.Cryptography;
 
 namespace PPS.App.Services;
 
@@ -25,14 +23,23 @@ public sealed record PdfTextExtractionResult(
     int TotalPages);
 
 /// <summary>
-/// Fully offline two-stage PDF text extraction.
-/// Fast path: PDFium embedded text. Fallback: Windows on-device OCR using the
-/// installed Windows OCR language packs. No page content is uploaded anywhere.
+/// Combines PDFium's native selectable-text extraction with Windows.Media.Ocr.
+/// The overload accepting an existing session reuses the document's accepted
+/// password and avoids opening a second reader over the same source file.
 /// </summary>
 public sealed class PdfTextExtractionService
 {
-    private const double OcrDpi = 300.0;
-    private const double PdfiumBaseDpi = 96.0;
+    private readonly WindowsOcrService _windowsOcrService;
+
+    public PdfTextExtractionService()
+        : this(new WindowsOcrService())
+    {
+    }
+
+    public PdfTextExtractionService(WindowsOcrService windowsOcrService)
+    {
+        _windowsOcrService = windowsOcrService ?? throw new ArgumentNullException(nameof(windowsOcrService));
+    }
 
     public async Task<PdfTextExtractionResult> ExtractPagesAsync(
         string pdfPath,
@@ -45,140 +52,137 @@ public sealed class PdfTextExtractionService
             throw new ArgumentException("A PDF file path is required.", nameof(pdfPath));
         if (!File.Exists(pdfPath))
             throw new FileNotFoundException("The selected PDF could not be found.", pdfPath);
-        if (pageNumbers == null || pageNumbers.Count == 0)
+
+        using var session = new PdfDocumentSession(pdfPath);
+        return await ExtractPagesAsync(
+            session,
+            pageNumbers,
+            forceOcr,
+            progress,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<PdfTextExtractionResult> ExtractPagesAsync(
+        PdfDocumentSession session,
+        IReadOnlyList<int> pageNumbers,
+        bool forceOcr,
+        IProgress<PdfTextExtractionProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(pageNumbers);
+
+        if (pageNumbers.Count == 0)
             throw new ArgumentException("Select at least one PDF page.", nameof(pageNumbers));
 
-        using var textSession = new PdfDocumentSession(pdfPath);
-        foreach (var pageNumber in pageNumbers)
+        var seen = new HashSet<int>();
+        var nativeTextByPage = new Dictionary<int, string>();
+        var ocrPageNumbers = new List<int>();
+
+        for (var index = 0; index < pageNumbers.Count; index++)
         {
-            if (pageNumber < 1 || pageNumber > textSession.PageCount)
+            cancellationToken.ThrowIfCancellationRequested();
+            var pageNumber = pageNumbers[index];
+
+            if (pageNumber < 1 || pageNumber > session.PageCount)
                 throw new ArgumentOutOfRangeException(nameof(pageNumbers),
                     $"Page {pageNumber} is outside the PDF page range.");
+            if (!seen.Add(pageNumber))
+                throw new ArgumentException($"Page {pageNumber} appears more than once.", nameof(pageNumbers));
+
+            var nativeText = string.Empty;
+            if (!forceOcr)
+            {
+                try
+                {
+                    nativeText = session.GetPageText(pageNumber);
+                }
+                catch
+                {
+                    // Broken embedded text should not prevent a clean OCR attempt.
+                }
+            }
+
+            if (forceOcr || !ContainsUsefulSelectableText(nativeText))
+                ocrPageNumbers.Add(pageNumber);
+            else
+                nativeTextByPage[pageNumber] = nativeText;
+
+            progress?.Report(new PdfTextExtractionProgress(
+                forceOcr ? 0 : index + 1,
+                pageNumbers.Count,
+                pageNumber,
+                forceOcr ? $"Queued page {pageNumber} for offline OCR" :
+                    nativeTextByPage.ContainsKey(pageNumber)
+                        ? $"Embedded text found · page {pageNumber}"
+                        : $"Scanned page detected · page {pageNumber}"));
         }
 
-        PdfDocumentSession? ocrSession = null;
-        OcrEngine? ocrEngine = null;
+        var ocrTextByPage = new Dictionary<int, string>();
+        if (ocrPageNumbers.Count > 0)
+        {
+            var ocrProgress = new Progress<(int currentPage, int totalPages)>(update =>
+            {
+                var pageNumber = ocrPageNumbers[update.currentPage - 1];
+                progress?.Report(new PdfTextExtractionProgress(
+                    update.currentPage,
+                    pageNumbers.Count,
+                    pageNumber,
+                    $"Windows Offline OCR · page {pageNumber} ({update.currentPage}/{update.totalPages})"));
+            });
+
+            var ocrDocument = await _windowsOcrService.RecognizePagesAsync(
+                session,
+                ocrPageNumbers,
+                ocrProgress,
+                cancellationToken).ConfigureAwait(false);
+
+            foreach (var page in ocrDocument.Pages)
+                ocrTextByPage[page.PageNumber] = page.Text;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
         var output = new StringBuilder();
         var nativePages = 0;
         var ocrPages = 0;
 
-        try
+        for (var index = 0; index < pageNumbers.Count; index++)
         {
-            for (var index = 0; index < pageNumbers.Count; index++)
+            cancellationToken.ThrowIfCancellationRequested();
+            var pageNumber = pageNumbers[index];
+
+            if (nativeTextByPage.TryGetValue(pageNumber, out var nativeText))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                var pageNumber = pageNumbers[index];
-                string extractedText = string.Empty;
-                var useOcr = forceOcr;
-
-                if (!forceOcr)
-                {
-                    try
-                    {
-                        extractedText = textSession.GetPageText(pageNumber);
-                        useOcr = !ContainsUsefulSelectableText(extractedText);
-                    }
-                    catch
-                    {
-                        // Damaged or unsupported embedded text should not prevent
-                        // a fresh OCR attempt on the rendered page.
-                        useOcr = true;
-                    }
-                }
-
-                if (useOcr)
-                {
-                    ocrEngine ??= OcrEngine.TryCreateFromUserProfileLanguages();
-                    if (ocrEngine == null)
-                    {
-                        throw new NotSupportedException(
-                            "Windows offline OCR is not available for the installed language packs. " +
-                            "Install an OCR-capable language pack in Windows Settings > Time & language > Language & region, " +
-                            "then restart PPS. This feature does not use cloud OCR.");
-                    }
-
-                    ocrSession ??= new PdfDocumentSession(pdfPath);
-
-                    // Windows OCR has a maximum input dimension. Keep 300 DPI for
-                    // ordinary pages, but scale exceptionally large paper sizes down
-                    // just enough to fit the on-device recognizer's limit.
-                    var baseDimensions = textSession.GetPageDimensions(pageNumber);
-                    var requestedZoom = OcrDpi / PdfiumBaseDpi;
-                    var requestedWidth = baseDimensions.Width * requestedZoom;
-                    var requestedHeight = baseDimensions.Height * requestedZoom;
-                    var largestRequestedDimension = Math.Max(requestedWidth, requestedHeight);
-                    var maxOcrDimension = (double)OcrEngine.MaxImageDimension;
-                    var actualZoom = largestRequestedDimension > maxOcrDimension
-                        ? requestedZoom * (maxOcrDimension / largestRequestedDimension)
-                        : requestedZoom;
-                    actualZoom = Math.Max(PdfDocumentSession.MinimumZoom, actualZoom);
-
-                    if (Math.Abs(ocrSession.Zoom - actualZoom) > 0.001)
-                        ocrSession.SetZoom(actualZoom);
-
-                    var effectiveDpi = PdfiumBaseDpi * actualZoom;
-                    progress?.Report(new PdfTextExtractionProgress(
-                        index, pageNumbers.Count, pageNumber,
-                        $"Rendering page {pageNumber} at {effectiveDpi:0} DPI for offline OCR"));
-
-                    var renderedPage = ocrSession.RenderPage(pageNumber);
-                    using var softwareBitmap = SoftwareBitmap.CreateCopyFromBuffer(
-                        CryptographicBuffer.CreateFromByteArray(renderedPage.BgraPixels),
-                        BitmapPixelFormat.Bgra8,
-                        renderedPage.PixelWidth,
-                        renderedPage.PixelHeight,
-                        BitmapAlphaMode.Premultiplied);
-
-                    cancellationToken.ThrowIfCancellationRequested();
-                    progress?.Report(new PdfTextExtractionProgress(
-                        index, pageNumbers.Count, pageNumber, $"Running Windows OCR · page {pageNumber}"));
-
-                    // AsTask forwards cancellation to the underlying WinRT OCR
-                    // operation, instead of only abandoning the awaiting caller.
-                    var ocrResult = await ocrEngine
-                        .RecognizeAsync(softwareBitmap)
-                        .AsTask(cancellationToken);
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    extractedText = string.Join(
-                        Environment.NewLine,
-                        ocrResult.Lines.Select(line =>
-                            string.Join(" ", line.Words.Select(word => word.Text))));
-
-                    ocrPages++;
-                    progress?.Report(new PdfTextExtractionProgress(
-                        index + 1, pageNumbers.Count, pageNumber, $"OCR completed · page {pageNumber}"));
-                }
-                else
-                {
-                    nativePages++;
-                    progress?.Report(new PdfTextExtractionProgress(
-                        index + 1, pageNumbers.Count, pageNumber, $"Embedded text extracted · page {pageNumber}"));
-                }
-
-                if (pageNumbers.Count > 1)
-                    output.AppendLine().AppendLine($"--- Page {pageNumber} ---");
-
-                output.Append(extractedText.Trim());
+                nativePages++;
+                output.Append(nativeText.Trim());
+            }
+            else
+            {
+                ocrPages++;
+                if (ocrTextByPage.TryGetValue(pageNumber, out var ocrText))
+                    output.Append(ocrText.Trim());
             }
 
-            return new PdfTextExtractionResult(
-                output.ToString(),
-                nativePages,
-                ocrPages,
-                pageNumbers.Count);
+            if (index < pageNumbers.Count - 1)
+                output.AppendLine().AppendLine($"--- Page {pageNumbers[index + 1]} ---");
         }
-        finally
-        {
-            ocrSession?.Dispose();
-        }
-    }
 
+        progress?.Report(new PdfTextExtractionProgress(
+            pageNumbers.Count,
+            pageNumbers.Count,
+            pageNumbers[^1],
+            "Text extraction completed · Offline"));
+
+        return new PdfTextExtractionResult(
+            output.ToString(),
+            nativePages,
+            ocrPages,
+            pageNumbers.Count);
+    }
 
     /// <summary>
     /// Runs Windows on-device OCR against a caller-supplied cropped BGRA bitmap.
-    /// The caller is responsible for rendering the requested PDF region at 300 DPI.
     /// </summary>
     public async Task<PdfTextExtractionResult> ExtractImageAreaAsync(
         byte[] bgraPixels,
@@ -186,54 +190,14 @@ public sealed class PdfTextExtractionService
         int height,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(bgraPixels);
-
-        if (width < 1 || height < 1)
-            throw new ArgumentOutOfRangeException(nameof(width), "The selected image area is empty.");
-
-        var expectedBytes = checked(width * height * 4);
-        if (bgraPixels.Length != expectedBytes)
-            throw new ArgumentException("The cropped BGRA buffer length does not match its dimensions.", nameof(bgraPixels));
-
-        if (width > OcrEngine.MaxImageDimension || height > OcrEngine.MaxImageDimension)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(width),
-                $"The selected area is larger than Windows OCR supports ({OcrEngine.MaxImageDimension:N0} pixels per side). Select a smaller area.");
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var ocrEngine = OcrEngine.TryCreateFromUserProfileLanguages();
-        if (ocrEngine == null)
-        {
-            throw new NotSupportedException(
-                "Windows offline OCR is not available for the installed language packs. " +
-                "Install an OCR-capable language pack in Windows Settings > Time & language > Language & region, " +
-                "then restart PPS. This feature does not use cloud OCR.");
-        }
-
-        using var softwareBitmap = SoftwareBitmap.CreateCopyFromBuffer(
-            CryptographicBuffer.CreateFromByteArray(bgraPixels),
-            BitmapPixelFormat.Bgra8,
+        var result = await _windowsOcrService.RecognizeBitmapAsync(
+            bgraPixels,
             width,
             height,
-            BitmapAlphaMode.Premultiplied);
-
-        cancellationToken.ThrowIfCancellationRequested();
-        var ocrResult = await ocrEngine
-            .RecognizeAsync(softwareBitmap)
-            .AsTask(cancellationToken);
-
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var text = string.Join(
-            Environment.NewLine,
-            ocrResult.Lines.Select(line =>
-                string.Join(" ", line.Words.Select(word => word.Text))));
+            cancellationToken).ConfigureAwait(false);
 
         return new PdfTextExtractionResult(
-            text,
+            result.Text,
             NativePages: 0,
             OcrPages: 1,
             TotalPages: 1);
@@ -255,10 +219,10 @@ public sealed class PdfTextExtractionService
         {
             var category = char.GetUnicodeCategory(character);
             return char.IsControl(character) ||
-                   category is System.Globalization.UnicodeCategory.PrivateUse or
-                       System.Globalization.UnicodeCategory.Surrogate or
-                       System.Globalization.UnicodeCategory.OtherNotAssigned or
-                       System.Globalization.UnicodeCategory.Format;
+                   category is UnicodeCategory.PrivateUse or
+                       UnicodeCategory.Surrogate or
+                       UnicodeCategory.OtherNotAssigned or
+                       UnicodeCategory.Format;
         });
         if (invalidCount / (double)visible.Length > 0.01)
             return false;
@@ -289,12 +253,8 @@ public sealed class PdfTextExtractionService
         // Keep scripts that do not use spaces eligible for native text extraction.
         var singleCharacterTokenRatio =
             tokens.Count(length => length == 1) / (double)tokens.Count;
-        if (text.Any(char.IsWhiteSpace) &&
-            tokens.Count >= 8 &&
-            singleCharacterTokenRatio > 0.70)
-        {
+        if (text.Any(char.IsWhiteSpace) && tokens.Count >= 8 && singleCharacterTokenRatio > 0.70)
             return false;
-        }
 
         var suspiciousSymbols = visible.Count(character =>
         {
@@ -302,10 +262,10 @@ public sealed class PdfTextExtractionService
                 return false;
 
             var category = char.GetUnicodeCategory(character);
-            return category is System.Globalization.UnicodeCategory.OtherSymbol or
-                System.Globalization.UnicodeCategory.PrivateUse or
-                System.Globalization.UnicodeCategory.Surrogate or
-                System.Globalization.UnicodeCategory.OtherNotAssigned;
+            return category is UnicodeCategory.OtherSymbol or
+                UnicodeCategory.PrivateUse or
+                UnicodeCategory.Surrogate or
+                UnicodeCategory.OtherNotAssigned;
         });
 
         return suspiciousSymbols / (double)visible.Length <= 0.08;

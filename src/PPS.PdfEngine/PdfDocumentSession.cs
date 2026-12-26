@@ -523,6 +523,27 @@ public sealed class PdfDocumentSession : IDisposable
     }
 
     /// <summary>
+    /// Creates a new PDF copy with invisible, selectable OCR text layered over
+    /// the supplied scanned pages. The source document is never overwritten.
+    /// </summary>
+    public void SaveSearchableCopy(
+        string outputPath,
+        IReadOnlyCollection<PdfSearchablePageText> searchablePages)
+    {
+        ArgumentNullException.ThrowIfNull(searchablePages);
+
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+            PdfSearchablePdfWriter.SaveCopy(
+                _filePath,
+                outputPath,
+                searchablePages,
+                _password);
+        }
+    }
+
+    /// <summary>
     /// Reopens PDFium at a new raster density while preserving logical page size and zoom.
     /// This is used when the top-level WPF window moves between monitors.
     /// </summary>
