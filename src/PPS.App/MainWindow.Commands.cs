@@ -110,7 +110,12 @@ public partial class MainWindow
 
             documentPath = existingView.FilePath;
             if (existingTab is not null)
+            {
                 CloseDocumentTab(existingTab);
+                // Closing the last active tab navigates MainWindow back to Home.
+                // Keep the Organise Pages workspace visible behind the modal tool.
+                ShowWorkspacePage("Organise Pages");
+            }
         }
         else
         {
