@@ -141,7 +141,7 @@ public sealed class PdfPageOrganizerService
         var sourcePath = ValidateInputPath(inputPath);
         ValidateOutputPath(outputPath);
         ArgumentNullException.ThrowIfNull(pageRotationsDegrees);
-        var rotations = new Dictionary<int, int>(pageRotationsDegrees);
+        var rotations = pageRotationsDegrees.ToDictionary(pair => pair.Key, pair => pair.Value);
 
         foreach (var (pageNumber, degrees) in rotations)
         {

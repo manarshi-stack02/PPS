@@ -16,7 +16,7 @@
         Closing="Window_Closing"
         Closed="Window_Closed">
 
-    <Grid Margin="22">
+    <Grid x:Name="OrganizerRootGrid" Margin="22">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>

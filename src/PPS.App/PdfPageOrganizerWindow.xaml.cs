@@ -79,6 +79,12 @@ public partial class PdfPageOrganizerWindow : Window
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
+        if (_isBusy)
+        {
+            e.Cancel = true;
+            return;
+        }
+
         if (!_isDirty)
             return;
 
@@ -691,12 +697,6 @@ public partial class PdfPageOrganizerWindow : Window
 
             return outputPath;
         }
-        catch
-        {
-            if (_previewSession is null && File.Exists(_workingBasePath))
-                await LoadPreviewSessionAsync(resetPages: false);
-            throw;
-        }
         finally
         {
             if (File.Exists(orderedPath))
@@ -722,9 +722,13 @@ public partial class PdfPageOrganizerWindow : Window
     private void SetBusy(bool busy, string status)
     {
         _isBusy = busy;
+        OrganizerRootGrid.IsEnabled = !busy;
         PageListBox.IsEnabled = !busy;
         StatusText.Text = status;
         Mouse.OverrideCursor = busy ? Cursors.Wait : null;
+
+        if (!busy)
+            _ = RenderVisibleThumbnailsAsync();
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
