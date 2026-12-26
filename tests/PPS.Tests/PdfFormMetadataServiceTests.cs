@@ -18,17 +18,17 @@ public sealed class PdfFormMetadataServiceTests
                 var fields = session.GetFormFields();
                 Assert.Equal(4, fields.Count);
 
-                var textField = Assert.Single(fields.Where(field => field.Name == "FullName"));
+                var textField = Assert.Single(fields, field => field.Name == "FullName");
                 Assert.Equal(PdfFormFieldKind.TextBox, textField.Kind);
                 Assert.Equal(1, textField.PageNumber);
                 Assert.Equal(20, textField.X, 2);
                 Assert.Equal(80, textField.Y, 2);
                 Assert.Equal("Initial", textField.Value);
 
-                Assert.Equal(PdfFormFieldKind.CheckBox, Assert.Single(fields.Where(field => field.Name == "Agree")).Kind);
-                Assert.Equal(PdfFormFieldKind.RadioButton, Assert.Single(fields.Where(field => field.Name == "Choice")).Kind);
+                Assert.Equal(PdfFormFieldKind.CheckBox, Assert.Single(fields, field => field.Name == "Agree").Kind);
+                Assert.Equal(PdfFormFieldKind.RadioButton, Assert.Single(fields, field => field.Name == "Choice").Kind);
 
-                var combo = Assert.Single(fields.Where(field => field.Name == "Department"));
+                var combo = Assert.Single(fields, field => field.Name == "Department");
                 Assert.Equal(PdfFormFieldKind.ComboBox, combo.Kind);
                 Assert.Equal(2, combo.Options.Count);
                 Assert.Contains(combo.Options, option => option.Value == "Finance");
@@ -50,10 +50,10 @@ public sealed class PdfFormMetadataServiceTests
 
             using var savedSession = new PdfDocumentSession(outputPath);
             var savedFields = savedSession.GetFormFields();
-            Assert.Equal("Updated Name", Assert.Single(savedFields.Where(field => field.Name == "FullName")).Value);
-            Assert.Equal("Yes", Assert.Single(savedFields.Where(field => field.Name == "Agree")).Value);
-            Assert.Equal("OptionA", Assert.Single(savedFields.Where(field => field.Name == "Choice")).Value);
-            Assert.Equal("Finance", Assert.Single(savedFields.Where(field => field.Name == "Department")).Value);
+            Assert.Equal("Updated Name", Assert.Single(savedFields, field => field.Name == "FullName").Value);
+            Assert.Equal("Yes", Assert.Single(savedFields, field => field.Name == "Agree").Value);
+            Assert.Equal("OptionA", Assert.Single(savedFields, field => field.Name == "Choice").Value);
+            Assert.Equal("Finance", Assert.Single(savedFields, field => field.Name == "Department").Value);
         }
         finally
         {
