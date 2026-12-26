@@ -117,6 +117,7 @@ public static class PdfSearchablePdfWriter
                     var invisibleBrush = new XSolidBrush(XColor.FromArgb(0x00000000));
                     var pageWidth = page.Width.Point;
                     var pageHeight = page.Height.Point;
+                    var fontsBySize = new Dictionary<double, XFont>();
 
                     foreach (var word in pageText.Words)
                     {
@@ -132,8 +133,12 @@ public static class PdfSearchablePdfWriter
                         if (width < 0.1 || height < 0.1)
                             continue;
 
-                        var fontSize = Math.Clamp(height * 0.92, 3.0, 72.0);
-                        var font = new XFont("Arial", fontSize, XFontStyleEx.Regular);
+                        var fontSize = Math.Clamp(Math.Round(height * 0.92 * 4.0) / 4.0, 3.0, 72.0);
+                        if (!fontsBySize.TryGetValue(fontSize, out var font))
+                        {
+                            font = new XFont("Arial", fontSize, XFontStyleEx.Regular);
+                            fontsBySize.Add(fontSize, font);
+                        }
                         var measured = graphics.MeasureString(word.Text, font);
                         var horizontalScale = measured.Width > 0.1
                             ? Math.Clamp(width / measured.Width, 0.25, 4.0)

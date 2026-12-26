@@ -135,7 +135,7 @@ public sealed class PdfTextExtractionService
             {
                 var pageNumber = ocrPageNumbers[update.currentPage - 1];
                 progress?.Report(new PdfTextExtractionProgress(
-                    update.currentPage,
+                    nativeTextByPage.Count + update.currentPage,
                     pageNumbers.Count,
                     pageNumber,
                     $"Windows Offline OCR · page {pageNumber} ({update.currentPage}/{update.totalPages})"));

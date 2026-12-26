@@ -66,12 +66,23 @@ public sealed class WindowsOcrService
 
         // Prefer an installed en-US recognizer when the profile languages are
         // unavailable; otherwise use the first installed on-device recognizer.
-        var fallbackLanguage = available.FirstOrDefault(language =>
-            string.Equals(language.LanguageTag, "en-US", StringComparison.OrdinalIgnoreCase))
-            ?? available.FirstOrDefault();
+        try
+        {
+            // Explicitly try English (United States) as the documented fallback,
+            // even when it is not among the current profile languages.
+            engine = OcrEngine.TryCreateFromLanguage(new Language("en-US"));
+        }
+        catch (ArgumentException)
+        {
+            // Continue to the installed recognizer fallback below.
+        }
 
-        if (fallbackLanguage is not null)
-            engine = OcrEngine.TryCreateFromLanguage(fallbackLanguage);
+        if (engine is null)
+        {
+            var firstInstalledLanguage = available.FirstOrDefault();
+            if (firstInstalledLanguage is not null)
+                engine = OcrEngine.TryCreateFromLanguage(firstInstalledLanguage);
+        }
 
         if (engine is null)
         {
@@ -253,8 +264,6 @@ public sealed class WindowsOcrService
             throw new InvalidOperationException(
                 $"Page {pageNumber} is too large for Windows OCR even at the minimum supported render resolution.");
         }
-
-        cancellationToken.ThrowIfCancellationRequested();
 
         cancellationToken.ThrowIfCancellationRequested();
 

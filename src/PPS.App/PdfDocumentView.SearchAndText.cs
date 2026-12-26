@@ -1114,6 +1114,7 @@ public partial class PdfDocumentView
             cancellation.Token.ThrowIfCancellationRequested();
             TextExtractionStatusText.Text = "Writing invisible searchable text layer...";
             TextExtractionProgressBar.IsIndeterminate = true;
+            CancelExtractionButton.IsEnabled = false;
 
             var searchablePages = recognisedPages
                 .Select(page => new PdfSearchablePageText(
@@ -1127,9 +1128,11 @@ public partial class PdfDocumentView
                     page.RotationDegrees))
                 .ToArray();
 
+            // PDFsharp writes to a temporary file and atomically publishes it.
+            // Disable cancellation only for this short final commit phase so the
+            // UI never reports cancellation after the output copy has been saved.
             await Task.Run(
-                () => session.SaveSearchableCopy(destination, searchablePages),
-                cancellation.Token);
+                () => session.SaveSearchableCopy(destination, searchablePages));
 
             cancellation.Token.ThrowIfCancellationRequested();
             if (runId != Volatile.Read(ref _textExtractionRunId))
