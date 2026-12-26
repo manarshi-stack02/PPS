@@ -851,10 +851,6 @@ public partial class PdfDocumentView
                 return;
             }
 
-            var inOcrStage =
-                update.Stage.StartsWith("Windows Offline OCR", StringComparison.OrdinalIgnoreCase) ||
-                update.Stage.StartsWith("Rendering page", StringComparison.OrdinalIgnoreCase);
-
             TextExtractionProgressBar.IsIndeterminate = false;
             TextExtractionProgressBar.Value = update.TotalPages == 0
                 ? 0
@@ -1072,7 +1068,17 @@ public partial class PdfDocumentView
                 for (var page = 1; page <= session.PageCount; page++)
                 {
                     cancellation.Token.ThrowIfCancellationRequested();
-                    var text = session.GetPageText(page);
+                    string text;
+                    try
+                    {
+                        text = session.GetPageText(page);
+                    }
+                    catch
+                    {
+                        // If embedded text cannot be read, attempt offline OCR on the rendered page.
+                        text = string.Empty;
+                    }
+
                     if (!PdfTextExtractionService.ContainsUsefulSelectableText(text))
                         scanned.Add(page);
                 }
