@@ -140,7 +140,9 @@ end;
 function SilentUpgradeHasAcceptedTerms(): Boolean;
 var
   TermsConfigPath: string;
+  JsonLines: TArrayOfString;
   JsonContent: string;
+  LineIndex: Integer;
 begin
   Result := False;
   TermsConfigPath := ExpandConstant('{localappdata}\PPS\terms-acceptance.json');
@@ -148,8 +150,14 @@ begin
   if not FileExists(TermsConfigPath) then
     Exit;
 
-  if not LoadStringFromFile(TermsConfigPath, JsonContent) then
+  // Inno Setup 7 reads text lines into TArrayOfString. Rebuild the JSON as a
+  // Unicode string so the parser below works with both compact and indented JSON.
+  if not LoadStringsFromFile(TermsConfigPath, JsonLines) then
     Exit;
+
+  JsonContent := '';
+  for LineIndex := 0 to GetArrayLength(JsonLines) - 1 do
+    JsonContent := JsonContent + JsonLines[LineIndex] + #13#10;
 
   // Silent upgrades may proceed only for an existing PPS user with a recorded
   // prior EULA acceptance. The silent installer must not mark a revised EULA
