@@ -33,7 +33,7 @@ public sealed class AppUpdateService : IDisposable
     public const string LatestReleaseApiUrl =
         "https://api.github.com/repos/manarshi-stack02/PPS/releases/latest";
 
-    private static readonly TimeSpan MetadataTimeout = TimeSpan.FromSeconds(7);
+    private static readonly TimeSpan MetadataTimeout = TimeSpan.FromSeconds(15);
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
     private readonly AppSemanticVersion _currentVersion;
@@ -274,8 +274,10 @@ public sealed class AppUpdateService : IDisposable
         if (!response.IsSuccessStatusCode)
         {
             var status = response.StatusCode;
+            var reason = response.ReasonPhrase;
             response.Dispose();
-            throw new HttpRequestException($"GitHub returned HTTP {(int)status} ({response.ReasonPhrase}) for {uri.Host}{uri.AbsolutePath}.");
+            throw new HttpRequestException(
+                $"GitHub returned HTTP {(int)status} ({reason}) for {uri.Host}{uri.AbsolutePath}.");
         }
 
         return response;
