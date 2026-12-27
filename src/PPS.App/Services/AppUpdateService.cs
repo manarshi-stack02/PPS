@@ -33,7 +33,9 @@ public sealed class AppUpdateService : IDisposable
     public const string LatestReleaseApiUrl =
         "https://api.github.com/repos/manarshi-stack02/PPS/releases/latest";
 
-    private static readonly TimeSpan MetadataTimeout = TimeSpan.FromSeconds(15);
+    // Startup checks are asynchronous. Allow slower or proxied connections without
+    // keeping the UI thread blocked; the timeout is still strictly bounded.
+    private static readonly TimeSpan MetadataTimeout = TimeSpan.FromSeconds(45);
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
     private readonly AppSemanticVersion _currentVersion;
@@ -63,6 +65,7 @@ public sealed class AppUpdateService : IDisposable
         ThrowIfDisposed();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(MetadataTimeout);
+        var currentStage = "contacting the GitHub Releases API";
 
         try
         {
@@ -71,11 +74,19 @@ public sealed class AppUpdateService : IDisposable
             var releaseJson = await releaseResponse.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
             var release = AppUpdateReleaseParser.ParseReleaseJson(releaseJson);
 
-            using var checksumResponse = await SendGitHubGetAsync(
-                release.ChecksumAsset.DownloadUrl, timeout.Token).ConfigureAwait(false);
-            var checksumText = await checksumResponse.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
-            var checksum = AppUpdateReleaseParser.ParseExpectedChecksum(
-                checksumText, release.InstallerAsset.Name, release.ChecksumAsset.Name);
+            // GitHub now publishes a SHA-256 digest for release assets in the release
+            // metadata. Prefer it to avoid a second network round-trip. Older releases
+            // without a digest continue to use the signed-off SHA256SUMS asset.
+            var checksum = release.InstallerAsset.Sha256;
+            if (!AppUpdateReleaseParser.IsValidSha256(checksum))
+            {
+                currentStage = "retrieving the published SHA256SUMS asset";
+                using var checksumResponse = await SendGitHubGetAsync(
+                    release.ChecksumAsset.DownloadUrl, timeout.Token).ConfigureAwait(false);
+                var checksumText = await checksumResponse.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+                checksum = AppUpdateReleaseParser.ParseExpectedChecksum(
+                    checksumText, release.InstallerAsset.Name, release.ChecksumAsset.Name);
+            }
 
             release = release with { ExpectedSha256 = checksum };
             var outcome = release.Version.CompareTo(_currentVersion) > 0
@@ -93,7 +104,7 @@ public sealed class AppUpdateService : IDisposable
             return new AppUpdateCheckResult(
                 AppUpdateCheckOutcome.Unavailable,
                 _currentVersion,
-                ErrorMessage: $"The GitHub update check timed out after {MetadataTimeout.TotalSeconds:0} seconds.");
+                ErrorMessage: $"The GitHub update check timed out after {MetadataTimeout.TotalSeconds:0} seconds while {currentStage}.");
         }
         catch (NoPublishedReleaseException)
         {
