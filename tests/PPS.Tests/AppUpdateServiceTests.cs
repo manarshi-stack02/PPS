@@ -93,7 +93,7 @@ public sealed class AppUpdateServiceTests
     public void ParseReleaseJson_UsesGitHubProvidedInstallerSha256Digest()
     {
         const string expected = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        var json = $"""
+        var json = $$"""
         {
           "tag_name": "v1.2.0",
           "body": "Digest metadata test.",
