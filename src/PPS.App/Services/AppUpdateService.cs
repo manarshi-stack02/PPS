@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -89,7 +90,10 @@ public sealed class AppUpdateService : IDisposable
         }
         catch (OperationCanceledException)
         {
-            return new AppUpdateCheckResult(AppUpdateCheckOutcome.Unavailable, _currentVersion);
+            return new AppUpdateCheckResult(
+                AppUpdateCheckOutcome.Unavailable,
+                _currentVersion,
+                ErrorMessage: $"The GitHub update check timed out after {MetadataTimeout.TotalSeconds:0} seconds.");
         }
         catch (NoPublishedReleaseException)
         {
@@ -100,9 +104,26 @@ public sealed class AppUpdateService : IDisposable
             return new AppUpdateCheckResult(
                 AppUpdateCheckOutcome.InvalidRelease, _currentVersion, ErrorMessage: exception.Message);
         }
-        catch
+        catch (JsonException exception)
         {
-            return new AppUpdateCheckResult(AppUpdateCheckOutcome.Unavailable, _currentVersion);
+            return new AppUpdateCheckResult(
+                AppUpdateCheckOutcome.InvalidRelease,
+                _currentVersion,
+                ErrorMessage: $"GitHub returned release metadata that PPS could not read: {exception.Message}");
+        }
+        catch (HttpRequestException exception)
+        {
+            return new AppUpdateCheckResult(
+                AppUpdateCheckOutcome.Unavailable,
+                _currentVersion,
+                ErrorMessage: $"GitHub request failed: {exception.Message}");
+        }
+        catch (Exception exception)
+        {
+            return new AppUpdateCheckResult(
+                AppUpdateCheckOutcome.Unavailable,
+                _currentVersion,
+                ErrorMessage: $"{exception.GetType().Name}: {exception.Message}");
         }
     }
 
@@ -210,15 +231,33 @@ public sealed class AppUpdateService : IDisposable
         HttpCompletionOption completionOption = HttpCompletionOption.ResponseContentRead)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
-            uri.Scheme != Uri.UriSchemeHttps ||
-            !(string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) ||
-              string.Equals(uri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidDataException("The update URL is not an HTTPS GitHub URL.");
+            uri.Scheme != Uri.UriSchemeHttps)
+            throw new InvalidDataException("The update URL is not a valid HTTPS URL.");
+
+        var isLatestReleaseApi =
+            string.Equals(uri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(uri.AbsolutePath, "/repos/manarshi-stack02/PPS/releases/latest", StringComparison.OrdinalIgnoreCase);
+        var isApiReleaseAsset =
+            string.Equals(uri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase) &&
+            uri.AbsolutePath.StartsWith(
+                "/repos/manarshi-stack02/PPS/releases/assets/",
+                StringComparison.OrdinalIgnoreCase);
+        var isBrowserReleaseAsset =
+            string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) &&
+            uri.AbsolutePath.StartsWith(
+                "/manarshi-stack02/PPS/releases/download/",
+                StringComparison.OrdinalIgnoreCase);
+
+        if (!isLatestReleaseApi && !isApiReleaseAsset && !isBrowserReleaseAsset)
+            throw new InvalidDataException("The update URL is not an approved PPS GitHub release URL.");
 
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
         request.Headers.UserAgent.ParseAdd($"PPS-Desktop/{_currentVersion}");
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-        request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(
+            isLatestReleaseApi ? "application/vnd.github+json" : "application/octet-stream"));
+
+        if (isLatestReleaseApi || isApiReleaseAsset)
+            request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
 
         var response = await _httpClient.SendAsync(
             request, completionOption, cancellationToken).ConfigureAwait(false);
@@ -236,7 +275,7 @@ public sealed class AppUpdateService : IDisposable
         {
             var status = response.StatusCode;
             response.Dispose();
-            throw new HttpRequestException($"GitHub returned HTTP {(int)status} while checking for PPS updates.");
+            throw new HttpRequestException($"GitHub returned HTTP {(int)status} ({response.ReasonPhrase}) for {uri.Host}{uri.AbsolutePath}.");
         }
 
         return response;
