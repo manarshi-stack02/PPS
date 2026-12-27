@@ -90,6 +90,64 @@ public sealed class AppUpdateServiceTests
     }
 
     [Fact]
+    public void ParseReleaseJson_UsesGitHubProvidedInstallerSha256Digest()
+    {
+        const string expected = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        var json = $"""
+        {
+          "tag_name": "v1.2.0",
+          "body": "Digest metadata test.",
+          "assets": [
+            {
+              "name": "PPS-Setup-x64.exe",
+              "url": "https://api.github.com/repos/manarshi-stack02/PPS/releases/assets/101",
+              "browser_download_url": "https://github.com/manarshi-stack02/PPS/releases/download/v1.2.0/PPS-Setup-x64.exe",
+              "digest": "sha256:{{expected}}"
+            },
+            {
+              "name": "SHA256SUMS.txt",
+              "url": "https://api.github.com/repos/manarshi-stack02/PPS/releases/assets/102",
+              "browser_download_url": "https://github.com/manarshi-stack02/PPS/releases/download/v1.2.0/SHA256SUMS.txt"
+            }
+          ]
+        }
+        """;
+
+        var release = AppUpdateReleaseParser.ParseReleaseJson(json);
+
+        Assert.Equal(expected, release.InstallerAsset.Sha256);
+        Assert.Null(release.ChecksumAsset.Sha256);
+    }
+
+    [Fact]
+    public void ParseReleaseJson_IgnoresUnsupportedOrMalformedAssetDigest()
+    {
+        const string json = """
+        {
+          "tag_name": "v1.2.0",
+          "body": "",
+          "assets": [
+            {
+              "name": "PPS-Setup-x64.exe",
+              "url": "https://api.github.com/repos/manarshi-stack02/PPS/releases/assets/101",
+              "browser_download_url": "https://github.com/manarshi-stack02/PPS/releases/download/v1.2.0/PPS-Setup-x64.exe",
+              "digest": "md5:1234"
+            },
+            {
+              "name": "SHA256SUMS.txt",
+              "url": "https://api.github.com/repos/manarshi-stack02/PPS/releases/assets/102",
+              "browser_download_url": "https://github.com/manarshi-stack02/PPS/releases/download/v1.2.0/SHA256SUMS.txt"
+            }
+          ]
+        }
+        """;
+
+        var release = AppUpdateReleaseParser.ParseReleaseJson(json);
+
+        Assert.Null(release.InstallerAsset.Sha256);
+    }
+
+    [Fact]
     public void ParseExpectedChecksum_FindsInstallerEntryInSha256Sums()
     {
         const string expected = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
