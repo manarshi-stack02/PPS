@@ -1,6 +1,6 @@
 #define MyAppName "PPS - Personal PDF Studio"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.3"
+  #define MyAppVersion "0.1.4"
 #endif
 #define MyAppPublisher "Advocate Manarshi Kumar Roy"
 #define MyAppExeName "PPS.exe"
