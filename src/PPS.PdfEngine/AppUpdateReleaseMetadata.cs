@@ -151,7 +151,8 @@ public static class AppUpdateReleaseParser
         var assets = assetsElement.EnumerateArray()
             .Select(element => new AppUpdateAsset(
                 GetRequiredString(element, "name"),
-                GetRequiredString(element, "browser_download_url")))
+                GetOptionalString(element, "url") ??
+                    GetRequiredString(element, "browser_download_url")))
             .ToArray();
 
         var installer = assets
@@ -248,9 +249,20 @@ public static class AppUpdateReleaseParser
 
     private static void ValidateGitHubAssetUrl(string url, string assetName)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
-            uri.Scheme != Uri.UriSchemeHttps ||
-            !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
+        var isValid = Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+            uri.Scheme == Uri.UriSchemeHttps &&
+            (
+                (string.Equals(uri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase) &&
+                 uri.AbsolutePath.StartsWith(
+                     "/repos/manarshi-stack02/PPS/releases/assets/",
+                     StringComparison.OrdinalIgnoreCase)) ||
+                (string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) &&
+                 uri.AbsolutePath.StartsWith(
+                     "/manarshi-stack02/PPS/releases/download/",
+                     StringComparison.OrdinalIgnoreCase))
+            );
+
+        if (!isValid)
             throw new InvalidDataException($"The GitHub release asset '{assetName}' has an unexpected download URL.");
     }
 }
