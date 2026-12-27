@@ -4,7 +4,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:PPS.App"
         Title="PPS - Personal PDF Studio"
-        Icon="pack://application:,,,/PPS;component/Assets/pps-app-icon.png"
+        Icon="pack://application:,,,/PPS;component/Assets/pps-app.ico"
         PreviewKeyDown="MainWindow_PreviewKeyDown"
         Closing="MainWindow_Closing"
         AllowDrop="True"

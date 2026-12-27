@@ -5,9 +5,8 @@
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
     <Viewbox Stretch="Uniform">
-        <Grid Width="560" Height="176">
-            <!-- The active theme dictionary supplies the matching transparent logo. -->
-            <Image Source="{DynamicResource PpsBrandLogo}"
+        <Grid Width="128" Height="128" Background="Transparent">
+            <Image Source="pack://application:,,,/PPS;component/Assets/pps-app-icon.png"
                    Stretch="Uniform"
                    SnapsToDevicePixels="True"/>
         </Grid>
