@@ -1,16 +1,9 @@
 name: PPS Windows Build
 
 on:
-  push:
-    branches:
-      - main
-      - fix/pps-viewer-ux-page-bookmarks
-    tags:
-      - 'v*'
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
+permissions:
 permissions:
   contents: write
 
