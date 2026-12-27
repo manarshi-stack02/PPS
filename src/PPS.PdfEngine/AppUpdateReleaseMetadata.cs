@@ -122,7 +122,14 @@ public sealed class AppSemanticVersion : IComparable<AppSemanticVersion>, IEquat
     public static bool operator <=(AppSemanticVersion left, AppSemanticVersion right) => left.CompareTo(right) <= 0;
 }
 
-public sealed record AppUpdateAsset(string Name, string DownloadUrl);
+public sealed record AppUpdateAsset(string Name, string DownloadUrl)
+{
+    /// <summary>
+    /// GitHub's release asset digest, when supplied in the release API response.
+    /// The value is a lowercase 64-character SHA-256 hex string without the "sha256:" prefix.
+    /// </summary>
+    public string? Sha256 { get; init; }
+}
 
 public sealed record AppUpdateReleaseMetadata(
     string TagName,
@@ -149,10 +156,18 @@ public static class AppUpdateReleaseParser
             throw new InvalidDataException("The GitHub release does not contain an assets list.");
 
         var assets = assetsElement.EnumerateArray()
-            .Select(element => new AppUpdateAsset(
-                GetRequiredString(element, "name"),
-                GetOptionalString(element, "url") ??
-                    GetRequiredString(element, "browser_download_url")))
+            .Select(element =>
+            {
+                var asset = new AppUpdateAsset(
+                    GetRequiredString(element, "name"),
+                    GetOptionalString(element, "url") ??
+                        GetRequiredString(element, "browser_download_url"));
+
+                return asset with
+                {
+                    Sha256 = ParseGitHubSha256Digest(GetOptionalString(element, "digest"))
+                };
+            })
             .ToArray();
 
         var installer = assets
@@ -231,6 +246,18 @@ public static class AppUpdateReleaseParser
         string.Equals(name, "SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(name, "SHA256SUMS", StringComparison.OrdinalIgnoreCase) ||
         name.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase);
+
+    private static string? ParseGitHubSha256Digest(string? digest)
+    {
+        const string prefix = "sha256:";
+
+        if (string.IsNullOrWhiteSpace(digest) ||
+            !digest.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        var hash = digest[prefix.Length..].Trim();
+        return IsValidSha256(hash) ? hash.ToLowerInvariant() : null;
+    }
 
     private static string GetRequiredString(JsonElement element, string propertyName)
     {
