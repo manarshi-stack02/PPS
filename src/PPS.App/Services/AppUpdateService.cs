@@ -161,7 +161,10 @@ public sealed class AppUpdateService : IDisposable
             !installerName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("The selected release asset is not a PPS Windows installer.");
 
-        var destinationPath = Path.Combine(updateDirectory, installerName);
+        // Use a unique filename for each attempt. A previous installer may still be
+        // inspected by Explorer or scanned by Defender; never overwrite that file.
+        var uniqueName = $"{Path.GetFileNameWithoutExtension(installerName)}-{Guid.NewGuid():N}.exe";
+        var destinationPath = Path.Combine(updateDirectory, uniqueName);
         var partialPath = destinationPath + ".partial";
 
         try
@@ -172,31 +175,37 @@ public sealed class AppUpdateService : IDisposable
                 HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
 
             var contentLength = response.Content.Headers.ContentLength;
-            await using var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            await using var destination = new FileStream(
-                partialPath,
-                FileMode.Create,
-                FileAccess.Write,
-                FileShare.None,
-                81920,
-                FileOptions.Asynchronous | FileOptions.SequentialScan);
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-
             var buffer = new byte[81920];
             long total = 0;
             int count;
-            while ((count = await source.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                hash.AppendData(buffer, 0, count);
-                await destination.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
-                total += count;
 
-                if (contentLength is > 0)
-                    progress?.Report(Math.Clamp(total / (double)contentLength.Value, 0, 1));
+            // The destination stream must be disposed before the verified partial
+            // file is renamed. Declaring it with "await using var" in this try scope
+            // kept it open through File.Move on Windows and caused a sharing violation.
+            await using (var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
+            await using (var destination = new FileStream(
+                partialPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                81920,
+                FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                while ((count = await source.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    hash.AppendData(buffer, 0, count);
+                    await destination.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                    total += count;
+
+                    if (contentLength is > 0)
+                        progress?.Report(Math.Clamp(total / (double)contentLength.Value, 0, 1));
+                }
+
+                await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
 
             var actualHash = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
@@ -206,12 +215,14 @@ public sealed class AppUpdateService : IDisposable
                 throw new InvalidDataException(
                     "The downloaded installer failed SHA-256 verification. The file has been deleted and will not be executed.");
 
-            File.Move(partialPath, destinationPath, overwrite: true);
+            await MoveVerifiedInstallerAsync(partialPath, destinationPath, cancellationToken).ConfigureAwait(false);
             progress?.Report(1.0);
             return destinationPath;
         }
         catch
         {
+            // These are unique paths created by this download attempt; do not
+            // delete another attempt's installer if it happens to be open.
             TryDelete(partialPath);
             TryDelete(destinationPath);
             throw;
@@ -296,6 +307,33 @@ public sealed class AppUpdateService : IDisposable
 
     private sealed class NoPublishedReleaseException : Exception
     {
+    }
+
+    private static async Task MoveVerifiedInstallerAsync(
+        string partialPath,
+        string destinationPath,
+        CancellationToken cancellationToken)
+    {
+        const int maxAttempts = 5;
+
+        for (var attempt = 1; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            try
+            {
+                // Destination names are unique, so no overwrite is required.
+                File.Move(partialPath, destinationPath);
+                return;
+            }
+            catch (IOException) when (attempt < maxAttempts)
+            {
+                // Antivirus and indexing services can briefly inspect a completed
+                // download. Retry transient Windows sharing violations.
+                await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
     }
 
     private static void TryDelete(string path)
