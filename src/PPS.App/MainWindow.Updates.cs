@@ -98,13 +98,24 @@ public partial class MainWindow
 
                 case AppUpdateCheckOutcome.InvalidRelease:
                     if (manual)
-                        UpdateCheckStatusText.Text = "A release was found, but its installer or checksum could not be verified.";
+                    {
+                        var detail = string.IsNullOrWhiteSpace(result.ErrorMessage)
+                            ? string.Empty
+                            : $"\nDetails: {result.ErrorMessage}";
+                        UpdateCheckStatusText.Text =
+                            "A release was found, but its metadata, installer or checksum could not be verified." + detail;
+                    }
                     SettingsDownloadAndInstallButton.Visibility = Visibility.Collapsed;
                     break;
 
                 default:
                     if (manual)
-                        UpdateCheckStatusText.Text = "Couldn't check for updates. Check your internet connection and try again.";
+                    {
+                        var detail = string.IsNullOrWhiteSpace(result.ErrorMessage)
+                            ? "Check your internet connection and try again."
+                            : result.ErrorMessage;
+                        UpdateCheckStatusText.Text = $"Couldn't check for updates. {detail}";
+                    }
                     SettingsDownloadAndInstallButton.Visibility = Visibility.Collapsed;
                     break;
             }
