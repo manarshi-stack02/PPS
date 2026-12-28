@@ -238,6 +238,57 @@ public partial class PdfDocumentView
         await SetZoomAsync(1.0);
 
 
+    /// <summary>
+    /// Keeps unusually large or long pages fully visible on first open while
+    /// preserving the user's saved zoom for pages that already fit the viewport.
+    /// </summary>
+    private async Task FitOversizedPageOnOpenAsync(PdfDocumentSession session, int pageNumber)
+    {
+        if (pageNumber < 1 || pageNumber > session.PageCount)
+            return;
+
+        var viewportWidth = PageScrollViewer.ViewportWidth;
+        var viewportHeight = PageScrollViewer.ViewportHeight;
+        if (viewportWidth <= 0 || viewportHeight <= 0)
+            return;
+
+        var pageSize = await Task.Run(() => session.GetPageDimensions(pageNumber));
+        var availableWidth = Math.Max(1, viewportWidth - 36);
+        var availableHeight = Math.Max(1, viewportHeight - 36);
+
+        // Only reduce the saved zoom when at least one page dimension exceeds
+        // the visible reader area. Never enlarge a page automatically.
+        if (pageSize.Width <= availableWidth && pageSize.Height <= availableHeight)
+            return;
+
+        var fitScale = Math.Min(
+            availableWidth / Math.Max(1.0, pageSize.Width),
+            availableHeight / Math.Max(1.0, pageSize.Height));
+
+        if (!double.IsFinite(fitScale) || fitScale <= 0)
+            return;
+
+        var targetZoom = Math.Clamp(
+            session.Zoom * fitScale,
+            PdfDocumentSession.MinimumZoom,
+            PdfDocumentSession.MaximumZoom);
+
+        if (targetZoom >= session.Zoom - 0.001)
+            return;
+
+        await Task.Run(() => session.SetZoom(targetZoom));
+
+        var dimensions = await Task.Run(() => ReadPageDimensions(session));
+        SetPageGeometry(dimensions);
+
+        await Dispatcher.InvokeAsync(() =>
+        {
+            PdfPagesItemsControl.UpdateLayout();
+            PageScrollViewer.UpdateLayout();
+        }, DispatcherPriority.Loaded);
+    }
+
+
     private async Task FitToViewportAsync(bool fitPage)
     {
         var session = _session;
