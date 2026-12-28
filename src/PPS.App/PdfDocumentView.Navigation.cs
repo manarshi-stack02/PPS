@@ -239,79 +239,86 @@ public partial class PdfDocumentView
 
 
     /// <summary>
-    /// Keeps unusually large or long pages fully visible on first open while
-    /// preserving the user's saved zoom for pages that already fit the viewport.
+    /// Opens pages at a useful fit size. Very small saved/default zoom values are
+    /// raised to Fit Page, while pages that exceed the viewport are reduced.
+    /// This runs before page viewports are realized, avoiding stale first-render
+    /// bitmaps when the session's PDFium reader is reopened at the fitted zoom.
     /// </summary>
-    private async Task FitOversizedPageOnOpenAsync(PdfDocumentSession session, int pageNumber)
+    private async Task FitPageOnOpenAsync(PdfDocumentSession session, int pageNumber)
     {
         if (pageNumber < 1 || pageNumber > session.PageCount)
             return;
 
         var viewportWidth = PageScrollViewer.ViewportWidth;
         var viewportHeight = PageScrollViewer.ViewportHeight;
+
+        if (viewportWidth <= 0)
+            viewportWidth = PageScrollViewer.ActualWidth;
+        if (viewportHeight <= 0)
+            viewportHeight = PageScrollViewer.ActualHeight;
         if (viewportWidth <= 0 || viewportHeight <= 0)
             return;
 
         var pageSize = await Task.Run(() => session.GetPageDimensions(pageNumber));
-        var availableWidth = Math.Max(1, viewportWidth - 36);
-        var availableHeight = Math.Max(1, viewportHeight - 36);
+        var currentZoom = session.Zoom;
+        var targetZoom = PdfPageZoomCalculator.CalculateFitPageZoom(
+            currentZoom,
+            pageSize.Width,
+            pageSize.Height,
+            viewportWidth,
+            viewportHeight);
 
-        // Only reduce the saved zoom when at least one page dimension exceeds
-        // the visible reader area. Never enlarge a page automatically.
-        if (pageSize.Width <= availableWidth && pageSize.Height <= availableHeight)
+        if (Math.Abs(targetZoom - currentZoom) < 0.001)
             return;
 
-        var fitScale = Math.Min(
-            availableWidth / Math.Max(1.0, pageSize.Width),
-            availableHeight / Math.Max(1.0, pageSize.Height));
-
-        if (!double.IsFinite(fitScale) || fitScale <= 0)
-            return;
-
-        var targetZoom = Math.Clamp(
-            session.Zoom * fitScale,
-            PdfDocumentSession.MinimumZoom,
-            PdfDocumentSession.MaximumZoom);
-
-        if (targetZoom >= session.Zoom - 0.001)
+        // Preserve a deliberately chosen zoom when it is already reasonably
+        // close to Fit Page. Correct very small (under 80% of fit) and oversized
+        // zoom values so large-format/custom pages do not open as tiny thumbnails.
+        var zoomRelativeToFit = currentZoom / targetZoom;
+        if (zoomRelativeToFit >= 0.80 && zoomRelativeToFit <= 1.0)
             return;
 
         await Task.Run(() => session.SetZoom(targetZoom));
-
-        var dimensions = await Task.Run(() => ReadPageDimensions(session));
-        SetPageGeometry(dimensions);
-
-        await Dispatcher.InvokeAsync(() =>
-        {
-            PdfPagesItemsControl.UpdateLayout();
-            PageScrollViewer.UpdateLayout();
-        }, DispatcherPriority.Loaded);
     }
 
 
     private async Task FitToViewportAsync(bool fitPage)
     {
         var session = _session;
-        if (session == null || _isBusy || PageScrollViewer.ViewportWidth <= 0 ||
-            PageScrollViewer.ViewportHeight <= 0)
+        if (session == null || _isBusy || _isDisposed)
+            return;
+
+        await Dispatcher.InvokeAsync(
+            () => PageScrollViewer.UpdateLayout(),
+            DispatcherPriority.Loaded);
+
+        var viewportWidth = PageScrollViewer.ViewportWidth > 0
+            ? PageScrollViewer.ViewportWidth
+            : PageScrollViewer.ActualWidth;
+        var viewportHeight = PageScrollViewer.ViewportHeight > 0
+            ? PageScrollViewer.ViewportHeight
+            : PageScrollViewer.ActualHeight;
+
+        if (viewportWidth <= 0 || (!fitPage && viewportWidth <= 0) ||
+            (fitPage && viewportHeight <= 0))
             return;
 
         var page = Math.Clamp(_currentPage, 1, session.PageCount);
         var dimensions = await Task.Run(() => session.GetPageDimensions(page));
-        var availableWidth = Math.Max(1, PageScrollViewer.ViewportWidth - 36);
-        var widthScale = availableWidth / Math.Max(1, dimensions.Width);
 
-        var fitScale = widthScale;
-        if (fitPage)
-        {
-            var availableHeight = Math.Max(1, PageScrollViewer.ViewportHeight - 36);
-            var heightScale = availableHeight / Math.Max(1, dimensions.Height);
-            fitScale = Math.Min(widthScale, heightScale);
-        }
+        var targetZoom = fitPage
+            ? PdfPageZoomCalculator.CalculateFitPageZoom(
+                session.Zoom,
+                dimensions.Width,
+                dimensions.Height,
+                viewportWidth,
+                viewportHeight)
+            : PdfPageZoomCalculator.CalculateFitWidthZoom(
+                session.Zoom,
+                dimensions.Width,
+                viewportWidth);
 
-        // Dimensions are measured at the current render zoom, so convert the
-        // viewport ratio back into a PDF zoom value.
-        await SetZoomAsync(session.Zoom * fitScale);
+        await SetZoomAsync(targetZoom);
     }
 
 
