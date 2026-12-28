@@ -447,23 +447,27 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 ReaderStatusText.Text = $"PDF opened · Interactive form fields unavailable: {formError.Message}";
             }
 
-            var dimensions = await Task.Run(() => ReadPageDimensions(session));
-            SetPageGeometry(dimensions);
-
             _currentPage = Math.Clamp(
                 ThemeManager.GetLastPage(FilePath),
                 1,
                 session.PageCount);
+
+            // Measure the reader viewport while the pages list is still empty. Apply
+            // the fitted zoom before realizing page controls or starting PDFium renders.
+            await Dispatcher.InvokeAsync(
+                () => PageScrollViewer.UpdateLayout(),
+                DispatcherPriority.Loaded);
+
+            await FitPageOnOpenAsync(session, _currentPage);
+
+            var dimensions = await Task.Run(() => ReadPageDimensions(session));
+            SetPageGeometry(dimensions);
 
             await Dispatcher.InvokeAsync(() =>
             {
                 PdfPagesItemsControl.UpdateLayout();
                 PageScrollViewer.UpdateLayout();
             }, DispatcherPriority.Loaded);
-
-            // Large and non-standard page sizes should open fully visible rather than
-            // inheriting a standard-page zoom that leaves most of the sheet off-screen.
-            await FitOversizedPageOnOpenAsync(session, _currentPage);
 
             await NavigateToPageAsync(_currentPage, smooth: false);
             var firstPage = await EnsurePageRenderedAsync(_currentPage);
