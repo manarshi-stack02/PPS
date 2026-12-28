@@ -15,7 +15,8 @@ namespace PPS.PdfEngine;
 /// </summary>
 public sealed class PdfDocumentSession : IDisposable
 {
-    public const double MinimumZoom = 0.25;
+    // Large-format drawings and unusually proportioned pages may need to zoom below 25% to fit the viewport.
+    public const double MinimumZoom = 0.01;
     public const double MaximumZoom = 4.00;
     private const double BaseDpi = 96.0;
 
