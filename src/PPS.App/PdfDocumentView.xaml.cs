@@ -461,6 +461,10 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 PageScrollViewer.UpdateLayout();
             }, DispatcherPriority.Loaded);
 
+            // Large and non-standard page sizes should open fully visible rather than
+            // inheriting a standard-page zoom that leaves most of the sheet off-screen.
+            await FitOversizedPageOnOpenAsync(session, _currentPage);
+
             await NavigateToPageAsync(_currentPage, smooth: false);
             var firstPage = await EnsurePageRenderedAsync(_currentPage);
             if (firstPage == null)
