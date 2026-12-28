@@ -452,14 +452,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 1,
                 session.PageCount);
 
-            // Measure the reader viewport while the pages list is still empty. Apply
-            // the fitted zoom before realizing page controls or starting PDFium renders.
-            await Dispatcher.InvokeAsync(
-                () => PageScrollViewer.UpdateLayout(),
-                DispatcherPriority.Loaded);
-
-            await FitPageOnOpenAsync(session, _currentPage);
-
+            // Build the initial page geometry and allow WPF to realize the actual
+            // reader viewport before calculating a page-fit zoom.
             var dimensions = await Task.Run(() => ReadPageDimensions(session));
             SetPageGeometry(dimensions);
 
@@ -473,6 +467,39 @@ public partial class PdfDocumentView : UserControl, IDisposable
             var firstPage = await EnsurePageRenderedAsync(_currentPage);
             if (firstPage == null)
                 throw new InvalidDataException("The first visible page could not be rendered.");
+
+            // The first bitmap ensures the ScrollViewer and its virtualizing panel
+            // have completed layout. Fit now, then rebuild page geometry and rerender
+            // before dismissing the loading overlay so no incorrectly scaled frame
+            // is left visible to the user.
+            var zoomBeforeInitialFit = session.Zoom;
+            await Dispatcher.InvokeAsync(() =>
+            {
+                PageScrollViewer.UpdateLayout();
+                PdfPagesItemsControl.UpdateLayout();
+            }, DispatcherPriority.ApplicationIdle);
+
+            await FitPageOnOpenAsync(session, _currentPage);
+
+            if (Math.Abs(session.Zoom - zoomBeforeInitialFit) >= 0.001)
+            {
+                ClearPageBitmapCache();
+
+                dimensions = await Task.Run(() => ReadPageDimensions(session));
+                SetPageGeometry(dimensions);
+
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    PdfPagesItemsControl.UpdateLayout();
+                    PageScrollViewer.UpdateLayout();
+                }, DispatcherPriority.Loaded);
+
+                await NavigateToPageAsync(_currentPage, smooth: false);
+                firstPage = await EnsurePageRenderedAsync(_currentPage);
+
+                if (firstPage == null)
+                    throw new InvalidDataException("The fitted first page could not be rendered.");
+            }
 
             InitialLoadingOverlay.Visibility = Visibility.Collapsed;
             UpdateCurrentPageToolbar();
