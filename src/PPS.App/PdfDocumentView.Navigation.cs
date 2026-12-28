@@ -299,8 +299,7 @@ public partial class PdfDocumentView
             ? PageScrollViewer.ViewportHeight
             : PageScrollViewer.ActualHeight;
 
-        if (viewportWidth <= 0 || (!fitPage && viewportWidth <= 0) ||
-            (fitPage && viewportHeight <= 0))
+        if (viewportWidth <= 0 || (fitPage && viewportHeight <= 0))
             return;
 
         var page = Math.Clamp(_currentPage, 1, session.PageCount);
