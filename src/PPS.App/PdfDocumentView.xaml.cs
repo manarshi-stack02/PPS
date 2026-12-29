@@ -40,7 +40,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
     {
         None,
         CoverFill,
-        CoverBorder
+        CoverBorder,
+        Pen
     }
 
     private enum SelectionDragMode
@@ -116,6 +117,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
     private Color _penColor = Color.FromRgb(220, 25, 45);
     private Color _coverFillColor = Colors.White;
     private Color _coverBorderColor = Colors.Black;
+    private bool _isEditingCoverBorder;
+    private double _highlightOpacityPercent = 41.2;
 
     private int _currentPage = 1;
     private int _selectedMarkupIndex = -1;

@@ -1,8 +1,9 @@
-﻿<UserControl x:Class="PPS.App.PdfDocumentView"
+<UserControl x:Class="PPS.App.PdfDocumentView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:PPS.App"
-             Background="{DynamicResource WindowBackgroundBrush}"
+             xmlns:controls="clr-namespace:PPS.App.Controls"
+             Background="{DynamicResource ViewerCanvasBgBrush}"
              FontFamily="Segoe UI"
              Focusable="True"
              UseLayoutRounding="True"
@@ -11,560 +12,100 @@
              PreviewMouseWheel="PdfDocumentView_PreviewMouseWheel"
              Unloaded="PdfDocumentView_Unloaded">
 
-    <Grid x:Name="ReaderRootGrid" Background="{DynamicResource WindowBackgroundBrush}">
+    <UserControl.Resources>
+        <Style x:Key="CapsuleToolButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Width" Value="32"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="5"/>
+            <Setter Property="Margin" Value="1,0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="ButtonChrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="9"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonChrome" Property="Background" Value="{DynamicResource ToolHoverBgBrush}"/>
+                                <Setter TargetName="ButtonChrome" Property="BorderBrush" Value="{DynamicResource ToolHoverBorderBrush}"/>
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ButtonChrome"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             To="0.94"
+                                                             Duration="0:0:0.12"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ButtonChrome"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             To="1"
+                                                             Duration="0:0:0.14"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonChrome" Property="Opacity" Value="0.78"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ButtonChrome" Property="Opacity" Value="0.38"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CapsuleActiveToolButtonStyle"
+               TargetType="{x:Type Button}"
+               BasedOn="{StaticResource CapsuleToolButtonStyle}">
+            <Setter Property="Background" Value="{DynamicResource ToolActiveBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ToolActiveBorderBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentCoralBrush}"/>
+            <Setter Property="Effect" Value="{DynamicResource ToolActiveGlowEffect}"/>
+        </Style>
+
+        <Style x:Key="CapsuleUtilityButtonStyle"
+               TargetType="{x:Type Button}"
+               BasedOn="{StaticResource CapsuleToolButtonStyle}">
+            <Setter Property="Width" Value="Auto"/>
+            <Setter Property="MinWidth" Value="38"/>
+            <Setter Property="Padding" Value="9,5"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid x:Name="ReaderRootGrid" Background="{DynamicResource ViewerCanvasBgBrush}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="44"/>
+            <RowDefinition Height="0"/>
             <RowDefinition Height="0"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="0"/>
         </Grid.RowDefinitions>
 
-        <!-- MINIMAL DOCUMENT TOOLBAR: navigation / annotation / actions -->
-        <Border Grid.Row="0"
-                Background="{DynamicResource SurfaceBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
-                BorderThickness="0,0,0,1"
-                Padding="10,0">
-            <Grid VerticalAlignment="Center">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <!-- LEFT GROUP: page navigation and zoom -->
-                <StackPanel Grid.Column="0"
-                            Orientation="Horizontal"
-                            VerticalAlignment="Center">
-                    <Button x:Name="PreviousPageButton"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="PreviousPage_Click"
-                            ToolTip="Previous page">
-                        <Path Data="{StaticResource IconChevronLeft}"
-                              Width="18" Height="18" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              StrokeThickness="1.75" StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Fill="Transparent"/>
-                    </Button>
-                    <TextBox x:Name="PageNumberInput"
-                             Text=""
-                             Width="31" Height="25"
-                             Padding="2,1"
-                             IsEnabled="False"
-                             Background="Transparent"
-                             Foreground="{DynamicResource TextPrimaryBrush}"
-                             BorderBrush="Transparent"
-                             BorderThickness="1"
-                             CaretBrush="#F25C43"
-                             SelectionBrush="#F25C43"
-                             TextAlignment="Center"
-                             VerticalContentAlignment="Center"
-                             FontSize="11"
-                             FontWeight="SemiBold"
-                             ToolTip="Click to enter a page number"
-                             PreviewTextInput="PageNumberInput_PreviewTextInput"
-                             PreviewMouseLeftButtonDown="PageNumberInput_PreviewMouseLeftButtonDown"
-                             GotKeyboardFocus="PageNumberInput_GotKeyboardFocus"
-                             LostKeyboardFocus="PageNumberInput_LostKeyboardFocus"
-                             KeyDown="PageNumberInput_KeyDown"/>
-                    <TextBlock Text="/"
-                               VerticalAlignment="Center"
-                               FontSize="11"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               Margin="1,0"/>
-                    <TextBlock x:Name="PageCountText"
-                               Text=""
-                               Width="26"
-                               TextAlignment="Left"
-                               VerticalAlignment="Center"
-                               FontSize="11"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    <Button x:Name="NextPageButton"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="NextPage_Click"
-                            ToolTip="Next page">
-                        <Path Data="{StaticResource IconChevronRight}"
-                              Width="18" Height="18" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              StrokeThickness="1.75" StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Fill="Transparent"/>
-                    </Button>
-
-                    <Border Width="1" Height="22"
-                            Background="{DynamicResource BorderBrush}"
-                            Margin="8,0"/>
-
-                    <Button x:Name="ZoomOutButton"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="ZoomOut_Click"
-                            ToolTip="Zoom out">
-                        <Path Data="{StaticResource IconMinus}"
-                              Width="18" Height="18" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              StrokeThickness="1.75" StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Fill="Transparent"/>
-                    </Button>
-                    <TextBlock x:Name="ZoomText"
-                               Text="100%"
-                               Width="42"
-                               TextAlignment="Center"
-                               VerticalAlignment="Center"
-                               FontSize="11"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextPrimaryBrush}"
-                               ToolTip="Current zoom level"/>
-                    <Button x:Name="ZoomInButton"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="ZoomIn_Click"
-                            ToolTip="Zoom in">
-                        <Path Data="{StaticResource IconPlus}"
-                              Width="18" Height="18" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              StrokeThickness="1.75" StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Fill="Transparent"/>
-                    </Button>
-                    <Button x:Name="FitWidthButton"
-                            Content="Fit W"
-                            MinWidth="48"
-                            Padding="5,3"
-                            Margin="3,0,0,0"
-                            FontSize="9"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="FitWidth_Click"
-                            ToolTip="Fit page width to the visible viewer area"/>
-                    <Button x:Name="FitPageButton"
-                            Content="Fit P"
-                            MinWidth="44"
-                            Padding="5,3"
-                            Margin="3,0,0,0"
-                            FontSize="9"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="FitPage_Click"
-                            ToolTip="Fit the complete page inside the visible viewer area"/>
-                    <Button x:Name="ResetZoomButton"
-                            Content="100%"
-                            MinWidth="48"
-                            Padding="5,3"
-                            Margin="3,0,0,0"
-                            FontSize="9"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="ResetZoom_Click"
-                            ToolTip="Reset zoom to 100%"/>
-                    <Border Width="1" Height="22"
-                            Background="{DynamicResource BorderBrush}"
-                            Margin="9,0,0,0"/>
-                </StackPanel>
-
-                <!-- CENTER GROUP: annotation tools -->
-                <StackPanel Grid.Column="1"
-                            Orientation="Horizontal"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center">
-                    <Button x:Name="SelectToolButton"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="SelectTool_Click"
-                            ToolTip="Select tool">
-                        <Path Data="{StaticResource IconPointer}"
-                              Width="18" Height="18" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              StrokeThickness="1.75" StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Fill="Transparent"/>
-                    </Button>
-                    <Button x:Name="HighlightToolButton"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="HighlightTool_Click"
-                            ToolTip="Highlight tool">
-                        <Path Data="{StaticResource IconHighlighter}"
-                              Width="18" Height="18" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              StrokeThickness="1.75" StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Fill="Transparent"/>
-                    </Button>
-                    <Button x:Name="PenToolButton"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="PenTool_Click"
-                            ToolTip="Pen tool">
-                        <Path Data="{StaticResource IconPen}"
-                              Width="18" Height="18" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              StrokeThickness="1.75" StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Fill="Transparent"/>
-                    </Button>
-                    <Button x:Name="CoverToolButton"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="CoverTool_Click"
-                            ToolTip="Cover tool">
-                        <Path Data="{StaticResource IconCover}"
-                              Width="18" Height="18" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              StrokeThickness="1.75" StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Fill="Transparent"/>
-                    </Button>
-
-                    <Border Width="1" Height="22"
-                            Background="{DynamicResource BorderBrush}"
-                            Margin="7,0"/>
-
-                    <Button x:Name="UndoButton"
-                            Width="32" Height="32"
-                            IsEnabled="False"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="Undo_Click"
-                            ToolTip="Undo (Ctrl+Z)">
-                        <Path Data="{StaticResource IconUndo}"
-                              Width="18" Height="18" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              StrokeThickness="1.75" StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Fill="Transparent"/>
-                    </Button>
-                    <Button x:Name="RedoButton"
-                            Width="32" Height="32"
-                            IsEnabled="False"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="Redo_Click"
-                            ToolTip="Redo (Ctrl+Y)">
-                        <Path Data="{StaticResource IconRedo}"
-                              Width="18" Height="18" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              StrokeThickness="1.75" StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Fill="Transparent"/>
-                    </Button>
-                    <Button x:Name="DeleteSelectedMarkupButton"
-                            Width="32" Height="32"
-                            IsEnabled="False"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="DeleteSelectedMarkup_Click"
-                            ToolTip="Delete selected annotation (Delete / Backspace)">
-                        <Path Data="{StaticResource IconTrash}"
-                              Width="17" Height="17" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              StrokeThickness="1.65" StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Fill="Transparent"/>
-                    </Button>
-                    <Border Width="1" Height="22"
-                            Background="{DynamicResource BorderBrush}"
-                            Margin="9,0,0,0"/>
-                </StackPanel>
-
-                <!-- RIGHT GROUP: document actions -->
-                <StackPanel Grid.Column="2"
-                            Orientation="Horizontal"
-                            VerticalAlignment="Center">
-                    <Button x:Name="BookmarkButton"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="Bookmark_Click"
-                            ToolTip="Bookmark this page">
-                        <Path x:Name="BookmarkIcon"
-                              Data="{StaticResource IconBookmark}"
-                              Width="18" Height="18" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              StrokeThickness="1.75" StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Fill="Transparent"/>
-                    </Button>
-                    <Button x:Name="SearchButton"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="SearchButton_Click"
-                            ToolTip="Search document (Ctrl+F)">
-                        <TextBlock Text="⌕"
-                                   FontSize="25"
-                                   VerticalAlignment="Center"
-                                   HorizontalAlignment="Center"/>
-                    </Button>
-                    <Button x:Name="PageBookmarksButton"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="PageBookmarks_Click"
-                            ToolTip="Show page bookmarks">
-                        <Path Data="{StaticResource IconBookmarkList}"
-                              Width="18" Height="18" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              StrokeThickness="1.45" StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Fill="Transparent"/>
-                    </Button>
-                    <Button x:Name="DocumentOutlineButton"
-                            Content="TOC"
-                            Padding="5,3"
-                            Margin="2,0"
-                            FontSize="9"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="DocumentOutline_Click"
-                            ToolTip="Show embedded PDF table of contents"/>
-                    <Button x:Name="RotateCounterClockwiseButton"
-                            Content="↶ 90°"
-                            Padding="5,3"
-                            Margin="3,0"
-                            FontSize="9"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="RotateCounterClockwise_Click"
-                            ToolTip="Rotate current page 90 degrees counter-clockwise"/>
-                    <Button x:Name="RotateClockwiseButton"
-                            Content="↻ 90°"
-                            Padding="5,3"
-                            Margin="3,0"
-                            FontSize="9"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="RotateClockwise_Click"
-                            ToolTip="Rotate current page 90 degrees clockwise"/>
-                    <Button x:Name="TextExtractionButton"
-                            Width="32" Height="32"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="ExtractText_Click"
-                            ToolTip="Extract Text / OCR">
-                        <Path Data="{StaticResource IconFileText}"
-                              Width="18" Height="18" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              StrokeThickness="1.6" StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Fill="Transparent"/>
-                    </Button>
-                    <Button x:Name="PrintButton"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="Print_Click"
-                            ToolTip="Print this PDF (including annotation layers)">
-                        <Path Data="{StaticResource IconPrinter}"
-                              Width="18" Height="18" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              StrokeThickness="1.75" StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Fill="Transparent"/>
-                    </Button>
-                    <Button x:Name="SaveButton"
-                            IsEnabled="False"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="Save_Click"
-                            ToolTip="Save changes (Ctrl+S)">
-                        <Grid Width="20" Height="20">
-                            <Path Data="{StaticResource IconSave}"
-                                  Width="18" Height="18" Stretch="Uniform"
-                                  HorizontalAlignment="Center"
-                                  VerticalAlignment="Center"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                                  StrokeThickness="1.75" StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                  Fill="Transparent"/>
-                            <Ellipse x:Name="SaveDirtyDot"
-                                     Width="6" Height="6"
-                                     Fill="{DynamicResource AccentBrush}"
-                                     Stroke="{DynamicResource SurfaceBrush}"
-                                     StrokeThickness="1"
-                                     HorizontalAlignment="Right"
-                                     VerticalAlignment="Top"
-                                     Visibility="Collapsed"/>
-                        </Grid>
-                    </Button>
-                    <Button x:Name="SaveAsButton"
-                            Style="{StaticResource IconButtonStyle}"
-                            Click="SaveAs_Click"
-                            ToolTip="Save a copy as…">
-                        <Path Data="{StaticResource IconSaveAs}"
-                              Width="18" Height="18" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              StrokeThickness="1.75" StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Fill="Transparent"/>
-                    </Button>
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <!-- HIGHLIGHT CONTEXT TOOLBAR -->
-        <Border x:Name="HighlightOptionsPanel"
-                Grid.Row="1"
-                Visibility="Collapsed"
-                Background="{DynamicResource SurfaceAltBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
-                BorderThickness="0,0,0,1"
-                Padding="12,4">
-            <ScrollViewer HorizontalScrollBarVisibility="Auto"
-                          VerticalScrollBarVisibility="Disabled">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="HIGHLIGHT COLOUR"
-                               VerticalAlignment="Center"
-                               FontSize="10"
-                               FontWeight="Bold"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               Margin="0,0,10,0"/>
-
-                    <Button Tag="#FFFF35" ToolTip="Yellow"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Padding="0" Width="27" Height="26" Margin="0,0,5,0"
-                            Click="HighlightQuickColor_Click">
-                        <Border Width="18" Height="17" Background="#FFFF35" CornerRadius="3"/>
-                    </Button>
-                    <Button Tag="#32CD55" ToolTip="Green"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Padding="0" Width="27" Height="26" Margin="0,0,5,0"
-                            Click="HighlightQuickColor_Click">
-                        <Border Width="18" Height="17" Background="#32CD55" CornerRadius="3"/>
-                    </Button>
-                    <Button Tag="#FF992E" ToolTip="Orange"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Padding="0" Width="27" Height="26" Margin="0,0,5,0"
-                            Click="HighlightQuickColor_Click">
-                        <Border Width="18" Height="17" Background="#FF992E" CornerRadius="3"/>
-                    </Button>
-                    <Button Tag="#FF65AD" ToolTip="Pink"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Padding="0" Width="27" Height="26" Margin="0,0,5,0"
-                            Click="HighlightQuickColor_Click">
-                        <Border Width="18" Height="17" Background="#FF65AD" CornerRadius="3"/>
-                    </Button>
-                    <Button Tag="#4C9AFF" ToolTip="Blue"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Padding="0" Width="27" Height="26" Margin="0,0,8,0"
-                            Click="HighlightQuickColor_Click">
-                        <Border Width="18" Height="17" Background="#4C9AFF" CornerRadius="3"/>
-                    </Button>
-                    <Button Style="{StaticResource IconButtonStyle}"
-                            Width="30" Height="28"
-                            Click="HighlightMoreColors_Click"
-                            ToolTip="Choose any highlight colour">
-                        <Path Data="{StaticResource IconPalette}"
-                              Width="17" Height="17" Stretch="Uniform"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              StrokeThickness="1.6" StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Fill="Transparent"/>
-                    </Button>
-                    <TextBlock x:Name="HighlightColourValueText"
-                               Text="#FFFF35"
-                               Margin="12,0,0,0"
-                               VerticalAlignment="Center"
-                               FontSize="10"
-                               Foreground="{DynamicResource TextSecondaryBrush}"/>
-
-                </StackPanel>
-            </ScrollViewer>
-        </Border>
-
-        <!-- COVER CONTEXT TOOLBAR -->
-        <Border x:Name="CoverOptionsPanel"
-                Grid.Row="1"
-                Visibility="Collapsed"
-                Background="{DynamicResource SurfaceAltBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
-                BorderThickness="0,0,0,1"
-                Padding="10,4">
-            <ScrollViewer HorizontalScrollBarVisibility="Auto"
-                          VerticalScrollBarVisibility="Disabled">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="COVER SHAPE"
-                               VerticalAlignment="Center"
-                               FontSize="10"
-                               FontWeight="Bold"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               Margin="0,0,7,0"/>
-                    <ComboBox x:Name="CoverShapeComboBox"
-                              Width="150" Height="27" FontSize="10"
-                              VerticalContentAlignment="Center"
-                              SelectionChanged="CoverShape_SelectionChanged"
-                              Margin="0,0,10,0">
-                        <ComboBoxItem Content="Rectangle" Tag="Rectangle" IsSelected="True"/>
-                        <ComboBoxItem Content="Square" Tag="Square"/>
-                        <ComboBoxItem Content="Rounded rectangle" Tag="RoundedRectangle"/>
-                        <ComboBoxItem Content="Rounded square" Tag="RoundedSquare"/>
-                        <ComboBoxItem Content="Circle / ellipse" Tag="Circle"/>
-                        <ComboBoxItem Content="Trapezium" Tag="Trapezium"/>
-                        <ComboBoxItem Content="Freehand closed pen" Tag="Freehand"/>
-                    </ComboBox>
-
-                    <TextBlock Text="FILL" VerticalAlignment="Center"
-                               FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
-                               Margin="0,0,5,0"/>
-                    <Button x:Name="FillColorButton" Content="Fill"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Padding="9,5" FontSize="10"
-                            Click="FillColor_Click" Margin="0,0,4,0"/>
-                    <Button Content="Pick from page"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Padding="9,5" FontSize="10"
-                            ToolTip="Click this, then click any colour on the PDF page"
-                            Click="SampleFillColor_Click" Margin="0,0,12,0"/>
-
-                    <Border Width="1" Height="22"
-                            Background="{DynamicResource BorderBrush}"
-                            Margin="0,0,11,0"/>
-
-                    <TextBlock Text="BORDER" VerticalAlignment="Center"
-                               FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
-                               Margin="0,0,5,0"/>
-                    <Slider x:Name="BorderWidthSlider"
-                            Minimum="0" Maximum="100" Value="0"
-                            Width="105" Height="24"
-                            TickFrequency="1" IsSnapToTickEnabled="True"
-                            SmallChange="1" LargeChange="10"
-                            ValueChanged="BorderWidth_Slider_ValueChanged"
-                            VerticalAlignment="Center" Margin="0,0,3,0"/>
-                    <TextBlock x:Name="BorderWidthText" Text="0 pt" Width="39"
-                               VerticalAlignment="Center" FontSize="10"
-                               Foreground="{DynamicResource TextPrimaryBrush}"
-                               Margin="0,0,6,0"/>
-                    <Button x:Name="BorderColorButton" Content="Border"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Padding="9,5" FontSize="10"
-                            Click="BorderColor_Click" Margin="0,0,4,0"/>
-                    <Button Content="Pick from page"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Padding="9,5" FontSize="10"
-                            ToolTip="Click this, then click a colour on the PDF page to sample the border"
-                            Click="SampleBorderColor_Click"/>
-                </StackPanel>
-            </ScrollViewer>
-        </Border>
-
-        <!-- PEN CONTEXT TOOLBAR -->
-        <Border x:Name="PenOptionsPanel"
-                Grid.Row="1"
-                Visibility="Collapsed"
-                Background="{DynamicResource SurfaceAltBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
-                BorderThickness="0,0,0,1"
-                Padding="12,4">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="PEN COLOUR"
-                           VerticalAlignment="Center"
-                           FontSize="10"
-                           FontWeight="Bold"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           Margin="0,0,8,0"/>
-                <Button x:Name="PenColorButton" Content="Pen colour"
-                        Style="{StaticResource SecondaryButtonStyle}"
-                        Padding="10,5" FontSize="10"
-                        Click="PenColor_Click" Margin="0,0,12,0"/>
-                <TextBlock Text="WIDTH"
-                           VerticalAlignment="Center"
-                           FontSize="10"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           Margin="0,0,5,0"/>
-                <Slider x:Name="PenWidthSlider"
-                        Minimum="0.5" Maximum="20" Value="2.4"
-                        Width="130" TickFrequency="0.5"
-                        SmallChange="0.5" LargeChange="1"
-                        ValueChanged="PenWidth_Slider_ValueChanged"/>
-                <TextBlock x:Name="PenWidthText" Text="2.4 pt"
-                           VerticalAlignment="Center" Width="50"
-                           FontSize="10" Margin="6,0,0,0"
-                           Foreground="{DynamicResource TextPrimaryBrush}"/>
-            </StackPanel>
-        </Border>
-
-        <!-- PDF PAGE WITH SEPARATE MARKUP AND SELECTION LAYERS -->
+        <!-- PDF canvas remains full-size; the top command capsule floats above it. -->
         <ScrollViewer x:Name="PageScrollViewer"
                       Grid.Row="2"
-                      Background="{DynamicResource SurfaceAltBrush}"
+                      Background="{DynamicResource ViewerCanvasBgBrush}"
                       HorizontalScrollBarVisibility="Auto"
                       VerticalScrollBarVisibility="Auto"
                       CanContentScroll="True"
@@ -579,6 +120,7 @@
                       PreviewMouseLeftButtonUp="PageScrollViewer_PreviewMouseLeftButtonUp"
                       PreviewMouseWheel="PageScrollViewer_PreviewMouseWheel">
             <ItemsControl x:Name="PdfPagesItemsControl"
+                          Margin="0,64,0,32"
                           VirtualizingPanel.IsVirtualizing="True"
                           VirtualizingPanel.VirtualizationMode="Recycling"
                           VirtualizingPanel.ScrollUnit="Pixel"
@@ -597,102 +139,467 @@
             </ItemsControl>
         </ScrollViewer>
 
-        <!-- First-page loading overlay: visible until the first PDF bitmap is ready. -->
-        <Border x:Name="InitialLoadingOverlay"
+        <!-- Floating glass command capsule: navigation, annotations and document utilities. -->
+        <Border x:Name="CommandCapsule"
                 Grid.Row="2"
-                Panel.ZIndex="50"
-                Background="{DynamicResource WindowBackgroundBrush}"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="16,12,16,0"
+                Padding="10,7"
+                CornerRadius="22"
+                Background="{DynamicResource FloatingGlassBgBrush}"
+                BorderBrush="{DynamicResource FloatingGlassBorderBrush}"
+                BorderThickness="1"
+                Panel.ZIndex="100">
+            <Border.Effect>
+                <DropShadowEffect Color="{DynamicResource DrawerShadowColor}"
+                                  BlurRadius="24"
+                                  ShadowDepth="5"
+                                  Opacity="0.24"/>
+            </Border.Effect>
+            <Grid VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="1"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="1"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Navigation and zoom -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="PreviousPageButton" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="PreviousPage_Click" ToolTip="Previous page">
+                        <Path Data="{StaticResource IconChevronLeft}" Width="17" Height="17" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
+                    <TextBox x:Name="PageNumberInput" Text="" Width="34" Height="27" Padding="2,1"
+                             IsEnabled="False" Background="Transparent"
+                             Foreground="{DynamicResource TextPrimaryBrush}"
+                             BorderBrush="Transparent" BorderThickness="1"
+                             CaretBrush="{DynamicResource AccentCoralBrush}"
+                             SelectionBrush="{DynamicResource AccentSoftBrush}"
+                             TextAlignment="Center" VerticalContentAlignment="Center"
+                             FontSize="11" FontWeight="SemiBold"
+                             ToolTip="Click to enter a page number"
+                             PreviewTextInput="PageNumberInput_PreviewTextInput"
+                             PreviewMouseLeftButtonDown="PageNumberInput_PreviewMouseLeftButtonDown"
+                             GotKeyboardFocus="PageNumberInput_GotKeyboardFocus"
+                             LostKeyboardFocus="PageNumberInput_LostKeyboardFocus"
+                             KeyDown="PageNumberInput_KeyDown"/>
+                    <TextBlock Text="/" VerticalAlignment="Center" FontSize="11"
+                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="1,0"/>
+                    <TextBlock x:Name="PageCountText" Text="" Width="27"
+                               TextAlignment="Left" VerticalAlignment="Center"
+                               FontSize="11" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <Button x:Name="NextPageButton" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="NextPage_Click" ToolTip="Next page">
+                        <Path Data="{StaticResource IconChevronRight}" Width="17" Height="17" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
+
+                    <Border Width="1" Height="24" Margin="8,0"
+                            Background="{DynamicResource FloatingGlassEdgeBrush}"/>
+                    <Button x:Name="ZoomOutButton" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="ZoomOut_Click" ToolTip="Zoom out">
+                        <Path Data="{StaticResource IconMinus}" Width="17" Height="17" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Fill="Transparent"/>
+                    </Button>
+                    <TextBlock x:Name="ZoomText" Text="100%" Width="43" TextAlignment="Center"
+                               VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" ToolTip="Current zoom level"/>
+                    <Button x:Name="ZoomInButton" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="ZoomIn_Click" ToolTip="Zoom in">
+                        <Path Data="{StaticResource IconPlus}" Width="17" Height="17" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="FitWidthButton" Content="Fit W" MinWidth="47" Height="29"
+                            Margin="2,0" Padding="7,4" FontSize="9"
+                            Style="{StaticResource SecondaryButtonStyle}" Click="FitWidth_Click"
+                            ToolTip="Fit page width to the visible viewer area"/>
+                    <Button x:Name="FitPageButton" Content="Fit P" MinWidth="44" Height="29"
+                            Margin="2,0" Padding="7,4" FontSize="9"
+                            Style="{StaticResource SecondaryButtonStyle}" Click="FitPage_Click"
+                            ToolTip="Fit the complete page inside the visible viewer area"/>
+                    <Button x:Name="ResetZoomButton" Content="100%" MinWidth="49" Height="29"
+                            Margin="2,0" Padding="7,4" FontSize="9"
+                            Style="{StaticResource SecondaryButtonStyle}" Click="ResetZoom_Click"
+                            ToolTip="Reset zoom to 100%"/>
+                </StackPanel>
+
+                <Border Grid.Column="1" Width="1" Height="30" Margin="10,0"
+                        Background="{DynamicResource FloatingGlassEdgeBrush}"/>
+
+                <!-- Annotation tools -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="SelectToolButton" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="SelectTool_Click" ToolTip="Select tool">
+                        <Path Data="{StaticResource IconPointer}" Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="HighlightToolButton" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="HighlightTool_Click" ToolTip="Highlight tool">
+                        <Path Data="{StaticResource IconHighlighter}" Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="PenToolButton" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="PenTool_Click" ToolTip="Pen tool">
+                        <Path Data="{StaticResource IconPen}" Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="CoverToolButton" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="CoverTool_Click" ToolTip="Cover and shape tool">
+                        <Path Data="{StaticResource IconCover}" Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
+                    <Border Width="1" Height="24" Margin="7,0"
+                            Background="{DynamicResource FloatingGlassEdgeBrush}"/>
+                    <Button x:Name="UndoButton" Width="32" Height="32" IsEnabled="False"
+                            Style="{StaticResource CapsuleToolButtonStyle}" Click="Undo_Click"
+                            ToolTip="Undo (Ctrl+Z)">
+                        <Path Data="{StaticResource IconUndo}" Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="RedoButton" Width="32" Height="32" IsEnabled="False"
+                            Style="{StaticResource CapsuleToolButtonStyle}" Click="Redo_Click"
+                            ToolTip="Redo (Ctrl+Y)">
+                        <Path Data="{StaticResource IconRedo}" Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="DeleteSelectedMarkupButton" Width="32" Height="32" IsEnabled="False"
+                            Style="{StaticResource CapsuleToolButtonStyle}" Click="DeleteSelectedMarkup_Click"
+                            ToolTip="Delete selected annotation (Delete / Backspace)">
+                        <Path Data="{StaticResource IconTrash}" Width="17" Height="17" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
+                </StackPanel>
+
+                <Border Grid.Column="3" Width="1" Height="30" Margin="10,0"
+                        Background="{DynamicResource FloatingGlassEdgeBrush}"/>
+
+                <!-- Document and utilities -->
+                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BookmarkButton" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="Bookmark_Click" ToolTip="Bookmark this page">
+                        <Path x:Name="BookmarkIcon" Data="{StaticResource IconBookmark}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="SearchButton" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="SearchButton_Click" ToolTip="Search document (Ctrl+F)">
+                        <TextBlock Text="⌕" FontSize="24" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    </Button>
+                    <Button x:Name="PageBookmarksButton" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="PageBookmarks_Click" ToolTip="Show page bookmarks">
+                        <Path Data="{StaticResource IconBookmarkList}" Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.45" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="DocumentOutlineButton" Content="TOC" Height="29" MinWidth="42"
+                            Padding="8,4" Margin="2,0" FontSize="9"
+                            Style="{StaticResource SecondaryButtonStyle}" Click="DocumentOutline_Click"
+                            ToolTip="Show embedded PDF table of contents"/>
+                    <Button x:Name="RotateCounterClockwiseButton" Content="↶" Width="30" Height="30"
+                            Margin="1,0" FontSize="17" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="RotateCounterClockwise_Click" ToolTip="Rotate left 90 degrees"/>
+                    <Button x:Name="RotateClockwiseButton" Content="↷" Width="30" Height="30"
+                            Margin="1,0" FontSize="17" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="RotateClockwise_Click" ToolTip="Rotate right 90 degrees"/>
+                    <Button x:Name="TextExtractionButton" Content="OCR" Height="29" MinWidth="45"
+                            Padding="9,4" Margin="2,0" FontSize="9"
+                            Style="{StaticResource SecondaryButtonStyle}" Click="ExtractText_Click"
+                            ToolTip="Text extraction and offline OCR"/>
+                    <Button x:Name="PrintButton" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="Print_Click" ToolTip="Print this PDF (including annotation layers)">
+                        <Path Data="{StaticResource IconPrinter}" Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="SaveButton" IsEnabled="False" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="Save_Click" ToolTip="Save changes (Ctrl+S)">
+                        <Grid Width="20" Height="20">
+                            <Path Data="{StaticResource IconSave}" Width="18" Height="18" Stretch="Uniform"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round" Fill="Transparent"/>
+                            <Ellipse x:Name="SaveDirtyDot" Width="6" Height="6"
+                                     Fill="{DynamicResource AccentBrush}"
+                                     Stroke="{DynamicResource FloatingGlassBgBrush}" StrokeThickness="1"
+                                     HorizontalAlignment="Right" VerticalAlignment="Top"
+                                     Visibility="Collapsed"/>
+                        </Grid>
+                    </Button>
+                    <Button x:Name="SaveAsButton" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="SaveAs_Click" ToolTip="Save a copy as…">
+                        <Path Data="{StaticResource IconSaveAs}" Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="OrganiseButton" Content="Organise" Height="29" MinWidth="62"
+                            Padding="8,4" Margin="2,0" FontSize="9"
+                            Style="{StaticResource SecondaryButtonStyle}" Click="Organise_Click"
+                            ToolTip="Open the PDF page organiser"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Highlight inspector -->
+        <Border x:Name="HighlightOptionsPanel" Grid.Row="2"
+                Width="248" MaxHeight="620"
+                HorizontalAlignment="Left" VerticalAlignment="Top"
+                Margin="16,74,0,12" Padding="12"
+                CornerRadius="16"
+                Background="{DynamicResource FloatingGlassBgBrush}"
+                BorderBrush="{DynamicResource FloatingGlassBorderBrush}"
+                BorderThickness="1" Panel.ZIndex="38"
+                Visibility="Collapsed" Opacity="0"
+                Effect="{DynamicResource PdfPageShadowEffect}">
+            <StackPanel x:Name="HighlightOptionsContent">
+                <DockPanel Margin="0,0,0,9">
+                    <Button DockPanel.Dock="Right" Content="×" Width="25" Height="25"
+                            Padding="0" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="CloseToolOptions_Click" ToolTip="Close highlight inspector"/>
+                    <TextBlock Text="HIGHLIGHT" VerticalAlignment="Center"
+                               FontSize="10" FontWeight="Bold"
+                               Foreground="{DynamicResource AccentCoralBrush}"/>
+                </DockPanel>
+                <controls:HslColorSpectrumControl x:Name="HighlightColorSpectrum"
+                                                  MinWidth="0"
+                                                  ShowEyedropper="False"
+                                                  SelectedColor="#FFFF35"
+                                                  SelectedColorChanged="HighlightSpectrum_SelectedColorChanged"/>
+                <TextBlock x:Name="HighlightColourValueText" Text="#FFFF35"
+                           Margin="2,7,0,5" FontSize="10"
+                           FontFamily="Consolas" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <Grid Margin="1,5,1,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBlock Text="OPACITY" FontSize="9" FontWeight="Bold"
+                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="HighlightOpacityText" Grid.Column="1" Text="41%"
+                               FontSize="10" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                </Grid>
+                <Slider x:Name="HighlightOpacitySlider" Minimum="5" Maximum="100" Value="41.2"
+                        Margin="0,3,0,0" Style="{DynamicResource FuturisticSliderStyle}"
+                        ValueChanged="HighlightOpacitySlider_ValueChanged"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Pen inspector -->
+        <Border x:Name="PenOptionsPanel" Grid.Row="2"
+                Width="248" MaxHeight="620"
+                HorizontalAlignment="Left" VerticalAlignment="Top"
+                Margin="16,74,0,12" Padding="12"
+                CornerRadius="16"
+                Background="{DynamicResource FloatingGlassBgBrush}"
+                BorderBrush="{DynamicResource FloatingGlassBorderBrush}"
+                BorderThickness="1" Panel.ZIndex="38"
+                Visibility="Collapsed" Opacity="0"
+                Effect="{DynamicResource PdfPageShadowEffect}">
+            <StackPanel x:Name="PenOptionsContent">
+                <DockPanel Margin="0,0,0,9">
+                    <Button DockPanel.Dock="Right" Content="×" Width="25" Height="25"
+                            Padding="0" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="CloseToolOptions_Click" ToolTip="Close pen inspector"/>
+                    <TextBlock Text="PEN TOOL" VerticalAlignment="Center"
+                               FontSize="10" FontWeight="Bold"
+                               Foreground="{DynamicResource AccentCoralBrush}"/>
+                </DockPanel>
+                <controls:HslColorSpectrumControl x:Name="PenColorSpectrum"
+                                                  MinWidth="0"
+                                                  ShowEyedropper="True"
+                                                  SelectedColor="#DC192D"
+                                                  PickFromPageRequested="PenSpectrum_PickFromPageRequested"
+                                                  SelectedColorChanged="PenSpectrum_SelectedColorChanged"/>
+                <TextBlock Text="STROKE WIDTH" Margin="2,10,0,3"
+                           FontSize="9" FontWeight="Bold"
+                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Slider x:Name="PenWidthSlider" Minimum="0.5" Maximum="20" Value="2.4"
+                            TickFrequency="0.5" SmallChange="0.5" LargeChange="1"
+                            Style="{DynamicResource FuturisticSliderStyle}"
+                            ValueChanged="PenWidth_Slider_ValueChanged"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0"
+                                VerticalAlignment="Center">
+                        <Ellipse x:Name="PenWidthPreviewDot" Width="5" Height="5"
+                                 Fill="{DynamicResource AccentCoralBrush}"
+                                 Stroke="{DynamicResource FloatingGlassBorderBrush}" StrokeThickness="0.7"/>
+                        <TextBlock x:Name="PenWidthText" Text="2.4 pt" Width="42"
+                                   Margin="5,0,0,0" VerticalAlignment="Center"
+                                   FontSize="10" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    </StackPanel>
+                </Grid>
+                <Button x:Name="PenColorButton" Visibility="Collapsed" Content="Pen colour"
+                        Click="PenColor_Click"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Cover and shape inspector -->
+        <Border x:Name="CoverOptionsPanel" Grid.Row="2"
+                Width="248" MaxHeight="650"
+                HorizontalAlignment="Left" VerticalAlignment="Top"
+                Margin="16,74,0,12" Padding="12"
+                CornerRadius="16"
+                Background="{DynamicResource FloatingGlassBgBrush}"
+                BorderBrush="{DynamicResource FloatingGlassBorderBrush}"
+                BorderThickness="1" Panel.ZIndex="38"
+                Visibility="Collapsed" Opacity="0"
+                Effect="{DynamicResource PdfPageShadowEffect}">
+            <StackPanel x:Name="CoverOptionsContent">
+                <DockPanel Margin="0,0,0,9">
+                    <Button DockPanel.Dock="Right" Content="×" Width="25" Height="25"
+                            Padding="0" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="CloseToolOptions_Click" ToolTip="Close cover inspector"/>
+                    <TextBlock Text="COVER &amp; SHAPE" VerticalAlignment="Center"
+                               FontSize="10" FontWeight="Bold"
+                               Foreground="{DynamicResource AccentCoralBrush}"/>
+                </DockPanel>
+
+                <TextBlock Text="SHAPE" FontSize="9" FontWeight="Bold"
+                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="2,0,0,4"/>
+                <ComboBox x:Name="CoverShapeComboBox" Width="218" Height="30" FontSize="10"
+                          VerticalContentAlignment="Center"
+                          SelectionChanged="CoverShape_SelectionChanged">
+                    <ComboBoxItem Content="Rectangle" Tag="Rectangle" IsSelected="True"/>
+                    <ComboBoxItem Content="Square" Tag="Square"/>
+                    <ComboBoxItem Content="Rounded rectangle" Tag="RoundedRectangle"/>
+                    <ComboBoxItem Content="Rounded square" Tag="RoundedSquare"/>
+                    <ComboBoxItem Content="Circle / ellipse" Tag="Circle"/>
+                    <ComboBoxItem Content="Trapezium" Tag="Trapezium"/>
+                    <ComboBoxItem Content="Freehand closed pen" Tag="Freehand"/>
+                </ComboBox>
+
+                <TextBlock Text="EDIT COLOUR" FontSize="9" FontWeight="Bold"
+                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="2,10,0,5"/>
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="CoverFillTargetButton" Content="Fill" GroupName="CoverColourTarget"
+                                 IsChecked="True" Style="{DynamicResource SegmentedPillRadioStyle}"
+                                 Checked="CoverColorTarget_Checked"/>
+                    <RadioButton x:Name="CoverBorderTargetButton" Content="Border" GroupName="CoverColourTarget"
+                                 Margin="5,0,0,0" Style="{DynamicResource SegmentedPillRadioStyle}"
+                                 Checked="CoverColorTarget_Checked"/>
+                </StackPanel>
+                <controls:HslColorSpectrumControl x:Name="CoverColorSpectrum"
+                                                  MinWidth="0"
+                                                  ShowEyedropper="True"
+                                                  SelectedColor="#FFFFFFFF"
+                                                  PickFromPageRequested="CoverSpectrum_PickFromPageRequested"
+                                                  SelectedColorChanged="CoverSpectrum_SelectedColorChanged"/>
+                <TextBlock Text="BORDER WIDTH" FontSize="9" FontWeight="Bold"
+                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="2,9,0,3"/>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Slider x:Name="BorderWidthSlider" Minimum="0" Maximum="100" Value="0"
+                            TickFrequency="1" IsSnapToTickEnabled="True"
+                            SmallChange="1" LargeChange="10"
+                            Style="{DynamicResource FuturisticSliderStyle}"
+                            ValueChanged="BorderWidth_Slider_ValueChanged"/>
+                    <TextBlock x:Name="BorderWidthText" Grid.Column="1" Text="0 pt" Width="36"
+                               Margin="7,0,0,0" VerticalAlignment="Center" FontSize="10"
+                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                </Grid>
+
+                <!-- Retained legacy controls for code-behind compatibility; the inline spectrum is primary. -->
+                <StackPanel Visibility="Collapsed">
+                    <Button x:Name="FillColorButton" Content="Fill" Click="FillColor_Click"/>
+                    <Button x:Name="BorderColorButton" Content="Border" Click="BorderColor_Click"/>
+                    <Button Content="Pick fill from page" Click="SampleFillColor_Click"/>
+                    <Button Content="Pick border from page" Click="SampleBorderColor_Click"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- First-page loading overlay. -->
+        <Border x:Name="InitialLoadingOverlay" Grid.Row="2"
+                Panel.ZIndex="80"
+                Background="{DynamicResource ViewerCanvasBgBrush}"
                 Opacity="0.97">
-            <Border Width="310"
-                    Padding="24"
-                    CornerRadius="12"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    Background="{DynamicResource SurfaceBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1">
+            <Border Width="310" Padding="24" CornerRadius="14"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Background="{DynamicResource FloatingGlassBgBrush}"
+                    BorderBrush="{DynamicResource FloatingGlassBorderBrush}" BorderThickness="1">
                 <StackPanel>
-                    <TextBlock Text="PPS"
-                               FontSize="11"
-                               FontWeight="Bold"
-                               Foreground="{DynamicResource AccentBrush}"
-                               HorizontalAlignment="Center"/>
-                    <TextBlock x:Name="InitialLoadingStatusText"
-                               Text="Opening your PDF..."
-                               Margin="0,10,0,4"
-                               FontSize="15"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextPrimaryBrush}"
-                               HorizontalAlignment="Center"/>
-                    <TextBlock Text="Rendering the first page"
-                               FontSize="11"
+                    <TextBlock Text="PPS" FontSize="11" FontWeight="Bold"
+                               Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="InitialLoadingStatusText" Text="Opening your PDF..."
+                               Margin="0,10,0,4" FontSize="15" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="Rendering the first page" FontSize="11"
                                Foreground="{DynamicResource TextSecondaryBrush}"
-                               HorizontalAlignment="Center"
-                               Margin="0,0,0,16"/>
-                    <ProgressBar Height="4"
-                                 IsIndeterminate="True"
+                               HorizontalAlignment="Center" Margin="0,0,0,16"/>
+                    <ProgressBar Height="4" IsIndeterminate="True"
                                  Foreground="{DynamicResource AccentBrush}"
-                                 Background="{DynamicResource BorderBrush}"/>
+                                 Background="{DynamicResource SliderTrackBrush}"/>
                 </StackPanel>
             </Border>
         </Border>
 
-        <!-- Dismissible scanned-page prompt. All brushes resolve from the active PPS theme. -->
-        <Border x:Name="ScannedPdfBanner"
-                Grid.Row="2"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Top"
-                MaxWidth="700"
-                Margin="16,12,16,0"
-                Padding="12,9"
-                CornerRadius="9"
-                Background="{DynamicResource SurfaceBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
-                BorderThickness="1"
-                Panel.ZIndex="60"
-                Visibility="Collapsed"
-                Effect="{DynamicResource PdfPageShadowEffect}">
+        <!-- Scanned-page suggestion stays below the floating command capsule. -->
+        <Border x:Name="ScannedPdfBanner" Grid.Row="2"
+                HorizontalAlignment="Center" VerticalAlignment="Top"
+                MaxWidth="700" Margin="16,74,16,0" Padding="12,9"
+                CornerRadius="12"
+                Background="{DynamicResource FloatingGlassBgBrush}"
+                BorderBrush="{DynamicResource FloatingGlassBorderBrush}"
+                BorderThickness="1" Panel.ZIndex="60"
+                Visibility="Collapsed" Effect="{DynamicResource PdfPageShadowEffect}">
             <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <TextBlock Text="This looks like a scanned PDF. Run Offline OCR?"
-                           FontSize="11"
-                           VerticalAlignment="Center"
-                           TextWrapping="Wrap"
+                           FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap"
                            Foreground="{DynamicResource TextPrimaryBrush}"/>
-                <Button Grid.Column="1"
-                        Content="Run Offline OCR"
-                        Margin="12,0,6,0"
-                        Padding="10,5"
-                        Style="{StaticResource SecondaryButtonStyle}"
+                <Button Grid.Column="1" Content="Run Offline OCR" Margin="12,0,6,0"
+                        Padding="10,5" Style="{StaticResource SecondaryButtonStyle}"
                         Click="ScannedPdfBannerOcr_Click"/>
-                <Button Grid.Column="2"
-                        Content="×"
-                        Width="28"
-                        Padding="0"
-                        Style="{StaticResource IconButtonStyle}"
+                <Button Grid.Column="2" Content="×" Width="28" Padding="0"
+                        Style="{StaticResource CapsuleToolButtonStyle}"
                         ToolTip="Dismiss this scanned-page suggestion"
                         Click="DismissScannedPdfBanner_Click"/>
             </Grid>
         </Border>
 
-        <!-- Offline text extraction / OCR panel. It overlays the page area without resizing it. -->
-        <Border x:Name="TextExtractionPanel"
-                Grid.Row="2"
-                Width="390"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Stretch"
-                Margin="0,10,12,10"
-                Padding="14"
-                CornerRadius="12"
-                Background="{DynamicResource SurfaceBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
-                BorderThickness="1"
-                Panel.ZIndex="70"
-                Visibility="Collapsed"
+        <!-- Floating Text Extraction & OCR glass drawer. -->
+        <Border x:Name="TextExtractionPanel" Grid.Row="2"
+                Width="310" MaxHeight="680"
+                HorizontalAlignment="Right" VerticalAlignment="Stretch"
+                Margin="0,74,16,16" Padding="14"
+                CornerRadius="16"
+                Background="{DynamicResource FloatingGlassBgBrush}"
+                BorderBrush="{DynamicResource FloatingGlassBorderBrush}"
+                BorderThickness="1" Panel.ZIndex="70"
+                Visibility="Collapsed" Opacity="0"
+                RenderTransformOrigin="1,0"
+                RenderTransform="{x:Static Transform.Identity}"
                 Effect="{DynamicResource PdfPageShadowEffect}">
             <Grid>
                 <Grid.RowDefinitions>
@@ -703,159 +610,125 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <DockPanel Grid.Row="0" Margin="0,0,0,12">
-                    <Button DockPanel.Dock="Right"
-                            Width="28" Height="28"
-                            Padding="0"
-                            Style="{StaticResource IconButtonStyle}"
+                <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                    <Button DockPanel.Dock="Right" Width="28" Height="28" Padding="0"
+                            Style="{StaticResource CapsuleToolButtonStyle}"
                             Click="CloseTextExtractionPanel_Click"
-                            ToolTip="Close text extraction panel">
+                            ToolTip="Close OCR drawer">
                         <TextBlock Text="×" FontSize="19" VerticalAlignment="Center"/>
                     </Button>
                     <StackPanel>
-                        <TextBlock Text="TEXT EXTRACTION"
-                                   FontSize="10"
-                                   FontWeight="Bold"
-                                   Foreground="{DynamicResource AccentBrush}"/>
-                        <TextBlock Text="Offline PDF text and OCR"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                        <TextBlock Text="TEXT EXTRACTION &amp; OCR" FontSize="10"
+                                   FontWeight="Bold" Foreground="{DynamicResource AccentCoralBrush}"/>
+                        <TextBlock Text="Offline document text" FontSize="12"
+                                   FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
                                    Margin="0,3,0,0"/>
                     </StackPanel>
                 </DockPanel>
 
-                <Grid Grid.Row="1" Margin="0,0,0,9">
+                <Grid Grid.Row="1" Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <ComboBox x:Name="ExtractionScopeComboBox"
-                              Height="34"
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <RadioButton x:Name="ExtractionCurrentPageRadioButton" Content="Current Page"
+                                     GroupName="ExtractionScope" IsChecked="True"
+                                     Style="{DynamicResource SegmentedPillRadioStyle}"
+                                     Checked="ExtractionCurrentPage_Checked"/>
+                        <RadioButton x:Name="ExtractionAllPagesRadioButton" Content="All Pages"
+                                     GroupName="ExtractionScope" Margin="4,0,0,0"
+                                     Style="{DynamicResource SegmentedPillRadioStyle}"
+                                     Checked="ExtractionAllPages_Checked"/>
+                    </StackPanel>
+                    <Button x:Name="RunExtractionButton" Grid.Column="1" Content="Extract"
+                            Margin="6,0,0,0" MinWidth="62" Height="29" Padding="8,4"
+                            Style="{StaticResource SecondaryButtonStyle}" Click="RunExtraction_Click"/>
+                    <Button x:Name="CancelExtractionButton" Grid.Column="2" Content="×"
+                            Margin="5,0,0,0" Width="28" Height="29" Padding="0"
+                            Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="CancelExtraction_Click" Visibility="Collapsed"
+                            ToolTip="Cancel OCR"/>
+                </Grid>
+
+                <Grid Grid.Row="2" Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <ProgressBar x:Name="TextExtractionProgressBar" Height="3" Minimum="0"
+                                 Maximum="100" Value="0" Visibility="Collapsed"
+                                 Foreground="{DynamicResource AccentBrush}"
+                                 Background="{DynamicResource SliderTrackBrush}"/>
+                    <TextBlock x:Name="TextExtractionStatusText" Text="Ready • Offline"
+                               FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"
+                               VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    <Button Grid.Column="1" Content="Select Area" Margin="8,0,0,0"
+                            Padding="7,3" FontSize="9"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="ExtractionSelectArea_Click"
+                            ToolTip="Select a region of the PDF page for OCR"/>
+                    <ComboBox x:Name="ExtractionScopeComboBox" Visibility="Collapsed"
                               SelectedIndex="0"
                               SelectionChanged="ExtractionScope_SelectionChanged">
                         <ComboBoxItem Content="Current Page"/>
                         <ComboBoxItem Content="All Pages"/>
                         <ComboBoxItem Content="Select Area"/>
                     </ComboBox>
-                    <Button x:Name="RunExtractionButton"
-                            Grid.Column="1"
-                            Content="Extract"
-                            Margin="8,0,0,0"
-                            MinWidth="75"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="RunExtraction_Click"/>
-                    <Button x:Name="CancelExtractionButton"
-                            Grid.Column="2"
-                            Content="Cancel"
-                            Margin="6,0,0,0"
-                            MinWidth="66"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="CancelExtraction_Click"
-                            Visibility="Collapsed"/>
                 </Grid>
 
-                <StackPanel Grid.Row="2" Margin="0,0,0,9">
-                    <ProgressBar x:Name="TextExtractionProgressBar"
-                                 Height="4"
-                                 Minimum="0"
-                                 Maximum="100"
-                                 Value="0"
-                                 Visibility="Collapsed"
-                                 Foreground="{DynamicResource AccentBrush}"
-                                 Background="{DynamicResource BorderBrush}"/>
-                    <TextBlock x:Name="TextExtractionStatusText"
-                               Text="Ready · Fully offline"
-                               FontSize="10"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               Margin="0,6,0,0"
-                               TextWrapping="Wrap"/>
-                </StackPanel>
-
-                <TextBox x:Name="TextExtractionTextBox"
-                         Grid.Row="3"
-                         Text=""
-                         AcceptsReturn="True"
-                         AcceptsTab="True"
+                <TextBox x:Name="TextExtractionTextBox" Grid.Row="3" Text=""
+                         AcceptsReturn="True" AcceptsTab="True" IsReadOnly="True"
                          TextWrapping="Wrap"
                          VerticalScrollBarVisibility="Auto"
                          HorizontalScrollBarVisibility="Auto"
-                         FontFamily="Consolas"
-                         FontSize="12"
+                         FontFamily="Consolas" FontSize="11"
                          Padding="10"
-                         Background="{DynamicResource SurfaceAltBrush}"
+                         Background="{DynamicResource FloatingGlassInnerBgBrush}"
                          Foreground="{DynamicResource TextPrimaryBrush}"
-                         BorderBrush="{DynamicResource BorderBrush}"
+                         BorderBrush="{DynamicResource FloatingGlassInnerBorderBrush}"
                          BorderThickness="1"
                          SelectionBrush="{DynamicResource SelectionBrush}"
                          CaretBrush="{DynamicResource AccentHoverBrush}"
                          SpellCheck.IsEnabled="False"/>
 
                 <StackPanel Grid.Row="4" Margin="0,10,0,0">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Margin="0,0,5,0">
-                            <Button x:Name="CopyExtractedTextButton"
-                                    Content="Copy Text"
-                                    Style="{StaticResource PrimaryButtonStyle}"
-                                    Click="CopyExtractedText_Click"/>
-                            <Button x:Name="ForceOcrButton"
-                                    Content="Force OCR"
-                                    Margin="0,7,0,0"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    Click="ForceOcr_Click"
-                                    ToolTip="Ignore embedded text and run local OCR"/>
-                        </StackPanel>
-                        <Button Grid.Column="1"
-                                Content="Export .txt"
-                                Margin="5,0,0,0"
+                    <Button x:Name="CopyExtractedTextButton" Content="Copy Text"
+                            Height="36" FontWeight="SemiBold"
+                            Background="{DynamicResource AccentBrush}"
+                            Foreground="{DynamicResource AccentTextBrush}"
+                            BorderBrush="{DynamicResource AccentBrush}"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Click="CopyExtractedText_Click"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
+                        <Button x:Name="ForceOcrButton" Content="Force OCR" Height="29"
+                                Padding="7,4" Margin="0,0,4,0" FontSize="9"
                                 Style="{StaticResource SecondaryButtonStyle}"
-                                Click="ExportExtractedText_Click"/>
-                    </Grid>
-                    <Grid Margin="0,8,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Button x:Name="OcrCurrentPageCopyButton"
-                                Grid.Column="0"
-                                Content="OCR Current Page"
-                                Margin="0,0,5,0"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Click="OcrCurrentPageCopy_Click"
-                                ToolTip="Run offline OCR on the current page and copy the recognised text"/>
-                        <Button x:Name="MakeSearchablePdfButton"
-                                Grid.Column="1"
-                                Content="Make Searchable PDF"
-                                Margin="5,0,0,0"
+                                Click="ForceOcr_Click"
+                                ToolTip="Ignore embedded text and run local OCR"/>
+                        <Button x:Name="MakeSearchablePdfButton" Content="Searchable PDF" Height="29"
+                                Padding="7,4" Margin="4,0" FontSize="9"
                                 Style="{StaticResource SecondaryButtonStyle}"
                                 Click="MakeSearchablePdf_Click"
                                 ToolTip="OCR scanned pages and save a separate searchable PDF copy"/>
-                    </Grid>
+                        <Button Content="Export .txt" Height="29" Padding="7,4"
+                                Margin="4,0,0,0" FontSize="9"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="ExportExtractedText_Click"/>
+                    </StackPanel>
+                    <!-- Retain the existing one-click OCR-and-copy action without adding footer clutter. -->
+                    <Button x:Name="OcrCurrentPageCopyButton" Content="OCR Current Page"
+                            Visibility="Collapsed" Click="OcrCurrentPageCopy_Click"/>
                 </StackPanel>
             </Grid>
         </Border>
 
-
-        <!-- FLOATING FULL-TEXT SEARCH BAR -->
-        <Border x:Name="SearchPanel"
-                Grid.Row="2"
-                Width="460"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Top"
-                Margin="0,12,16,0"
-                Padding="10"
-                CornerRadius="11"
-                Background="{DynamicResource SurfaceBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
-                BorderThickness="1"
-                Panel.ZIndex="90"
-                Visibility="Collapsed"
-                Effect="{DynamicResource PdfPageShadowEffect}">
+        <!-- Floating full-text search card. -->
+        <Border x:Name="SearchPanel" Grid.Row="2"
+                Width="430" HorizontalAlignment="Right" VerticalAlignment="Top"
+                Margin="0,74,16,0" Padding="10" CornerRadius="14"
+                Background="{DynamicResource FloatingGlassBgBrush}"
+                BorderBrush="{DynamicResource FloatingGlassBorderBrush}"
+                BorderThickness="1" Panel.ZIndex="90"
+                Visibility="Collapsed" Effect="{DynamicResource PdfPageShadowEffect}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -864,86 +737,39 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBox x:Name="SearchTextBox"
-                         Grid.Column="0"
-                         Height="34"
-                         Padding="10,6"
-                         FontSize="12"
-                         VerticalContentAlignment="Center"
-                         Background="{DynamicResource SurfaceAltBrush}"
+                <TextBox x:Name="SearchTextBox" Grid.Column="0" Height="34" Padding="10,6"
+                         FontSize="12" VerticalContentAlignment="Center"
+                         Background="{DynamicResource FloatingGlassInnerBgBrush}"
                          Foreground="{DynamicResource TextPrimaryBrush}"
-                         BorderBrush="{DynamicResource BorderBrush}"
+                         BorderBrush="{DynamicResource FloatingGlassInnerBorderBrush}"
                          CaretBrush="{DynamicResource AccentHoverBrush}"
                          SelectionBrush="{DynamicResource SelectionBrush}"
                          ToolTip="Search all PDF pages"
                          TextChanged="SearchTextBox_TextChanged"
                          KeyDown="SearchTextBox_KeyDown"/>
-                <TextBlock x:Name="SearchMatchCountText"
-                           Grid.Column="1"
-                           Text="0 of 0"
-                           MinWidth="54"
-                           Margin="8,0,3,0"
-                           VerticalAlignment="Center"
-                           TextAlignment="Center"
-                           FontSize="10"
-                           FontWeight="SemiBold"
+                <TextBlock x:Name="SearchMatchCountText" Grid.Column="1" Text="0 of 0"
+                           MinWidth="54" Margin="8,0,3,0" VerticalAlignment="Center"
+                           TextAlignment="Center" FontSize="10" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextSecondaryBrush}"/>
-                <Button Grid.Column="2"
-                        Width="28"
-                        Height="30"
-                        Padding="0"
-                        Margin="2,0"
-                        Style="{StaticResource IconButtonStyle}"
-                        Click="SearchPrevious_Click"
+                <Button Grid.Column="2" Width="28" Height="30" Padding="0" Margin="2,0"
+                        Style="{StaticResource CapsuleToolButtonStyle}" Click="SearchPrevious_Click"
                         ToolTip="Previous match (Shift+Enter)">
                     <TextBlock Text="‹" FontSize="22" VerticalAlignment="Center"/>
                 </Button>
-                <Button Grid.Column="3"
-                        Width="28"
-                        Height="30"
-                        Padding="0"
-                        Margin="2,0"
-                        Style="{StaticResource IconButtonStyle}"
-                        Click="SearchNext_Click"
+                <Button Grid.Column="3" Width="28" Height="30" Padding="0" Margin="2,0"
+                        Style="{StaticResource CapsuleToolButtonStyle}" Click="SearchNext_Click"
                         ToolTip="Next match (Enter)">
                     <TextBlock Text="›" FontSize="22" VerticalAlignment="Center"/>
                 </Button>
-                <Button Grid.Column="4"
-                        Width="28"
-                        Height="30"
-                        Padding="0"
-                        Margin="2,0,0,0"
-                        Style="{StaticResource IconButtonStyle}"
-                        Click="CloseSearch_Click"
+                <Button Grid.Column="4" Width="28" Height="30" Padding="0" Margin="2,0,0,0"
+                        Style="{StaticResource CapsuleToolButtonStyle}" Click="CloseSearch_Click"
                         ToolTip="Close search (Esc)">
                     <TextBlock Text="×" FontSize="18" VerticalAlignment="Center"/>
                 </Button>
             </Grid>
         </Border>
 
-        <!-- DOCUMENT STATUS -->
-        <Border Grid.Row="3"
-                Visibility="Collapsed"
-                Background="{DynamicResource SurfaceBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
-                BorderThickness="0,1,0,0"
-                Padding="16,0">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock x:Name="ReaderStatusText"
-                           Text="Opening PDF..."
-                           VerticalAlignment="Center"
-                           FontSize="10"
-                           Foreground="{DynamicResource TextSecondaryBrush}"/>
-                <TextBlock Grid.Column="1"
-                           Text="PDFium · Offline"
-                           VerticalAlignment="Center"
-                           FontSize="10"
-                           Foreground="{DynamicResource TextSecondaryBrush}"/>
-            </Grid>
-        </Border>
+        <!-- This hidden status element remains available to existing command and OCR feedback code. -->
+        <TextBlock x:Name="ReaderStatusText" Visibility="Collapsed" Text="Ready"/>
     </Grid>
 </UserControl>

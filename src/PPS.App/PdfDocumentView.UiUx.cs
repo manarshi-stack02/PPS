@@ -8,6 +8,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
+using System.Windows.Media.Animation;
+using PPS.App.Controls;
 using PPS.PdfEngine;
 
 namespace PPS.App;
@@ -35,102 +37,253 @@ public partial class PdfDocumentView
 
     private void InitializeFloatingToolOptions()
     {
-        ConfigureFloatingToolOptions(HighlightOptionsPanel, "HIGHLIGHT");
-        ConfigureFloatingToolOptions(PenOptionsPanel, "PEN");
-        ConfigureFloatingToolOptions(CoverOptionsPanel, "COVER");
+        ConfigureFloatingToolOptions(HighlightOptionsPanel);
+        ConfigureFloatingToolOptions(PenOptionsPanel);
+        ConfigureFloatingToolOptions(CoverOptionsPanel);
+
+        HighlightColorSpectrum.PresetColors = new[]
+        {
+            Color.FromRgb(255, 245, 72),
+            Color.FromRgb(105, 220, 112),
+            Color.FromRgb(255, 164, 64),
+            Color.FromRgb(255, 105, 173),
+            Color.FromRgb(86, 160, 255),
+            Color.FromRgb(181, 132, 255)
+        };
+        HighlightColorSpectrum.ShowEyedropper = false;
+        HighlightColorSpectrum.SelectedColor = _highlightColor;
+        HighlightColorSpectrum.SelectedColorChanged += HighlightSpectrum_SelectedColorChanged;
+
+        PenColorSpectrum.PresetColors = new[]
+        {
+            Color.FromRgb(209, 37, 52),
+            Color.FromRgb(242, 92, 67),
+            Color.FromRgb(15, 27, 47),
+            Color.FromRgb(59, 130, 246),
+            Color.FromRgb(34, 197, 94),
+            Color.FromRgb(255, 255, 255)
+        };
+        PenColorSpectrum.ShowEyedropper = true;
+        PenColorSpectrum.SelectedColor = _penColor;
+        PenColorSpectrum.SelectedColorChanged += PenSpectrum_SelectedColorChanged;
+
+        CoverColorSpectrum.PresetColors = new[]
+        {
+            Color.FromRgb(255, 255, 255),
+            Color.FromRgb(15, 27, 47),
+            Color.FromRgb(209, 37, 52),
+            Color.FromRgb(242, 92, 67),
+            Color.FromRgb(148, 163, 184),
+            Color.FromRgb(0, 0, 0)
+        };
+        CoverColorSpectrum.ShowEyedropper = true;
+        CoverColorSpectrum.SelectedColor = _coverFillColor;
+        CoverColorSpectrum.SelectedColorChanged += CoverSpectrum_SelectedColorChanged;
+
+        HighlightOpacitySlider.Value = _highlightOpacityPercent;
+        HighlightOpacityText.Text = $"{_highlightOpacityPercent:0}%";
+        PenWidthText.Text = $"{PenWidthSlider.Value:0.0} pt";
+        UpdatePenWidthPreview();
+
+        ConfigureViewerFloatingPanels();
     }
 
-    private void ConfigureFloatingToolOptions(Border panel, string heading)
+    private void ConfigureFloatingToolOptions(Border panel)
     {
         Grid.SetRow(panel, 2);
-        Panel.SetZIndex(panel, 12);
-        panel.Width = 190;
-        panel.MaxHeight = 520;
+        Panel.SetZIndex(panel, 38);
+        panel.Width = 248;
+        panel.MaxHeight = 650;
         panel.HorizontalAlignment = HorizontalAlignment.Left;
         panel.VerticalAlignment = VerticalAlignment.Top;
-        panel.Margin = new Thickness(12, 12, 0, 12);
-        panel.Padding = new Thickness(9);
-        panel.Background = new SolidColorBrush(Color.FromRgb(22, 36, 61));
-        panel.BorderBrush = new SolidColorBrush(Color.FromRgb(51, 65, 85));
+        panel.Margin = new Thickness(16, 74, 0, 12);
+        panel.Padding = new Thickness(12);
+        panel.CornerRadius = new CornerRadius(16);
+        panel.SetResourceReference(Border.BackgroundProperty, "FloatingGlassBgBrush");
+        panel.SetResourceReference(Border.BorderBrushProperty, "FloatingGlassBorderBrush");
+        panel.SetResourceReference(Border.EffectProperty, "PdfPageShadowEffect");
         panel.BorderThickness = new Thickness(1);
-        panel.CornerRadius = new CornerRadius(10);
-        panel.Effect = new DropShadowEffect
-        {
-            Color = Colors.Black,
-            BlurRadius = 14,
-            ShadowDepth = 3,
-            Opacity = 0.24
-        };
-
-        var originalContent = panel.Child;
-        panel.Child = null;
-        var layout = new StackPanel { Orientation = Orientation.Vertical };
-        var header = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 7) };
-        var close = new Button
-        {
-            Content = "×",
-            Width = 24,
-            Height = 24,
-            Padding = new Thickness(0),
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Foreground = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
-            FontSize = 16,
-            Cursor = Cursors.Hand,
-            ToolTip = "Close tool options"
-        };
-        close.Click += (_, _) => SetTool(EditorTool.Select);
-        DockPanel.SetDock(close, Dock.Right);
-        header.Children.Add(close);
-        header.Children.Add(new TextBlock
-        {
-            Text = heading,
-            FontSize = 10,
-            FontWeight = FontWeights.Bold,
-            Foreground = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
-            VerticalAlignment = VerticalAlignment.Center
-        });
-        layout.Children.Add(header);
-
-        if (originalContent is ScrollViewer scroll)
-        {
-            scroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
-            scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-            scroll.MaxHeight = 450;
-            scroll.Content = PrepareToolOptionsContent(scroll.Content);
-            layout.Children.Add(scroll);
-        }
-        else
-        {
-            layout.Children.Add(PrepareToolOptionsContent(originalContent));
-        }
-        panel.Child = layout;
         panel.Visibility = Visibility.Collapsed;
+        panel.Opacity = 0;
+        panel.RenderTransform = new TranslateTransform(-18, 0);
     }
 
-    private static UIElement PrepareToolOptionsContent(object? content)
+    private void ConfigureViewerFloatingPanels()
     {
-        if (content is StackPanel stack)
+        TextExtractionPanel.Width = 310;
+        TextExtractionPanel.MaxHeight = 680;
+        TextExtractionPanel.HorizontalAlignment = HorizontalAlignment.Right;
+        TextExtractionPanel.VerticalAlignment = VerticalAlignment.Stretch;
+        TextExtractionPanel.Margin = new Thickness(0, 74, 16, 16);
+        TextExtractionPanel.Padding = new Thickness(14);
+        TextExtractionPanel.CornerRadius = new CornerRadius(16);
+        TextExtractionPanel.SetResourceReference(Border.BackgroundProperty, "FloatingGlassBgBrush");
+        TextExtractionPanel.SetResourceReference(Border.BorderBrushProperty, "FloatingGlassBorderBrush");
+        TextExtractionPanel.SetResourceReference(Border.EffectProperty, "PdfPageShadowEffect");
+        TextExtractionPanel.BorderThickness = new Thickness(1);
+        TextExtractionPanel.RenderTransform = new TranslateTransform(34, 0);
+        TextExtractionPanel.Opacity = 0;
+        Panel.SetZIndex(TextExtractionPanel, 70);
+
+        SearchPanel.SetResourceReference(Border.BackgroundProperty, "FloatingGlassBgBrush");
+        SearchPanel.SetResourceReference(Border.BorderBrushProperty, "FloatingGlassBorderBrush");
+        SearchPanel.SetResourceReference(Border.EffectProperty, "PdfPageShadowEffect");
+    }
+
+    private void AnimateToolInspector(Border panel, bool show)
+    {
+        var generation = panel.Tag is int value ? value + 1 : 1;
+        panel.Tag = generation;
+
+        var transform = panel.RenderTransform as TranslateTransform;
+        if (transform is null)
         {
-            stack.Orientation = Orientation.Vertical;
-            stack.HorizontalAlignment = HorizontalAlignment.Stretch;
-            foreach (var child in stack.Children.OfType<FrameworkElement>())
-            {
-                child.Margin = new Thickness(0, 3, 0, 5);
-                if (child is TextBlock text)
-                    text.TextWrapping = TextWrapping.Wrap;
-                if (child is Button button)
-                    button.HorizontalAlignment = HorizontalAlignment.Stretch;
-                if (child is Border separator && separator.Width <= 1.1 && separator.Height > 4)
-                {
-                    separator.Width = double.NaN;
-                    separator.Height = 1;
-                    separator.Margin = new Thickness(0, 5, 0, 6);
-                }
-            }
-            return stack;
+            transform = new TranslateTransform(-18, 0);
+            panel.RenderTransform = transform;
         }
-        return content as UIElement ?? new Border();
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(200);
+
+        panel.BeginAnimation(UIElement.OpacityProperty, null);
+        transform.BeginAnimation(TranslateTransform.XProperty, null);
+
+        if (show)
+        {
+            panel.Visibility = Visibility.Visible;
+            panel.Opacity = 0;
+            transform.X = -18;
+
+            panel.BeginAnimation(UIElement.OpacityProperty,
+                new DoubleAnimation(0, 1, duration) { EasingFunction = ease });
+            transform.BeginAnimation(TranslateTransform.XProperty,
+                new DoubleAnimation(-18, 0, duration) { EasingFunction = ease });
+            return;
+        }
+
+        if (panel.Visibility != Visibility.Visible)
+            return;
+
+        var opacity = new DoubleAnimation(panel.Opacity, 0, duration)
+        {
+            EasingFunction = ease
+        };
+        opacity.Completed += (_, _) =>
+        {
+            if (panel.Tag is int current && current == generation)
+            {
+                panel.Visibility = Visibility.Collapsed;
+                panel.BeginAnimation(UIElement.OpacityProperty, null);
+                transform.BeginAnimation(TranslateTransform.XProperty, null);
+                panel.Opacity = 0;
+                transform.X = -18;
+            }
+        };
+
+        panel.BeginAnimation(UIElement.OpacityProperty, opacity);
+        transform.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(transform.X, -18, duration) { EasingFunction = ease });
+    }
+
+    private void AnimateToolInspectorContent(EditorTool tool)
+    {
+        var contentName = tool switch
+        {
+            EditorTool.Highlight => "HighlightOptionsContent",
+            EditorTool.Pen => "PenOptionsContent",
+            EditorTool.Cover => "CoverOptionsContent",
+            _ => null
+        };
+
+        if (contentName is null || FindName(contentName) is not FrameworkElement content)
+            return;
+
+        var transform = new TranslateTransform(0, 8);
+        content.RenderTransform = transform;
+        content.Opacity = 0;
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(150);
+        content.BeginAnimation(UIElement.OpacityProperty,
+            new DoubleAnimation(0, 1, duration) { EasingFunction = ease });
+        transform.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(8, 0, duration) { EasingFunction = ease });
+    }
+
+    private void SetTextExtractionPanelVisible(bool visible)
+    {
+        var panel = TextExtractionPanel;
+        if (panel is null)
+            return;
+
+        var generation = panel.Tag is int value ? value + 1 : 1;
+        panel.Tag = generation;
+
+        var transform = panel.RenderTransform as TranslateTransform;
+        if (transform is null)
+        {
+            transform = new TranslateTransform(34, 0);
+            panel.RenderTransform = transform;
+        }
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(220);
+
+        panel.BeginAnimation(UIElement.OpacityProperty, null);
+        transform.BeginAnimation(TranslateTransform.XProperty, null);
+
+        if (visible)
+        {
+            panel.Visibility = Visibility.Visible;
+            panel.Opacity = 0;
+            transform.X = 34;
+            panel.BeginAnimation(UIElement.OpacityProperty,
+                new DoubleAnimation(0, 1, duration) { EasingFunction = ease });
+            transform.BeginAnimation(TranslateTransform.XProperty,
+                new DoubleAnimation(34, 0, duration) { EasingFunction = ease });
+            return;
+        }
+
+        if (panel.Visibility != Visibility.Visible)
+            return;
+
+        var fade = new DoubleAnimation(panel.Opacity, 0, duration)
+        {
+            EasingFunction = ease
+        };
+        fade.Completed += (_, _) =>
+        {
+            if (panel.Tag is int current && current == generation)
+            {
+                panel.Visibility = Visibility.Collapsed;
+                panel.BeginAnimation(UIElement.OpacityProperty, null);
+                transform.BeginAnimation(TranslateTransform.XProperty, null);
+                panel.Opacity = 0;
+                transform.X = 34;
+            }
+        };
+
+        panel.BeginAnimation(UIElement.OpacityProperty, fade);
+        transform.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(transform.X, 34, duration) { EasingFunction = ease });
+    }
+
+    private void CloseToolOptions_Click(object sender, RoutedEventArgs e)
+    {
+        SetTool(EditorTool.Select);
+        e.Handled = true;
+    }
+
+    private void Organise_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is null || _isBusy || _isDisposed)
+            return;
+
+        var organiser = new PdfPageOrganizerWindow(FilePath)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        organiser.ShowDialog();
     }
 
     private void InitializePageBookmarks()

@@ -71,22 +71,20 @@ public partial class PdfDocumentView
             _textSelectionCanvas?.ReleaseMouseCapture();
             _textSelectionCanvas = null;
         }
-        _activeTool = tool;
 
-        var activeStyle = (Style)FindResource("ActiveIconButtonStyle");
-        var idleStyle = (Style)FindResource("IconButtonStyle");
+        _activeTool = tool;
+        var activeStyle = (Style)FindResource("CapsuleActiveToolButtonStyle");
+        var idleStyle = (Style)FindResource("CapsuleToolButtonStyle");
 
         SelectToolButton.Style = tool == EditorTool.Select ? activeStyle : idleStyle;
         HighlightToolButton.Style = tool == EditorTool.Highlight ? activeStyle : idleStyle;
         PenToolButton.Style = tool == EditorTool.Pen ? activeStyle : idleStyle;
         CoverToolButton.Style = tool == EditorTool.Cover ? activeStyle : idleStyle;
 
-        HighlightOptionsPanel.Visibility = tool == EditorTool.Highlight
-            ? Visibility.Visible : Visibility.Collapsed;
-        CoverOptionsPanel.Visibility = tool == EditorTool.Cover
-            ? Visibility.Visible : Visibility.Collapsed;
-        PenOptionsPanel.Visibility = tool == EditorTool.Pen
-            ? Visibility.Visible : Visibility.Collapsed;
+        AnimateToolInspector(HighlightOptionsPanel, tool == EditorTool.Highlight);
+        AnimateToolInspector(PenOptionsPanel, tool == EditorTool.Pen);
+        AnimateToolInspector(CoverOptionsPanel, tool == EditorTool.Cover);
+        AnimateToolInspectorContent(tool);
 
         foreach (var viewport in _realizedPageViewports.Values)
         {
@@ -137,14 +135,101 @@ public partial class PdfDocumentView
 
     private void HighlightMoreColors_Click(object sender, RoutedEventArgs e)
     {
-        var selected = ChooseColor(_highlightColor);
-        if (selected is null)
+        // Colour changes are made directly in the inline HSL inspector.
+        SetTool(EditorTool.Highlight);
+        HighlightColorSpectrum.Focus();
+    }
+
+
+    private void HighlightSpectrum_SelectedColorChanged(object? sender, SelectedColorChangedEventArgs e)
+    {
+        _highlightColor = e.NewColor;
+        if (HighlightColourValueText != null)
+            HighlightColourValueText.Text = ToHex(_highlightColor);
+        ReaderStatusText.Text = $"Highlight colour · {ToHex(_highlightColor)}";
+    }
+
+
+    private void PenSpectrum_SelectedColorChanged(object? sender, SelectedColorChangedEventArgs e)
+    {
+        _penColor = e.NewColor;
+        UpdateColourButtons();
+        ReaderStatusText.Text = $"Pen colour · {ToHex(_penColor)}";
+    }
+
+
+    private void CoverSpectrum_SelectedColorChanged(object? sender, SelectedColorChangedEventArgs e)
+    {
+        if (_isEditingCoverBorder)
+        {
+            _coverBorderColor = e.NewColor;
+            ReaderStatusText.Text = $"Cover border · {ToHex(_coverBorderColor)}";
+        }
+        else
+        {
+            _coverFillColor = e.NewColor;
+            ReaderStatusText.Text = $"Cover fill · {ToHex(_coverFillColor)}";
+        }
+
+        UpdateColourButtons();
+    }
+
+
+    private void CoverColorTarget_Checked(object sender, RoutedEventArgs e)
+    {
+        if (sender == CoverBorderTargetButton)
+            _isEditingCoverBorder = true;
+        else if (sender == CoverFillTargetButton)
+            _isEditingCoverBorder = false;
+
+        if (CoverColorSpectrum != null)
+            CoverColorSpectrum.SelectedColor = _isEditingCoverBorder ? _coverBorderColor : _coverFillColor;
+    }
+
+
+    private void CoverSpectrum_PickFromPageRequested(object sender, RoutedEventArgs e)
+    {
+        if (_isEditingCoverBorder)
+            SampleBorderColor_Click(sender, e);
+        else
+            SampleFillColor_Click(sender, e);
+    }
+
+
+    private void PenSpectrum_PickFromPageRequested(object sender, RoutedEventArgs e)
+    {
+        if (_renderedPage == null)
+        {
+            ReaderStatusText.Text = "Open a PDF page before sampling a colour.";
+            return;
+        }
+
+        _sampleTarget = SampleTarget.Pen;
+        AnnotationCanvas.Cursor = Cursors.Cross;
+        ReaderStatusText.Text = "Colour picker · Click any point on the visible PDF page to sample the pen colour.";
+    }
+
+
+    private void HighlightOpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (HighlightOpacitySlider == null)
             return;
 
-        _highlightColor = selected.Value;
-        HighlightColourValueText.Text = ToHex(_highlightColor);
-        SetTool(EditorTool.Highlight);
-        ReaderStatusText.Text = $"Custom highlight colour · {ToHex(_highlightColor)}";
+        _highlightOpacityPercent = Math.Clamp(HighlightOpacitySlider.Value, 5, 100);
+        if (HighlightOpacityText != null)
+            HighlightOpacityText.Text = $"{_highlightOpacityPercent:0}%";
+        ReaderStatusText.Text = $"Highlight opacity · {_highlightOpacityPercent:0}%";
+    }
+
+
+    private void UpdatePenWidthPreview()
+    {
+        if (PenWidthSlider == null || PenWidthPreviewDot == null)
+            return;
+
+        var size = Math.Clamp(PenWidthSlider.Value * 1.8, 3.5, 14);
+        PenWidthPreviewDot.Width = size;
+        PenWidthPreviewDot.Height = size;
     }
 
 
@@ -163,25 +248,17 @@ public partial class PdfDocumentView
 
     private void FillColor_Click(object sender, RoutedEventArgs e)
     {
-        var selected = ChooseColor(_coverFillColor);
-        if (selected is null)
-            return;
-
-        _coverFillColor = selected.Value;
-        UpdateColourButtons();
-        ReaderStatusText.Text = $"Cover fill · {ToHex(_coverFillColor)}";
+        CoverFillTargetButton.IsChecked = true;
+        _isEditingCoverBorder = false;
+        CoverColorSpectrum.SelectedColor = _coverFillColor;
     }
 
 
     private void BorderColor_Click(object sender, RoutedEventArgs e)
     {
-        var selected = ChooseColor(_coverBorderColor);
-        if (selected is null)
-            return;
-
-        _coverBorderColor = selected.Value;
-        UpdateColourButtons();
-        ReaderStatusText.Text = $"Cover border · {ToHex(_coverBorderColor)}";
+        CoverBorderTargetButton.IsChecked = true;
+        _isEditingCoverBorder = true;
+        CoverColorSpectrum.SelectedColor = _coverBorderColor;
     }
 
 
@@ -222,13 +299,8 @@ public partial class PdfDocumentView
 
     private void PenColor_Click(object sender, RoutedEventArgs e)
     {
-        var selected = ChooseColor(_penColor);
-        if (selected is null)
-            return;
-
-        _penColor = selected.Value;
-        PenColorButton.Content = CreateColourButtonContent(_penColor, "Pen");
-        ReaderStatusText.Text = $"Pen colour · {ToHex(_penColor)}";
+        PenColorSpectrum.SelectedColor = _penColor;
+        SetTool(EditorTool.Pen);
     }
 
 
@@ -236,17 +308,7 @@ public partial class PdfDocumentView
     {
         if (PenWidthText != null && PenWidthSlider != null)
             PenWidthText.Text = $"{PenWidthSlider.Value:0.0} pt";
-    }
-
-
-    private Color? ChooseColor(Color initialColor)
-    {
-        var dialog = new ColorPaletteWindow(initialColor)
-        {
-            Owner = Window.GetWindow(this)
-        };
-
-        return dialog.ShowDialog() == true ? dialog.SelectedColor : null;
+        UpdatePenWidthPreview();
     }
 
 
@@ -258,6 +320,17 @@ public partial class PdfDocumentView
         FillColorButton.Content = CreateColourButtonContent(_coverFillColor, "Fill");
         BorderColorButton.Content = CreateColourButtonContent(_coverBorderColor, "Border");
         PenColorButton.Content = CreateColourButtonContent(_penColor, "Pen");
+
+        if (HighlightColorSpectrum != null && HighlightColorSpectrum.SelectedColor != _highlightColor)
+            HighlightColorSpectrum.SelectedColor = _highlightColor;
+        if (PenColorSpectrum != null && PenColorSpectrum.SelectedColor != _penColor)
+            PenColorSpectrum.SelectedColor = _penColor;
+        if (CoverColorSpectrum != null)
+        {
+            var targetColor = _isEditingCoverBorder ? _coverBorderColor : _coverFillColor;
+            if (CoverColorSpectrum.SelectedColor != targetColor)
+                CoverColorSpectrum.SelectedColor = targetColor;
+        }
     }
 
 
@@ -326,7 +399,8 @@ public partial class PdfDocumentView
             _draftHighlight = new Rectangle
             {
                 Fill = new SolidColorBrush(Color.FromArgb(
-                    105, _highlightColor.R, _highlightColor.G, _highlightColor.B)),
+                    (byte)Math.Clamp((int)Math.Round(_highlightOpacityPercent * 255.0 / 100.0), 0, 255),
+                    _highlightColor.R, _highlightColor.G, _highlightColor.B)),
                 StrokeThickness = 0
             };
 
@@ -440,7 +514,8 @@ public partial class PdfDocumentView
                     bounds.Height * pointScale,
                     Array.Empty<PdfMarkupPoint>())
                 {
-                    FillArgb = ToArgb(_highlightColor, 105)
+                    FillArgb = ToArgb(_highlightColor,
+                        (byte)Math.Clamp((int)Math.Round(_highlightOpacityPercent * 255.0 / 100.0), 0, 255))
                 });
             }
         }
@@ -1418,6 +1493,11 @@ public partial class PdfDocumentView
         {
             _coverBorderColor = sampled;
             ReaderStatusText.Text = $"Sampled cover border · {ToHex(sampled)}";
+        }
+        else if (_sampleTarget == SampleTarget.Pen)
+        {
+            _penColor = sampled;
+            ReaderStatusText.Text = $"Sampled pen colour · {ToHex(sampled)}";
         }
 
         _sampleTarget = SampleTarget.None;

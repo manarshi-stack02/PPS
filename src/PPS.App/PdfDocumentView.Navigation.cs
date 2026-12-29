@@ -618,7 +618,8 @@ public partial class PdfDocumentView
     {
         _pageItems.Clear();
         _pageTopOffsets.Clear();
-        var top = 0.0;
+        // Reserve 64 DIPs above page one so the floating command capsule never obscures it.
+        var top = 64.0;
 
         foreach (var size in dimensions)
         {

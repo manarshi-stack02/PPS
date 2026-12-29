@@ -38,7 +38,7 @@ public partial class PdfDocumentView
         if (_session == null || _isDisposed)
             return;
 
-        TextExtractionPanel.Visibility = Visibility.Collapsed;
+        SetTextExtractionPanelVisible(false);
         SearchPanel.Visibility = Visibility.Visible;
         SearchTextBox.Focus();
         SearchTextBox.SelectAll();
@@ -314,7 +314,7 @@ public partial class PdfDocumentView
         }
 
         if (_restoreExtractionPanelAfterArea)
-            TextExtractionPanel.Visibility = Visibility.Visible;
+            SetTextExtractionPanelVisible(true);
 
         _restoreExtractionPanelAfterArea = false;
         ReaderStatusText.Text = "Area selection cancelled.";
@@ -731,7 +731,7 @@ public partial class PdfDocumentView
     private async void ExtractText_Click(object sender, RoutedEventArgs e)
     {
         var wasVisible = TextExtractionPanel.Visibility == Visibility.Visible;
-        TextExtractionPanel.Visibility = wasVisible ? Visibility.Collapsed : Visibility.Visible;
+        SetTextExtractionPanelVisible(!wasVisible);
 
         if (!wasVisible && _session != null)
         {
@@ -764,6 +764,27 @@ public partial class PdfDocumentView
         TextExtractionStatusText.Text = "Cancelling OCR operation...";
     }
 
+
+
+    private void ExtractionCurrentPage_Checked(object sender, RoutedEventArgs e)
+    {
+        if (ExtractionScopeComboBox != null && ExtractionScopeComboBox.SelectedIndex != 0)
+            ExtractionScopeComboBox.SelectedIndex = 0;
+    }
+
+    private void ExtractionAllPages_Checked(object sender, RoutedEventArgs e)
+    {
+        if (ExtractionScopeComboBox != null && ExtractionScopeComboBox.SelectedIndex != 1)
+            ExtractionScopeComboBox.SelectedIndex = 1;
+    }
+
+    private void ExtractionSelectArea_Click(object sender, RoutedEventArgs e)
+    {
+        if (ExtractionScopeComboBox.SelectedIndex != 2)
+            ExtractionScopeComboBox.SelectedIndex = 2;
+        else
+            BeginAreaSelection();
+    }
 
     private async void RunExtraction_Click(object sender, RoutedEventArgs e)
     {
