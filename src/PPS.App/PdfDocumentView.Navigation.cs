@@ -244,41 +244,60 @@ public partial class PdfDocumentView
     /// This runs before page viewports are realized, avoiding stale first-render
     /// bitmaps when the session's PDFium reader is reopened at the fitted zoom.
     /// </summary>
-    private async Task FitPageOnOpenAsync(PdfDocumentSession session, int pageNumber)
+    private async Task<double?> FitPageOnOpenAsync(PdfDocumentSession session, int pageNumber)
     {
         if (pageNumber < 1 || pageNumber > session.PageCount)
-            return;
+            return null;
 
-        var viewportWidth = PageScrollViewer.ViewportWidth;
-        var viewportHeight = PageScrollViewer.ViewportHeight;
+        // ActualWidth/ActualHeight are always WPF DIPs for the rendered control.
+        // ViewportWidth/ViewportHeight can be logical scroll units when the
+        // ScrollViewer delegates scrolling to a VirtualizingStackPanel.
+        await Dispatcher.InvokeAsync(
+            () =>
+            {
+                PageScrollViewer.Measure(new Size(
+                    Math.Max(1, PageScrollViewer.ActualWidth),
+                    Math.Max(1, PageScrollViewer.ActualHeight)));
+                PageScrollViewer.UpdateLayout();
+            },
+            DispatcherPriority.ApplicationIdle);
 
-        if (viewportWidth <= 0)
-            viewportWidth = PageScrollViewer.ActualWidth;
-        if (viewportHeight <= 0)
-            viewportHeight = PageScrollViewer.ActualHeight;
-        if (viewportWidth <= 0 || viewportHeight <= 0)
-            return;
+        var viewportWidth = PageScrollViewer.ActualWidth;
+        var viewportHeight = PageScrollViewer.ActualHeight;
+
+        if (viewportWidth <= 1 || viewportHeight <= 1)
+        {
+            ReaderStatusText.Text =
+                $"PDF opened · Page auto-fit unavailable (reader size {viewportWidth:0} × {viewportHeight:0} DIP).";
+            return null;
+        }
 
         var pageSize = await Task.Run(() => session.GetPageDimensions(pageNumber));
         var currentZoom = session.Zoom;
+
         var targetZoom = PdfPageZoomCalculator.CalculateFitPageZoom(
             currentZoom,
             pageSize.Width,
             pageSize.Height,
             viewportWidth,
-            viewportHeight);
+            viewportHeight,
+            padding: 52.0);
 
-        if (Math.Abs(targetZoom - currentZoom) < 0.001)
-            return;
+        if (!double.IsFinite(targetZoom) || targetZoom <= 0)
+            return null;
 
-        // Preserve a deliberately chosen zoom when it is already reasonably
-        // close to Fit Page. Correct very small (under 80% of fit) and oversized
-        // zoom values so large-format/custom pages do not open as tiny thumbnails.
-        var zoomRelativeToFit = currentZoom / targetZoom;
-        if (zoomRelativeToFit >= 0.80 && zoomRelativeToFit <= 1.0)
-            return;
+        if (Math.Abs(targetZoom - currentZoom) < 0.005)
+            return null;
 
+        // Always apply the actual page-fit value on first open. Do not preserve
+        // a very small saved zoom: that was the reason custom-size pages kept
+        // opening as thumbnails despite the available viewport.
         await Task.Run(() => session.SetZoom(targetZoom));
+
+        ReaderStatusText.Text =
+            $"Page fit applied · {targetZoom:P0} · reader {viewportWidth:0} × {viewportHeight:0} DIP · page at current zoom {pageSize.Width} × {pageSize.Height} DIP.";
+
+        return targetZoom;
     }
 
 
