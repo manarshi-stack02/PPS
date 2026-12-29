@@ -463,13 +463,14 @@ public partial class PdfDocumentView
 
         var sourceCanvas = sender as Canvas ?? SelectionCanvas;
         var point = e.GetPosition(sourceCanvas);
-        var handle = _selectedMarkupIndex >= 0
+        var cycleOverlaps = Keyboard.IsKeyDown(Key.LeftAlt) || Keyboard.IsKeyDown(Key.RightAlt);
+        var handle = !cycleOverlaps && _selectedMarkupIndex >= 0
             ? GetSelectionHandle(point, GetSelectedBoundsPixels())
             : ResizeHandle.None;
 
         var targetIndex = handle != ResizeHandle.None
             ? _selectedMarkupIndex
-            : FindMarkupAt(point);
+            : FindMarkupAt(point, cycleOverlaps);
 
         if (targetIndex < 0)
         {
@@ -507,6 +508,10 @@ public partial class PdfDocumentView
             return;
         }
 
+        if (_selectedMarkupIndex != targetIndex &&
+            _selectedMarkupColorPopup?.IsOpen == true)
+            _selectedMarkupColorPopup.IsOpen = false;
+
         _selectedMarkupIndex = targetIndex;
         _selectionOriginalMarkup = CloneMarkup(_markups[targetIndex]);
         _selectionSnapshot = CloneMarkups();
@@ -523,7 +528,7 @@ public partial class PdfDocumentView
 
         ReaderStatusText.Text = _selectionDragMode == SelectionDragMode.Resize
             ? "Reshape layer · Drag a selection handle"
-            : "Selected layer · Drag to move, or drag a handle to reshape";
+            : "Selected layer · Drag to move/reshape · Alt+click to cycle overlapping marks";
 
         e.Handled = true;
     }
