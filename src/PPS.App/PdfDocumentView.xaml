@@ -106,8 +106,7 @@
                                    Minimum="{TemplateBinding Minimum}"
                                    Maximum="{TemplateBinding Maximum}"
                                    Value="{TemplateBinding Value}"
-                                   ViewportSize="{TemplateBinding ViewportSize}"
-                                   >
+                                   ViewportSize="{TemplateBinding ViewportSize}">
                                 <Track.DecreaseRepeatButton>
                                     <RepeatButton x:Name="ScrollPageBack"
                                                   Command="{x:Static ScrollBar.PageUpCommand}"
