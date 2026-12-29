@@ -486,8 +486,7 @@
                 <controls:HslColorSpectrumControl x:Name="HighlightColorSpectrum"
                                                   MinWidth="0"
                                                   ShowEyedropper="False"
-                                                  SelectedColor="#FFFF35"
-                                                  SelectedColorChanged="HighlightSpectrum_SelectedColorChanged"/>
+                                                  SelectedColor="#FFFF35"/>
                 <TextBlock x:Name="HighlightColourValueText" Text="#FFFF35"
                            Margin="2,7,0,5" FontSize="10"
                            FontFamily="Consolas" Foreground="{DynamicResource TextSecondaryBrush}"/>
@@ -529,8 +528,7 @@
                                                   MinWidth="0"
                                                   ShowEyedropper="True"
                                                   SelectedColor="#DC192D"
-                                                  PickFromPageRequested="PenSpectrum_PickFromPageRequested"
-                                                  SelectedColorChanged="PenSpectrum_SelectedColorChanged"/>
+                                                  PickFromPageRequested="PenSpectrum_PickFromPageRequested"/>
                 <TextBlock Text="STROKE WIDTH" Margin="2,10,0,3"
                            FontSize="9" FontWeight="Bold"
                            Foreground="{DynamicResource TextSecondaryBrush}"/>
@@ -604,8 +602,7 @@
                                                   MinWidth="0"
                                                   ShowEyedropper="True"
                                                   SelectedColor="#FFFFFFFF"
-                                                  PickFromPageRequested="CoverSpectrum_PickFromPageRequested"
-                                                  SelectedColorChanged="CoverSpectrum_SelectedColorChanged"/>
+                                                  PickFromPageRequested="CoverSpectrum_PickFromPageRequested"/>
                 <TextBlock Text="BORDER WIDTH" FontSize="9" FontWeight="Bold"
                            Foreground="{DynamicResource TextSecondaryBrush}" Margin="2,9,0,3"/>
                 <Grid>
