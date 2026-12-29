@@ -231,8 +231,6 @@ public partial class PdfDocumentView
             ? Visibility.Visible : Visibility.Collapsed;
         SelectionActionsDivider.Visibility = hasSelectedMarkup
             ? Visibility.Visible : Visibility.Collapsed;
-        SelectedMarkupDeleteButton.IsEnabled = hasSelectedMarkup;
-
         if (!hasSelectedMarkup)
         {
             if (_selectedMarkupColorPopup?.IsOpen == true)
