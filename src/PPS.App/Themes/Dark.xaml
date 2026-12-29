@@ -441,6 +441,10 @@
     </Style>
 
     <!-- Frosted Compact semantic tokens -->
+    <RadialGradientBrush x:Key="HeroAmbientGlowBrush" Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.72" RadiusY="0.82">
+        <GradientStop Color="#40D12534" Offset="0"/>
+        <GradientStop Color="#00F25C43" Offset="1"/>
+    </RadialGradientBrush>
     <SolidColorBrush x:Key="WindowBgBrush" Color="#0D1524"/>
     <SolidColorBrush x:Key="TitleBarBgBrush" Color="#111D30"/>
     <SolidColorBrush x:Key="TitleBarBorderBrush" Color="#23334B"/>

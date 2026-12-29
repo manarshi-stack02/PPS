@@ -758,8 +758,8 @@
                                             </StackPanel>
                                             <Grid Grid.Column="1" VerticalAlignment="Stretch">
                                                 <Ellipse Width="190" Height="150"
-                                                         Fill="{DynamicResource AccentSoftTintBrush}"
-                                                         Opacity="0.58"
+                                                         Fill="{DynamicResource HeroAmbientGlowBrush}"
+                                                         Opacity="1"
                                                          HorizontalAlignment="Center"
                                                          VerticalAlignment="Center"
                                                          IsHitTestVisible="False"/>
