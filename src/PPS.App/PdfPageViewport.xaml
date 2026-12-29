@@ -23,8 +23,11 @@
               HorizontalAlignment="Center"
               VerticalAlignment="Center"
               RenderTransformOrigin="0.5,0.5">
+            <!-- The raster may be rendered above 96 DPI on high-DPI monitors.
+                 Uniform scales its 96-DPI bitmap into the page's logical DIP bounds
+                 instead of drawing at natural pixel size and clipping the page. -->
             <Image x:Name="PageImage"
-                   Stretch="None"
+                   Stretch="Uniform"
                    HorizontalAlignment="Left"
                    VerticalAlignment="Top"/>
             <Canvas x:Name="SearchHighlightCanvas"
