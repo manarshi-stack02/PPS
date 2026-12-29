@@ -1072,7 +1072,7 @@ public partial class PdfDocumentView
             return false;
 
         var inside = false;
-        for (var i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+        for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
         {
             var current = polygon[i];
             var previous = polygon[j];
