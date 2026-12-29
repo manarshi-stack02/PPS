@@ -14,7 +14,7 @@
                   Stretch="None">
         <DrawingBrush.Drawing>
             <DrawingGroup>
-                <GeometryDrawing Brush="#0F1B2F" Geometry="M0,0 H64 V64 H0 Z"/>
+                <GeometryDrawing Brush="#0D1524" Geometry="M0,0 H64 V64 H0 Z"/>
                 <GeometryDrawing>
                     <GeometryDrawing.Pen>
                         <Pen Brush="#16243D" Thickness="0.65"/>
@@ -32,17 +32,17 @@
     </DrawingBrush>
 
     <!-- Theme tokens: Dark Mode -->
-    <SolidColorBrush x:Key="SidebarBrush" Color="#0A1220"/>
+    <SolidColorBrush x:Key="SidebarBrush" Color="#0F1B2F"/>
     <SolidColorBrush x:Key="SidebarDividerBrush" Color="#233554"/>
-    <SolidColorBrush x:Key="SurfaceBrush" Color="#16243D"/>
-    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#1A2B47"/>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#152236"/>
+    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#1B2B43"/>
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#94A3B8"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#9FB0C7"/>
     <SolidColorBrush x:Key="SectionHeaderBrush" Color="#8E9BB0"/>
     <SolidColorBrush x:Key="NavigationForegroundBrush" Color="#CBD5E1"/>
     <SolidColorBrush x:Key="NavigationHoverBrush" Color="#1A2B47"/>
     <SolidColorBrush x:Key="NavigationActiveBrush" Color="#D12534"/>
-    <SolidColorBrush x:Key="BorderBrush" Color="#233554"/>
+    <SolidColorBrush x:Key="BorderBrush" Color="#23334B"/>
     <SolidColorBrush x:Key="CardHoverBorderBrush" Color="#F25C43"/>
     <DropShadowEffect x:Key="PdfPageShadowEffect" Color="#000000" BlurRadius="12" ShadowDepth="2" Opacity="0.16"/>
 
@@ -438,5 +438,248 @@
                 </Border>
             </ControlTemplate></Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- Frosted Compact semantic tokens -->
+    <SolidColorBrush x:Key="WindowBgBrush" Color="#0D1524"/>
+    <SolidColorBrush x:Key="TitleBarBgBrush" Color="#111D30"/>
+    <SolidColorBrush x:Key="TitleBarBorderBrush" Color="#23334B"/>
+    <SolidColorBrush x:Key="TitleBarControlHoverBrush" Color="#22334B"/>
+    <SolidColorBrush x:Key="TitleBarCloseHoverBrush" Color="#C42A37"/>
+    <SolidColorBrush x:Key="SidebarBgBrush" Color="#0F1B2F"/>
+    <SolidColorBrush x:Key="SidebarLogoSurfaceBrush" Color="#16243D"/>
+    <SolidColorBrush x:Key="SidebarLogoBorderBrush" Color="#334155"/>
+    <SolidColorBrush x:Key="SidebarIconBrush" Color="#CBD5E1"/>
+    <SolidColorBrush x:Key="SidebarDropZoneBackgroundBrush" Color="#17263C"/>
+    <SolidColorBrush x:Key="CardSurfaceBrush" Color="#152236"/>
+    <SolidColorBrush x:Key="CardHoverBrush" Color="#1B2B43"/>
+    <SolidColorBrush x:Key="CardBorderBrush" Color="#23334B"/>
+    <SolidColorBrush x:Key="DropZoneBgBrush" Color="#12213A"/>
+    <SolidColorBrush x:Key="DropZoneBorderBrush" Color="#42536D"/>
+    <SolidColorBrush x:Key="DropZoneHoverBrush" Color="#202D45"/>
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#71829B"/>
+    <SolidColorBrush x:Key="AccentSoftTintBrush" Color="#33D12534"/>
+    <SolidColorBrush x:Key="KeycapBgBrush" Color="#22334B"/>
+    <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#52647E"/>
+    <SolidColorBrush x:Key="WhiteBrush" Color="#FFFFFF"/>
+    <DropShadowEffect x:Key="HomeCardShadowEffect" Color="#000000"
+                      BlurRadius="22" ShadowDepth="5" Opacity="0.24"/>
+
+    <Style x:Key="TitleBarHomeTabStyle" TargetType="{x:Type Button}">
+        <Setter Property="Height" Value="30"/>
+        <Setter Property="MinWidth" Value="78"/>
+        <Setter Property="Padding" Value="11,0"/>
+        <Setter Property="Background" Value="#152236"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        <Setter Property="BorderBrush" Value="#23334B"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="HomeTabChrome" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Margin="{TemplateBinding Padding}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="HomeTabChrome" Property="Background" Value="{DynamicResource CardHoverBrush}"/>
+                            <Setter TargetName="HomeTabChrome" Property="BorderBrush" Value="{DynamicResource AccentSoftTintBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="HomeTabChrome" Property="Opacity" Value="0.82"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="TitleBarButtonStyle" TargetType="{x:Type Button}">
+        <Setter Property="Width" Value="38"/>
+        <Setter Property="Height" Value="34"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="CaptionChrome" Background="{TemplateBinding Background}" CornerRadius="5">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="CaptionChrome" Property="Background" Value="{DynamicResource TitleBarControlHoverBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="CaptionChrome" Property="Opacity" Value="0.72"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="WindowCaptionButtonStyle" TargetType="{x:Type Button}"
+           BasedOn="{StaticResource TitleBarButtonStyle}">
+        <Setter Property="Width" Value="46"/>
+        <Setter Property="Height" Value="38"/>
+    </Style>
+
+    <Style x:Key="WindowCaptionCloseButtonStyle" TargetType="{x:Type Button}"
+           BasedOn="{StaticResource WindowCaptionButtonStyle}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="CaptionChrome" Background="Transparent" CornerRadius="0">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="CaptionChrome" Property="Background" Value="{DynamicResource TitleBarCloseHoverBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource WhiteBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="CaptionChrome" Property="Opacity" Value="0.78"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="WorkspaceActionCardButtonStyle" TargetType="{x:Type Button}">
+        <Setter Property="Background" Value="{DynamicResource CardSurfaceBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="15"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="WorkspaceCardChrome"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="14"
+                            Effect="{DynamicResource HomeCardShadowEffect}">
+                        <ContentPresenter Margin="{TemplateBinding Padding}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="WorkspaceCardChrome" Property="Background" Value="{DynamicResource CardHoverBrush}"/>
+                            <Setter TargetName="WorkspaceCardChrome" Property="BorderBrush" Value="{DynamicResource AccentSoftTintBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="WorkspaceCardChrome" Property="Opacity" Value="0.84"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="WorkspaceCardChrome" Property="Opacity" Value="0.48"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="HomeHeroOpenButtonStyle" TargetType="{x:Type Button}"
+           BasedOn="{StaticResource PrimaryButtonStyle}">
+        <Setter Property="Padding" Value="20,10"/>
+        <Setter Property="MinWidth" Value="112"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+
+    <Style x:Key="HomeDropZoneButtonStyle" TargetType="{x:Type Button}">
+        <Setter Property="Background" Value="{DynamicResource DropZoneBgBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource DropZoneBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="14"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="DropZoneChrome" Background="{TemplateBinding Background}" CornerRadius="14">
+                        <Grid>
+                            <Rectangle Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1"
+                                       StrokeDashArray="4,3" RadiusX="13" RadiusY="13"
+                                       Fill="Transparent" IsHitTestVisible="False"/>
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="DropZoneChrome" Property="Background" Value="{DynamicResource DropZoneHoverBrush}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="DropZoneChrome" Property="Opacity" Value="0.82"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="RecentViewToggleButtonStyle" TargetType="{x:Type Button}">
+        <Setter Property="Padding" Value="10,5"/>
+        <Setter Property="MinWidth" Value="48"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="FontSize" Value="10.5"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="ViewToggleChrome" Background="{TemplateBinding Background}" CornerRadius="6">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Margin="{TemplateBinding Padding}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="ViewToggleChrome" Property="Background" Value="{DynamicResource CardHoverBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="RecentViewToggleActiveButtonStyle" TargetType="{x:Type Button}"
+           BasedOn="{StaticResource RecentViewToggleButtonStyle}">
+        <Setter Property="Background" Value="{DynamicResource AccentSoftTintBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+
+    <Style TargetType="{x:Type ScrollBar}">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Width" Value="8"/>
+        <Setter Property="Height" Value="8"/>
     </Style>
 </ResourceDictionary>

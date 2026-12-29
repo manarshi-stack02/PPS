@@ -164,8 +164,8 @@ public static class ThemeManager
 
         var startupBackground = new System.Windows.Media.SolidColorBrush(
             isDark
-                ? System.Windows.Media.Color.FromRgb(15, 27, 47)
-                : System.Windows.Media.Color.FromRgb(248, 250, 252));
+                ? System.Windows.Media.Color.FromRgb(13, 21, 36)
+                : System.Windows.Media.Color.FromRgb(244, 246, 250));
         startupBackground.Freeze();
         app.Resources["StartupWindowBackgroundBrush"] = startupBackground;
 
