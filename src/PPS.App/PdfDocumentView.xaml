@@ -92,6 +92,95 @@
             <Setter Property="FontSize" Value="10"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
+
+        <Style x:Key="ViewerThinScrollBarStyle" TargetType="{x:Type ScrollBar}">
+            <Setter Property="Width" Value="7"/>
+            <Setter Property="Height" Value="Auto"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ScrollBar}">
+                        <Grid Background="Transparent">
+                            <Track x:Name="PART_Track"
+                                   Orientation="{TemplateBinding Orientation}"
+                                   Minimum="{TemplateBinding Minimum}"
+                                   Maximum="{TemplateBinding Maximum}"
+                                   Value="{TemplateBinding Value}"
+                                   ViewportSize="{TemplateBinding ViewportSize}"
+                                   IsDirectionReversed="{TemplateBinding IsDirectionReversed}">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton x:Name="ScrollPageBack"
+                                                  Command="{x:Static ScrollBar.PageUpCommand}"
+                                                  Focusable="False" IsTabStop="False"
+                                                  Opacity="0" Background="Transparent"
+                                                  BorderThickness="0">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                                <Border Background="Transparent"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="{x:Type Thumb}">
+                                                <Border x:Name="ScrollThumbChrome"
+                                                        Margin="1"
+                                                        CornerRadius="3.5"
+                                                        Background="{DynamicResource ScrollBarThumbBrush}"
+                                                        Opacity="0.72"/>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ScrollThumbChrome" Property="Opacity" Value="1"/>
+                                                        <Setter TargetName="ScrollThumbChrome" Property="Background" Value="{DynamicResource AccentCoralBrush}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsDragging" Value="True">
+                                                        <Setter TargetName="ScrollThumbChrome" Property="Opacity" Value="1"/>
+                                                        <Setter TargetName="ScrollThumbChrome" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton x:Name="ScrollPageForward"
+                                                  Command="{x:Static ScrollBar.PageDownCommand}"
+                                                  Focusable="False" IsTabStop="False"
+                                                  Opacity="0" Background="Transparent"
+                                                  BorderThickness="0">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                                <Border Background="Transparent"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Orientation" Value="Horizontal">
+                                <Setter Property="Width" Value="Auto"/>
+                                <Setter Property="Height" Value="7"/>
+                                <Setter TargetName="ScrollPageBack" Property="Command" Value="{x:Static ScrollBar.PageLeftCommand}"/>
+                                <Setter TargetName="ScrollPageForward" Property="Command" Value="{x:Static ScrollBar.PageRightCommand}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.35"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Width" Value="Auto"/>
+                    <Setter Property="Height" Value="7"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
     </UserControl.Resources>
 
     <Grid x:Name="ReaderRootGrid" Background="{DynamicResource ViewerCanvasBgBrush}">
@@ -689,7 +778,12 @@
                          BorderThickness="1"
                          SelectionBrush="{DynamicResource SelectionBrush}"
                          CaretBrush="{DynamicResource AccentHoverBrush}"
-                         SpellCheck.IsEnabled="False"/>
+                         SpellCheck.IsEnabled="False">
+                    <TextBox.Resources>
+                        <Style TargetType="{x:Type ScrollBar}"
+                               BasedOn="{StaticResource ViewerThinScrollBarStyle}"/>
+                    </TextBox.Resources>
+                </TextBox>
 
                 <StackPanel Grid.Row="4" Margin="0,10,0,0">
                     <Button x:Name="CopyExtractedTextButton" Content="Copy Text"
