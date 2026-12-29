@@ -284,7 +284,8 @@ public partial class PdfDocumentView
             pageSize.Height,
             viewportWidth,
             viewportHeight,
-            padding: 52.0);
+            // Account for the additional 64-DIP page-top clearance below the capsule.
+            padding: 116.0);
 
         if (!double.IsFinite(targetZoom) || targetZoom <= 0)
             return null;
@@ -335,7 +336,8 @@ public partial class PdfDocumentView
                 dimensions.Width,
                 dimensions.Height,
                 viewportWidth,
-                viewportHeight)
+                viewportHeight,
+                padding: 100.0)
             : PdfPageZoomCalculator.CalculateFitWidthZoom(
                 session.Zoom,
                 dimensions.Width,
