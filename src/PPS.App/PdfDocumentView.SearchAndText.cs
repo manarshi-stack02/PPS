@@ -819,8 +819,8 @@ public partial class PdfDocumentView
             return;
         }
 
-        // Scope selection is a setup choice. The user starts extraction explicitly
-        // with the Extract button; Select Area begins its separate drag workflow.
+        // Changing Current Page / All Pages configures the scope only.
+        // Extraction begins when the user presses Extract.
         if (ExtractionScopeComboBox.SelectedIndex == 2)
             BeginAreaSelection();
     }
