@@ -289,7 +289,7 @@ public partial class PdfDocumentView
             return null;
 
         if (Math.Abs(targetZoom - currentZoom) < 0.005)
-            return null;
+            return targetZoom;
 
         // Always apply the actual page-fit value on first open. Do not preserve
         // a very small saved zoom: that was the reason custom-size pages kept
