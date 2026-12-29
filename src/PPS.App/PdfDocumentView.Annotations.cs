@@ -1426,19 +1426,6 @@ public partial class PdfDocumentView
         DeleteSelectedMarkup();
 
 
-    private void PdfDocumentView_PreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key is not (Key.Delete or Key.Back) ||
-            Keyboard.FocusedElement is TextBoxBase or PasswordBox ||
-            _activeTool != EditorTool.Select ||
-            !HasSelectedMarkupOnPage(_currentPage))
-            return;
-
-        DeleteSelectedMarkup();
-        e.Handled = true;
-    }
-
-
     private void AddMarkup(PdfMarkup markup)
     {
         PushUndoSnapshot();
