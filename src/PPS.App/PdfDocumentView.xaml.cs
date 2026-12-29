@@ -213,7 +213,6 @@ public partial class PdfDocumentView : UserControl, IDisposable
         FilePath = Path.GetFullPath(filePath);
         PdfPagesItemsControl.ItemsSource = _pageItems;
         Loaded += PdfDocumentView_Loaded;
-        PreviewKeyDown += PdfDocumentView_PreviewKeyDown;
 
         InitializeFloatingToolOptions();
         InitializePageBookmarks();
