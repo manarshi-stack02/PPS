@@ -19,6 +19,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using Path = System.IO.Path;
 using PPS.PdfEngine;
+using PPS.App.Controls;
 using PPS.App.Services;
 using PPS.App.Themes;
 using System.Printing;
@@ -62,6 +63,13 @@ public partial class PdfDocumentView : UserControl, IDisposable
         Bottom,
         BottomLeft,
         Left
+    }
+
+    private enum SelectedMarkupColorTarget
+    {
+        Primary,
+        CoverFill,
+        CoverBorder
     }
 
     private readonly record struct MarkupBounds(double Left, double Top, double Right, double Bottom)
@@ -145,6 +153,12 @@ public partial class PdfDocumentView : UserControl, IDisposable
     private PdfMarkup? _selectionOriginalMarkup;
     private List<PdfMarkup>? _selectionSnapshot;
 
+    private Popup? _selectedMarkupColorPopup;
+    private HslColorSpectrumControl? _selectedMarkupColorSpectrum;
+    private SelectedMarkupColorTarget _selectedMarkupColorTarget = SelectedMarkupColorTarget.Primary;
+    private bool _isSyncingSelectedMarkupColorPicker;
+    private bool _selectionColorUndoRecorded;
+
     // Continuous reader state: virtualized page controls plus a bounded bitmap cache.
     private const int MaximumCachedPageBitmaps = 7;
     private readonly ObservableCollection<PdfPageItem> _pageItems = [];
@@ -194,6 +208,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
     public PdfDocumentView(string filePath)
     {
         InitializeComponent();
+        InitializeSelectedMarkupColorPopup();
 
         FilePath = Path.GetFullPath(filePath);
         PdfPagesItemsControl.ItemsSource = _pageItems;
