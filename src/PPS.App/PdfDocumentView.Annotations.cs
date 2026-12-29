@@ -180,6 +180,202 @@ public partial class PdfDocumentView
     }
 
 
+    private void InitializeSelectedMarkupColorPopup()
+    {
+        var spectrum = new HslColorSpectrumControl
+        {
+            Width = 248,
+            ShowEyedropper = false,
+            PresetColors = new[]
+            {
+                Color.FromRgb(255, 245, 72),
+                Color.FromRgb(105, 220, 112),
+                Color.FromRgb(255, 164, 64),
+                Color.FromRgb(255, 105, 173),
+                Color.FromRgb(86, 160, 255),
+                Color.FromRgb(181, 132, 255)
+            }
+        };
+        spectrum.SelectedColorChanged += SelectedMarkupColorPicker_SelectedColorChanged;
+
+        var chrome = new Border
+        {
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(16),
+            BorderThickness = new Thickness(1),
+            Child = spectrum
+        };
+        chrome.SetResourceReference(Border.BackgroundProperty, "FloatingGlassBgBrush");
+        chrome.SetResourceReference(Border.BorderBrushProperty, "FloatingGlassBorderBrush");
+        chrome.SetResourceReference(Border.EffectProperty, "PdfPageShadowEffect");
+
+        _selectedMarkupColorSpectrum = spectrum;
+        _selectedMarkupColorPopup = new Popup
+        {
+            Placement = PlacementMode.Bottom,
+            AllowsTransparency = true,
+            StaysOpen = false,
+            PopupAnimation = PopupAnimation.Fade,
+            Child = chrome
+        };
+        _selectedMarkupColorPopup.Closed += (_, _) => _selectionColorUndoRecorded = false;
+    }
+
+
+    private void UpdateSelectionActionBar(bool hasSelectedMarkup)
+    {
+        if (SelectionActionsPanel == null)
+            return;
+
+        SelectionActionsPanel.Visibility = hasSelectedMarkup
+            ? Visibility.Visible : Visibility.Collapsed;
+        SelectionActionsDivider.Visibility = hasSelectedMarkup
+            ? Visibility.Visible : Visibility.Collapsed;
+        SelectedMarkupDeleteButton.IsEnabled = hasSelectedMarkup;
+
+        if (!hasSelectedMarkup)
+        {
+            if (_selectedMarkupColorPopup?.IsOpen == true)
+                _selectedMarkupColorPopup.IsOpen = false;
+            return;
+        }
+
+        var markup = _markups[_selectedMarkupIndex];
+        var isCover = markup.Kind is PdfMarkupKind.Cover or PdfMarkupKind.CoverPen;
+        var primaryColor = markup.Kind == PdfMarkupKind.Pen
+            ? FromArgb(markup.BorderArgb)
+            : FromArgb(markup.FillArgb);
+
+        SelectedMarkupColorText.Text = isCover ? "Fill" : "Colour";
+        SelectedMarkupColorSwatch.Fill = new SolidColorBrush(primaryColor);
+        SelectedMarkupBorderColorButton.Visibility = isCover
+            ? Visibility.Visible : Visibility.Collapsed;
+        SelectedMarkupBorderColorButton.IsEnabled = isCover;
+        SelectedMarkupBorderColorSwatch.Fill = new SolidColorBrush(FromArgb(markup.BorderArgb));
+    }
+
+
+    private void SelectedMarkupColor_Click(object sender, RoutedEventArgs e)
+    {
+        if (!HasSelectedMarkupOnPage(_currentPage))
+            return;
+
+        var markup = _markups[_selectedMarkupIndex];
+        var target = markup.Kind is PdfMarkupKind.Cover or PdfMarkupKind.CoverPen
+            ? SelectedMarkupColorTarget.CoverFill
+            : SelectedMarkupColorTarget.Primary;
+        OpenSelectedMarkupColorPicker(sender as FrameworkElement, target);
+    }
+
+
+    private void SelectedMarkupBorderColor_Click(object sender, RoutedEventArgs e)
+    {
+        if (!HasSelectedMarkupOnPage(_currentPage))
+            return;
+
+        OpenSelectedMarkupColorPicker(
+            sender as FrameworkElement,
+            SelectedMarkupColorTarget.CoverBorder);
+    }
+
+
+    private void OpenSelectedMarkupColorPicker(
+        FrameworkElement? anchor,
+        SelectedMarkupColorTarget target)
+    {
+        if (anchor == null || _selectedMarkupColorPopup == null ||
+            _selectedMarkupColorSpectrum == null ||
+            !HasSelectedMarkupOnPage(_currentPage))
+            return;
+
+        var markup = _markups[_selectedMarkupIndex];
+        var color = target switch
+        {
+            SelectedMarkupColorTarget.CoverBorder => FromArgb(markup.BorderArgb),
+            SelectedMarkupColorTarget.Primary when markup.Kind == PdfMarkupKind.Pen =>
+                FromArgb(markup.BorderArgb),
+            _ => FromArgb(markup.FillArgb)
+        };
+
+        _selectedMarkupColorTarget = target;
+        _selectionColorUndoRecorded = false;
+        _isSyncingSelectedMarkupColorPicker = true;
+        _selectedMarkupColorSpectrum.SelectedColor = color;
+        _isSyncingSelectedMarkupColorPicker = false;
+
+        _selectedMarkupColorPopup.PlacementTarget = anchor;
+        _selectedMarkupColorPopup.HorizontalOffset = 0;
+        _selectedMarkupColorPopup.VerticalOffset = 5;
+        _selectedMarkupColorPopup.IsOpen = true;
+    }
+
+
+    private void SelectedMarkupColorPicker_SelectedColorChanged(
+        object? sender,
+        SelectedColorChangedEventArgs e)
+    {
+        if (_isSyncingSelectedMarkupColorPicker ||
+            !HasSelectedMarkupOnPage(_currentPage))
+            return;
+
+        var index = _selectedMarkupIndex;
+        var original = _markups[index];
+        var updated = _selectedMarkupColorTarget switch
+        {
+            SelectedMarkupColorTarget.CoverBorder =>
+                original with { BorderArgb = ToArgb(e.NewColor) },
+            SelectedMarkupColorTarget.CoverFill =>
+                original with { FillArgb = ToArgb(e.NewColor) },
+            SelectedMarkupColorTarget.Primary when original.Kind == PdfMarkupKind.Highlight =>
+                original with { FillArgb = ToArgb(e.NewColor, (byte)(original.FillArgb >> 24)) },
+            SelectedMarkupColorTarget.Primary when original.Kind == PdfMarkupKind.Pen =>
+                original with { BorderArgb = ToArgb(e.NewColor) },
+            _ => original with { FillArgb = ToArgb(e.NewColor) }
+        };
+
+        if (MarkupEquals(original, updated))
+            return;
+
+        if (!_selectionColorUndoRecorded)
+        {
+            _markupHistory.RecordBeforeChange(CloneMarkups());
+            _selectionColorUndoRecorded = true;
+        }
+
+        _markups[index] = updated;
+
+        switch (_selectedMarkupColorTarget)
+        {
+            case SelectedMarkupColorTarget.Primary when original.Kind == PdfMarkupKind.Highlight:
+                _highlightColor = e.NewColor;
+                if (HighlightColorSpectrum != null)
+                    HighlightColorSpectrum.SelectedColor = e.NewColor;
+                break;
+            case SelectedMarkupColorTarget.Primary when original.Kind == PdfMarkupKind.Pen:
+                _penColor = e.NewColor;
+                if (PenColorSpectrum != null)
+                    PenColorSpectrum.SelectedColor = e.NewColor;
+                break;
+            case SelectedMarkupColorTarget.CoverBorder:
+                _isEditingCoverBorder = true;
+                _coverBorderColor = e.NewColor;
+                if (CoverColorSpectrum != null)
+                    CoverColorSpectrum.SelectedColor = e.NewColor;
+                break;
+            default:
+                _isEditingCoverBorder = false;
+                _coverFillColor = e.NewColor;
+                if (CoverColorSpectrum != null)
+                    CoverColorSpectrum.SelectedColor = e.NewColor;
+                break;
+        }
+
+        DrawMarkupsForCurrentPage();
+        UpdateColourButtons();
+        MarkDocumentDirty();
+    }
+
+
     private void CoverColorTarget_Checked(object sender, RoutedEventArgs e)
     {
         if (sender == CoverBorderTargetButton)
