@@ -810,20 +810,19 @@ public partial class PdfDocumentView
     }
 
 
-    private async void ExtractionScope_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ExtractionScope_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (TextExtractionPanel.Visibility != Visibility.Visible ||
             !IsLoaded ||
             _session == null)
-            return;
-
-        if (ExtractionScopeComboBox.SelectedIndex == 2)
         {
-            BeginAreaSelection();
             return;
         }
 
-        await RunTextExtractionAsync(forceOcr: false);
+        // Scope selection is a setup choice. The user starts extraction explicitly
+        // with the Extract button; Select Area begins its separate drag workflow.
+        if (ExtractionScopeComboBox.SelectedIndex == 2)
+            BeginAreaSelection();
     }
 
 
@@ -951,6 +950,8 @@ public partial class PdfDocumentView
         MakeSearchablePdfButton.IsEnabled = enabled;
         TextExtractionTextBox.IsEnabled = true;
         ExtractionScopeComboBox.IsEnabled = enabled;
+        ExtractionCurrentPageRadioButton.IsEnabled = enabled;
+        ExtractionAllPagesRadioButton.IsEnabled = enabled;
         CancelExtractionButton.IsEnabled = !enabled;
     }
 
