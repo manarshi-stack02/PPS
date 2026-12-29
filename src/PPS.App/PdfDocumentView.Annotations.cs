@@ -118,6 +118,7 @@ public partial class PdfDocumentView
         };
 
         DrawSelectionHandles();
+        UpdateActionButtons();
     }
 
 
