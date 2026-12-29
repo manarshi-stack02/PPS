@@ -404,6 +404,8 @@ public partial class PdfDocumentView : UserControl, IDisposable
         _activeRenderDpi = GetEffectiveRenderDpi();
         SetBusy(true, "Opening PDF and preparing continuous pages...");
 
+        double? initialFitZoom = null;
+
         try
         {
             _session = await Task.Run(() =>
@@ -479,7 +481,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
                 PdfPagesItemsControl.UpdateLayout();
             }, DispatcherPriority.ApplicationIdle);
 
-            await FitPageOnOpenAsync(session, _currentPage);
+            initialFitZoom = await FitPageOnOpenAsync(session, _currentPage);
 
             if (Math.Abs(session.Zoom - zoomBeforeInitialFit) >= 0.001)
             {
@@ -504,6 +506,10 @@ public partial class PdfDocumentView : UserControl, IDisposable
             InitialLoadingOverlay.Visibility = Visibility.Collapsed;
             UpdateCurrentPageToolbar();
             SetBusy(false, "PDF opened · Continuous scroll · Offline");
+            if (initialFitZoom.HasValue)
+            {
+                ReaderStatusText.Text = $"PDF opened · Fit Page {initialFitZoom.Value:P0}";
+            }
             DocumentReady?.Invoke(this, EventArgs.Empty);
         }
         catch (OperationCanceledException)
