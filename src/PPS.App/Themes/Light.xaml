@@ -695,4 +695,145 @@
             </Trigger>
         </Style.Triggers>
     </Style>
+
+    <!-- Viewer floating glass surfaces: solid translucent brushes, no large live BlurEffect. -->
+    <SolidColorBrush x:Key="ViewerCanvasBgBrush" Color="#EEF2F7"/>
+    <SolidColorBrush x:Key="FloatingGlassBgBrush" Color="#EBFFFFFF"/>
+    <SolidColorBrush x:Key="FloatingGlassBorderBrush" Color="#FFCBD5E1"/>
+    <SolidColorBrush x:Key="FloatingGlassEdgeBrush" Color="#CBD5E1"/>
+    <SolidColorBrush x:Key="FloatingGlassInnerBgBrush" Color="#F1F5F9"/>
+    <SolidColorBrush x:Key="FloatingGlassInnerBorderBrush" Color="#CBD5E1"/>
+    <SolidColorBrush x:Key="ToolActiveBgBrush" Color="#1FD12534"/>
+    <SolidColorBrush x:Key="ToolActiveBorderBrush" Color="#D12534"/>
+    <SolidColorBrush x:Key="ToolHoverBgBrush" Color="#F1F5F9"/>
+    <SolidColorBrush x:Key="ToolHoverBorderBrush" Color="#CBD5E1"/>
+    <SolidColorBrush x:Key="SliderTrackBrush" Color="#DCE3EC"/>
+    <LinearGradientBrush x:Key="SliderFillBrush" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#D12534" Offset="0"/>
+        <GradientStop Color="#F25C43" Offset="1"/>
+    </LinearGradientBrush>
+    <Color x:Key="DrawerShadowColor">#33465A7A</Color>
+    <SolidColorBrush x:Key="SpectrumReticleOuterBrush" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="SpectrumReticleInnerStrokeBrush" Color="#0F1B2F"/>
+    <DropShadowEffect x:Key="SpectrumReticleGlowEffect" Color="#FFFFFFFF"
+                      BlurRadius="9" ShadowDepth="0" Opacity="0.58"/>
+    <DropShadowEffect x:Key="ToolActiveGlowEffect" Color="#D12534"
+                      BlurRadius="12" ShadowDepth="0" Opacity="0.14"/>
+    <DropShadowEffect x:Key="SliderThumbGlowEffect" Color="#F25C43"
+                      BlurRadius="8" ShadowDepth="0" Opacity="0.42"/>
+
+    <Style x:Key="FuturisticSliderThumbStyle" TargetType="{x:Type Thumb}">
+        <Setter Property="Width" Value="14"/>
+        <Setter Property="Height" Value="14"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Thumb}">
+                    <Grid Width="14" Height="14">
+                        <Ellipse Fill="{DynamicResource FloatingGlassInnerBgBrush}"
+                                 Stroke="{DynamicResource AccentHoverBrush}"
+                                 StrokeThickness="2"
+                                 Effect="{DynamicResource SliderThumbGlowEffect}"/>
+                        <Ellipse Width="5" Height="5" Fill="{DynamicResource AccentBrush}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="FuturisticSliderStyle" TargetType="{x:Type Slider}">
+        <Setter Property="MinHeight" Value="24"/>
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Slider}">
+                    <Grid Height="24" MinWidth="40" ClipToBounds="False">
+                        <Border Height="4" VerticalAlignment="Center" CornerRadius="2"
+                                Background="{DynamicResource SliderTrackBrush}"/>
+                        <Track x:Name="PART_Track"
+                               Minimum="{TemplateBinding Minimum}"
+                               Maximum="{TemplateBinding Maximum}"
+                               Value="{TemplateBinding Value}"
+                               IsDirectionReversed="{TemplateBinding IsDirectionReversed}"
+                               Orientation="{TemplateBinding Orientation}"
+                               Focusable="False">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="Slider.DecreaseLarge" Focusable="False"
+                                              IsTabStop="False" Background="Transparent" BorderThickness="0">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                            <Border Height="4" VerticalAlignment="Center" CornerRadius="2"
+                                                    Background="{DynamicResource SliderFillBrush}"/>
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="Slider.IncreaseLarge" Focusable="False"
+                                              IsTabStop="False" Background="Transparent" BorderThickness="0">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                            <Border Height="4" VerticalAlignment="Center" CornerRadius="2"
+                                                    Background="Transparent"/>
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.IncreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Style="{StaticResource FuturisticSliderThumbStyle}"/>
+                            </Track.Thumb>
+                        </Track>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.42"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="SegmentedPillRadioStyle" TargetType="{x:Type RadioButton}">
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="11,6"/>
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type RadioButton}">
+                    <Border x:Name="PillChrome" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="8" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          RecognizesAccessKey="True"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="PillChrome" Property="Background" Value="{DynamicResource ToolHoverBgBrush}"/>
+                            <Setter TargetName="PillChrome" Property="BorderBrush" Value="{DynamicResource ToolHoverBorderBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="PillChrome" Property="Background" Value="{DynamicResource ToolActiveBgBrush}"/>
+                            <Setter TargetName="PillChrome" Property="BorderBrush" Value="{DynamicResource ToolActiveBorderBrush}"/>
+                            <Setter TargetName="PillChrome" Property="Effect" Value="{DynamicResource ToolActiveGlowEffect}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="PillChrome" Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
 </ResourceDictionary>
