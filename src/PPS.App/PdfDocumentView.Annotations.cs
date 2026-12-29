@@ -223,7 +223,8 @@ public partial class PdfDocumentView
         _highlightOpacityPercent = Math.Clamp(HighlightOpacitySlider.Value, 5, 100);
         if (HighlightOpacityText != null)
             HighlightOpacityText.Text = $"{_highlightOpacityPercent:0}%";
-        ReaderStatusText.Text = $"Highlight opacity · {_highlightOpacityPercent:0}%";
+        if (ReaderStatusText != null)
+            ReaderStatusText.Text = $"Highlight opacity · {_highlightOpacityPercent:0}%";
     }
 
 
