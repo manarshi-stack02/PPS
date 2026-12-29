@@ -111,6 +111,7 @@
         <Setter Property="HorizontalContentAlignment" Value="Left"/>
         <Setter Property="Padding" Value="12,11"/>
         <Setter Property="Margin" Value="0,0,0,5"/>
+        <Setter Property="Effect" Value="{DynamicResource ActiveNavigationGlowEffect}"/>
     </Style>
 
     <Style x:Key="SecondaryButtonStyle" TargetType="{x:Type Button}">
@@ -447,6 +448,7 @@
         <GradientStop Color="#20D12534" Offset="0"/>
         <GradientStop Color="#00F25C43" Offset="1"/>
     </RadialGradientBrush>
+    <DropShadowEffect x:Key="ActiveNavigationGlowEffect" Color="#D12534" BlurRadius="14" ShadowDepth="0" Opacity="0"/>
     <SolidColorBrush x:Key="WindowBgBrush" Color="#F4F6FA"/>
     <SolidColorBrush x:Key="TitleBarBgBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="TitleBarBorderBrush" Color="#E2E8F0"/>
