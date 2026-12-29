@@ -255,9 +255,7 @@ public partial class PdfDocumentView
         await Dispatcher.InvokeAsync(
             () =>
             {
-                PageScrollViewer.Measure(new Size(
-                    Math.Max(1, PageScrollViewer.ActualWidth),
-                    Math.Max(1, PageScrollViewer.ActualHeight)));
+                PdfPagesItemsControl.UpdateLayout();
                 PageScrollViewer.UpdateLayout();
             },
             DispatcherPriority.ApplicationIdle);
