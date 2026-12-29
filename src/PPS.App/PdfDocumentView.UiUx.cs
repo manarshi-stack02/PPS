@@ -132,10 +132,11 @@ public partial class PdfDocumentView
 
     private void AnimateToolInspector(Border panel, bool show)
     {
-        if (visible && panel.Visibility == Visibility.Visible && !_isTextExtractionPanelClosing)
-            return;
+        // Use a per-panel generation so a stale closing animation cannot hide a newly
+        // selected inspector when the user switches tools quickly.
+        var generation = panel.Tag is int value ? value + 1 : 1;
+        panel.Tag = generation;
 
-        var generation = ++_textExtractionPanelAnimationGeneration;
         var transform = panel.RenderTransform as TranslateTransform;
         if (transform is null)
         {
@@ -154,7 +155,6 @@ public partial class PdfDocumentView
             panel.Visibility = Visibility.Visible;
             panel.Opacity = 0;
             transform.X = -18;
-
             panel.BeginAnimation(UIElement.OpacityProperty,
                 new DoubleAnimation(0, 1, duration) { EasingFunction = ease });
             transform.BeginAnimation(TranslateTransform.XProperty,
@@ -165,15 +165,14 @@ public partial class PdfDocumentView
         if (panel.Visibility != Visibility.Visible)
             return;
 
-        var opacity = new DoubleAnimation(panel.Opacity, 0, duration)
+        var fade = new DoubleAnimation(panel.Opacity, 0, duration)
         {
             EasingFunction = ease
         };
-        opacity.Completed += (_, _) =>
+        fade.Completed += (_, _) =>
         {
-            if (_textExtractionPanelAnimationGeneration == generation)
+            if (panel.Tag is int current && current == generation)
             {
-                _isTextExtractionPanelClosing = false;
                 panel.Visibility = Visibility.Collapsed;
                 panel.BeginAnimation(UIElement.OpacityProperty, null);
                 transform.BeginAnimation(TranslateTransform.XProperty, null);
@@ -182,10 +181,11 @@ public partial class PdfDocumentView
             }
         };
 
-        panel.BeginAnimation(UIElement.OpacityProperty, opacity);
+        panel.BeginAnimation(UIElement.OpacityProperty, fade);
         transform.BeginAnimation(TranslateTransform.XProperty,
             new DoubleAnimation(transform.X, -18, duration) { EasingFunction = ease });
     }
+
 
     private void AnimateToolInspectorContent(EditorTool tool)
     {
@@ -221,9 +221,11 @@ public partial class PdfDocumentView
         if (panel is null)
             return;
 
-        var generation = panel.Tag is int value ? value + 1 : 1;
-        panel.Tag = generation;
+        // Ignore duplicate "show" requests while the drawer is already opening/open.
+        if (visible && panel.Visibility == Visibility.Visible && !_isTextExtractionPanelClosing)
+            return;
 
+        var generation = ++_textExtractionPanelAnimationGeneration;
         var transform = panel.RenderTransform as TranslateTransform;
         if (transform is null)
         {
@@ -260,8 +262,9 @@ public partial class PdfDocumentView
         };
         fade.Completed += (_, _) =>
         {
-            if (panel.Tag is int current && current == generation)
+            if (_textExtractionPanelAnimationGeneration == generation)
             {
+                _isTextExtractionPanelClosing = false;
                 panel.Visibility = Visibility.Collapsed;
                 panel.BeginAnimation(UIElement.OpacityProperty, null);
                 transform.BeginAnimation(TranslateTransform.XProperty, null);
@@ -274,6 +277,7 @@ public partial class PdfDocumentView
         transform.BeginAnimation(TranslateTransform.XProperty,
             new DoubleAnimation(transform.X, 34, duration) { EasingFunction = ease });
     }
+
 
     private void CloseToolOptions_Click(object sender, RoutedEventArgs e)
     {
