@@ -775,8 +775,11 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
         UndoButton.IsEnabled = !_isBusy && _markupHistory.CanUndo;
         RedoButton.IsEnabled = !_isBusy && _markupHistory.CanRedo;
-        DeleteSelectedMarkupButton.IsEnabled =
-            !_isBusy && _activeTool == EditorTool.Select && HasSelectedMarkupOnPage(_currentPage);
+        var hasSelectedMarkup = !_isBusy &&
+            _activeTool == EditorTool.Select &&
+            HasSelectedMarkupOnPage(_currentPage);
+        DeleteSelectedMarkupButton.IsEnabled = hasSelectedMarkup;
+        UpdateSelectionActionBar(hasSelectedMarkup);
         TextExtractionButton.IsEnabled = !_isBusy && _session != null;
         SaveButton.IsEnabled = !_isBusy && _isDirty && (_markups.Count > 0 || _hasFormEdits);
         SaveDirtyDot.Visibility = _isDirty ? Visibility.Visible : Visibility.Collapsed;
