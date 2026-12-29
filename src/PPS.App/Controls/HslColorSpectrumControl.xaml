@@ -1,0 +1,147 @@
+<UserControl x:Class="PPS.App.Controls.HslColorSpectrumControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:PPS.App.Controls"
+             MinWidth="260" Focusable="False" Loaded="Control_Loaded">
+    <UserControl.Resources>
+        <local:ColorToBrushConverter x:Key="ColorToBrushConverter"/>
+        <local:SwatchBorderBrushConverter x:Key="SwatchBorderBrushConverter"/>
+        <local:SwatchBorderThicknessConverter x:Key="SwatchBorderThicknessConverter"/>
+        <local:SwatchGlowEffectConverter x:Key="SwatchGlowEffectConverter"/>
+        <DataTemplate x:Key="ColourSwatchTemplate">
+            <Button Width="28" Height="28" Padding="2" Margin="0,0,5,0"
+                    Background="Transparent" BorderThickness="0" Cursor="Hand" Focusable="False"
+                    Tag="{Binding}" Click="SwatchButton_Click" ToolTip="{Binding}">
+                <Border Width="22" Height="22" CornerRadius="11" Background="Transparent">
+                    <Border.BorderBrush>
+                        <MultiBinding Converter="{StaticResource SwatchBorderBrushConverter}">
+                            <Binding/>
+                            <Binding Path="SelectedColor" RelativeSource="{RelativeSource AncestorType={x:Type UserControl}}"/>
+                        </MultiBinding>
+                    </Border.BorderBrush>
+                    <Border.BorderThickness>
+                        <MultiBinding Converter="{StaticResource SwatchBorderThicknessConverter}">
+                            <Binding/>
+                            <Binding Path="SelectedColor" RelativeSource="{RelativeSource AncestorType={x:Type UserControl}}"/>
+                        </MultiBinding>
+                    </Border.BorderThickness>
+                    <Border.Effect>
+                        <MultiBinding Converter="{StaticResource SwatchGlowEffectConverter}">
+                            <Binding/>
+                            <Binding Path="SelectedColor" RelativeSource="{RelativeSource AncestorType={x:Type UserControl}}"/>
+                        </MultiBinding>
+                    </Border.Effect>
+                    <Ellipse Margin="2" Fill="{Binding Converter={StaticResource ColorToBrushConverter}}"
+                             Stroke="{DynamicResource FloatingGlassBorderBrush}" StrokeThickness="0.5"/>
+                </Border>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+    <Border Padding="12" CornerRadius="14"
+            Background="{DynamicResource FloatingGlassBgBrush}"
+            BorderBrush="{DynamicResource FloatingGlassBorderBrush}" BorderThickness="1">
+        <StackPanel>
+            <TextBlock Text="COLOUR SPECTRUM" FontSize="10" FontWeight="Bold"
+                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="1,0,0,8"/>
+            <Border x:Name="SpectrumInputSurface" Height="184" CornerRadius="10"
+                    Background="Transparent"
+                    BorderBrush="{DynamicResource FloatingGlassBorderBrush}" BorderThickness="1"
+                    ClipToBounds="True"
+                    MouseLeftButtonDown="SpectrumSurface_MouseLeftButtonDown"
+                    MouseMove="SpectrumSurface_MouseMove"
+                    MouseLeftButtonUp="SpectrumSurface_MouseLeftButtonUp"
+                    LostMouseCapture="SpectrumSurface_LostMouseCapture"
+                    SizeChanged="SpectrumSurface_SizeChanged">
+                <Grid ClipToBounds="True">
+                    <Image x:Name="SpectrumImage" Stretch="Fill" IsHitTestVisible="False"
+                           RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"/>
+                    <Canvas x:Name="ReticleCanvas" IsHitTestVisible="False" ClipToBounds="False">
+                        <Ellipse x:Name="ReticleOuterRing" Width="16" Height="16"
+                                 Fill="{DynamicResource SpectrumReticleOuterBrush}"
+                                 Stroke="{DynamicResource SpectrumReticleOuterBrush}" StrokeThickness="1.5"
+                                 Effect="{DynamicResource SpectrumReticleGlowEffect}"/>
+                        <Ellipse x:Name="ReticleInnerDot" Width="8" Height="8"
+                                 Fill="{DynamicResource AccentBrush}"
+                                 Stroke="{DynamicResource SpectrumReticleInnerStrokeBrush}" StrokeThickness="1.2"/>
+                    </Canvas>
+                </Grid>
+            </Border>
+            <Grid Margin="0,10,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Border Grid.Column="0" MinHeight="38" Padding="10,4" CornerRadius="10"
+                        Background="{DynamicResource FloatingGlassInnerBgBrush}"
+                        BorderBrush="{DynamicResource FloatingGlassBorderBrush}" BorderThickness="1">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Ellipse x:Name="PreviewDot" Width="13" Height="13" VerticalAlignment="Center"
+                                 Fill="{DynamicResource AccentBrush}"
+                                 Stroke="{DynamicResource FloatingGlassBorderBrush}" StrokeThickness="0.8"/>
+                        <TextBox x:Name="HexTextBox" Grid.Column="1" Text="#D12534" MaxLength="7"
+                                 VerticalContentAlignment="Center" Background="Transparent"
+                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                 CaretBrush="{DynamicResource AccentHoverBrush}"
+                                 BorderThickness="0" Padding="3,2" FontFamily="Consolas" FontSize="12"
+                                 SelectionBrush="{DynamicResource AccentSoftBrush}"
+                                 TextChanged="HexTextBox_TextChanged"
+                                 PreviewKeyDown="HexTextBox_PreviewKeyDown"
+                                 ToolTip="Enter a hexadecimal colour in #RRGGBB format"/>
+                    </Grid>
+                </Border>
+                <Button x:Name="EyedropperButton" Grid.Column="1" Width="38" Height="38"
+                        Margin="8,0,0,0" Padding="0"
+                        Background="{DynamicResource FloatingGlassInnerBgBrush}"
+                        Foreground="{DynamicResource TextSecondaryBrush}"
+                        BorderBrush="{DynamicResource FloatingGlassBorderBrush}" BorderThickness="1"
+                        Cursor="Hand" Focusable="False"
+                        Command="{Binding EyedropperCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                        CommandParameter="{Binding SelectedColor, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                        Click="EyedropperButton_Click" ToolTip="Pick a colour from the PDF page">
+                    <Button.Template>
+                        <ControlTemplate TargetType="{x:Type Button}">
+                            <Border x:Name="EyedropperChrome" Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="EyedropperChrome" Property="Background" Value="{DynamicResource ToolHoverBgBrush}"/>
+                                    <Setter TargetName="EyedropperChrome" Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource AccentHoverBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="EyedropperChrome" Property="Opacity" Value="0.78"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                    <Path Width="17" Height="17" Stretch="Uniform"
+                          Data="M 18,3 L 21,6 L 10,17 L 7,17 L 7,14 Z M 5,19 L 11,19 M 16,5 L 19,8"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                          StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          StrokeLineJoin="Round" Fill="Transparent"/>
+                </Button>
+            </Grid>
+            <StackPanel Margin="1,11,0,0">
+                <TextBlock Text="QUICK COLOURS" FontSize="9" FontWeight="Bold"
+                           Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,5"/>
+                <ItemsControl ItemsSource="{Binding PresetColors, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                              ItemTemplate="{StaticResource ColourSwatchTemplate}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </StackPanel>
+            <StackPanel x:Name="RecentColorsPanel" Margin="1,8,0,0" Visibility="Collapsed">
+                <TextBlock Text="RECENT" FontSize="9" FontWeight="Bold"
+                           Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,5"/>
+                <ItemsControl ItemsSource="{Binding RecentColors, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                              ItemTemplate="{StaticResource ColourSwatchTemplate}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>
