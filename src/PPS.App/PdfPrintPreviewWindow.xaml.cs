@@ -26,6 +26,10 @@ public partial class PdfPrintPreviewWindow : Window
             Queue = queue;
             DisplayName = queue.Name;
         }
+
+        // Keep the selected ComboBox item readable even when a WPF template
+        // falls back to rendering the item object instead of DisplayMemberPath.
+        public override string ToString() => DisplayName;
     }
 
     private sealed record PreviewPage(int PageNumber, Size PageSize, BitmapSource Bitmap);
