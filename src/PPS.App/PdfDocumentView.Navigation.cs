@@ -212,7 +212,11 @@ public partial class PdfDocumentView
             PageScrollViewer.ScrollToVerticalOffset(Math.Max(0, restoredVerticalOffset));
             PageScrollViewer.ScrollToHorizontalOffset(Math.Max(0, restoredHorizontalOffset));
 
-            await Dispatcher.InvokeAsync(() => UpdateCurrentPageFromViewport(), DispatcherPriority.Render);
+            await Dispatcher.InvokeAsync(() =>
+            {
+                UpdateCurrentPageFromViewport();
+                UpdateCurrentPageToolbar();
+            }, DispatcherPriority.Render);
             RequestVisiblePageRenders();
         }
         catch (Exception ex)
@@ -306,17 +310,19 @@ public partial class PdfDocumentView
             return;
 
         await Dispatcher.InvokeAsync(
-            () => PageScrollViewer.UpdateLayout(),
-            DispatcherPriority.Loaded);
+            () =>
+            {
+                PdfPagesItemsControl.UpdateLayout();
+                PageScrollViewer.UpdateLayout();
+            },
+            DispatcherPriority.ApplicationIdle);
 
-        var viewportWidth = PageScrollViewer.ViewportWidth > 0
-            ? PageScrollViewer.ViewportWidth
-            : PageScrollViewer.ActualWidth;
-        var viewportHeight = PageScrollViewer.ViewportHeight > 0
-            ? PageScrollViewer.ViewportHeight
-            : PageScrollViewer.ActualHeight;
+        // Use WPF control bounds, not IScrollInfo viewport values. With a
+        // VirtualizingStackPanel those values can be expressed in scroll units.
+        var viewportWidth = PageScrollViewer.ActualWidth;
+        var viewportHeight = PageScrollViewer.ActualHeight;
 
-        if (viewportWidth <= 0 || (fitPage && viewportHeight <= 0))
+        if (viewportWidth <= 1 || (fitPage && viewportHeight <= 1))
             return;
 
         var page = Math.Clamp(_currentPage, 1, session.PageCount);
