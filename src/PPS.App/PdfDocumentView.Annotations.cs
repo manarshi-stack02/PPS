@@ -747,27 +747,154 @@ public partial class PdfDocumentView
     }
 
 
-    private int FindMarkupAt(Point point)
+    private int FindMarkupAt(Point point, bool cycleOverlaps = false)
     {
+        if (_session == null)
+            return -1;
+
+        var pixelScale = (96.0 * _session.Zoom) / 72.0;
+        var hits = new List<int>();
+
+        // Later annotations are drawn above earlier annotations. Keep that order
+        // for normal selection, but allow Alt-click to cycle through overlapping marks.
         for (var index = _markups.Count - 1; index >= 0; index--)
         {
             var markup = _markups[index];
-            if (markup.PageNumber != _currentPage)
-                continue;
-
-            var bounds = MarkupBoundsToPixels(markup);
-            const double tolerance = 5;
-
-            if (point.X >= bounds.Left - tolerance &&
-                point.X <= bounds.Right + tolerance &&
-                point.Y >= bounds.Top - tolerance &&
-                point.Y <= bounds.Bottom + tolerance)
+            if (markup.PageNumber == _currentPage &&
+                MarkupContainsPoint(markup, point, pixelScale))
             {
-                return index;
+                hits.Add(index);
             }
         }
 
-        return -1;
+        if (hits.Count == 0)
+            return -1;
+
+        if (cycleOverlaps && hits.Count > 1)
+        {
+            var selectedPosition = hits.IndexOf(_selectedMarkupIndex);
+            return hits[(selectedPosition + 1) % hits.Count];
+        }
+
+        return hits[0];
+    }
+
+
+    private bool MarkupContainsPoint(PdfMarkup markup, Point point, double pixelScale)
+    {
+        const double baseTolerance = 6.0;
+        var bounds = MarkupBoundsToPixels(markup);
+
+        if (markup.Kind == PdfMarkupKind.Pen)
+        {
+            var points = markup.Points
+                .Select(p => new Point(p.X * pixelScale, p.Y * pixelScale))
+                .ToArray();
+            var tolerance = Math.Max(baseTolerance, markup.PenWidth * pixelScale / 2.0 + 3.0);
+            return IsPointNearPolyline(point, points, tolerance, closePath: false);
+        }
+
+        if (markup.Kind == PdfMarkupKind.CoverPen)
+        {
+            var points = markup.Points
+                .Select(p => new Point(p.X * pixelScale, p.Y * pixelScale))
+                .ToArray();
+            return IsPointInsidePolygon(point, points) ||
+                   IsPointNearPolyline(point, points,
+                       baseTolerance + markup.BorderWidth * pixelScale / 2.0,
+                       closePath: true);
+        }
+
+        if (markup.Kind == PdfMarkupKind.Cover && markup.Shape == PdfMarkupShape.Circle)
+        {
+            var radiusX = Math.Max(1.0, bounds.Width / 2.0) + baseTolerance;
+            var radiusY = Math.Max(1.0, bounds.Height / 2.0) + baseTolerance;
+            var normalizedX = (point.X - (bounds.Left + bounds.Right) / 2.0) / radiusX;
+            var normalizedY = (point.Y - (bounds.Top + bounds.Bottom) / 2.0) / radiusY;
+            return normalizedX * normalizedX + normalizedY * normalizedY <= 1.0;
+        }
+
+        if (markup.Kind == PdfMarkupKind.Cover && markup.Shape == PdfMarkupShape.Trapezium)
+        {
+            var polygon = CreateTrapeziumPoints(bounds.Width, bounds.Height)
+                .Select(p => new Point(bounds.Left + p.X, bounds.Top + p.Y))
+                .ToArray();
+            return IsPointInsidePolygon(point, polygon) ||
+                   IsPointNearPolyline(point, polygon, baseTolerance, closePath: true);
+        }
+
+        var hitBounds = new Rect(
+            bounds.Left - baseTolerance,
+            bounds.Top - baseTolerance,
+            Math.Max(1.0, bounds.Width) + baseTolerance * 2.0,
+            Math.Max(1.0, bounds.Height) + baseTolerance * 2.0);
+        return hitBounds.Contains(point);
+    }
+
+
+    private static bool IsPointNearPolyline(
+        Point point,
+        IReadOnlyList<Point> points,
+        double tolerance,
+        bool closePath)
+    {
+        if (points.Count == 0)
+            return false;
+
+        if (points.Count == 1)
+            return Distance(point, points[0]) <= tolerance;
+
+        for (var index = 1; index < points.Count; index++)
+        {
+            if (DistanceToSegment(point, points[index - 1], points[index]) <= tolerance)
+                return true;
+        }
+
+        return closePath &&
+               DistanceToSegment(point, points[^1], points[0]) <= tolerance;
+    }
+
+
+    private static double DistanceToSegment(Point point, Point start, Point end)
+    {
+        var dx = end.X - start.X;
+        var dy = end.Y - start.Y;
+        var lengthSquared = dx * dx + dy * dy;
+
+        if (lengthSquared <= 0.0001)
+            return Distance(point, start);
+
+        var projection = Math.Clamp(
+            ((point.X - start.X) * dx + (point.Y - start.Y) * dy) / lengthSquared,
+            0.0, 1.0);
+        var nearest = new Point(start.X + projection * dx, start.Y + projection * dy);
+        return Distance(point, nearest);
+    }
+
+
+    private static bool IsPointInsidePolygon(Point point, IReadOnlyList<Point> polygon)
+    {
+        if (polygon.Count < 3)
+            return false;
+
+        var inside = false;
+        for (var i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+        {
+            var current = polygon[i];
+            var previous = polygon[j];
+
+            var crosses = (current.Y > point.Y) != (previous.Y > point.Y);
+            if (crosses)
+            {
+                var intersectionX =
+                    (previous.X - current.X) * (point.Y - current.Y) /
+                    (previous.Y - current.Y) + current.X;
+                if (point.X < intersectionX)
+                    inside = !inside;
+            }
+        }
+
+        return inside;
     }
 
 
