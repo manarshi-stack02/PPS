@@ -221,6 +221,10 @@ public partial class PdfDocumentView
         if (panel is null)
             return;
 
+        TextExtractionButton.Style = visible
+            ? (Style)FindResource("CapsuleActiveToolButtonStyle")
+            : (Style)FindResource("SecondaryButtonStyle");
+
         // Ignore duplicate "show" requests while the drawer is already opening/open.
         if (visible && panel.Visibility == Visibility.Visible && !_isTextExtractionPanelClosing)
             return;
