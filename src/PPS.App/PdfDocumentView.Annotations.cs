@@ -130,7 +130,8 @@ public partial class PdfDocumentView
         _highlightColor = color;
         HighlightColourValueText.Text = ToHex(_highlightColor);
         SetTool(EditorTool.Highlight);
-        ReaderStatusText.Text = $"Highlight colour · {ToHex(_highlightColor)}";
+        if (ReaderStatusText != null)
+            ReaderStatusText.Text = $"Highlight colour · {ToHex(_highlightColor)}";
     }
 
 
@@ -155,7 +156,8 @@ public partial class PdfDocumentView
     {
         _penColor = e.NewColor;
         UpdateColourButtons();
-        ReaderStatusText.Text = $"Pen colour · {ToHex(_penColor)}";
+        if (ReaderStatusText != null)
+            ReaderStatusText.Text = $"Pen colour · {ToHex(_penColor)}";
     }
 
 
@@ -164,12 +166,14 @@ public partial class PdfDocumentView
         if (_isEditingCoverBorder)
         {
             _coverBorderColor = e.NewColor;
-            ReaderStatusText.Text = $"Cover border · {ToHex(_coverBorderColor)}";
+            if (ReaderStatusText != null)
+                ReaderStatusText.Text = $"Cover border · {ToHex(_coverBorderColor)}";
         }
         else
         {
             _coverFillColor = e.NewColor;
-            ReaderStatusText.Text = $"Cover fill · {ToHex(_coverFillColor)}";
+            if (ReaderStatusText != null)
+                ReaderStatusText.Text = $"Cover fill · {ToHex(_coverFillColor)}";
         }
 
         UpdateColourButtons();
