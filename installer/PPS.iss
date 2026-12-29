@@ -1,10 +1,10 @@
 #define MyAppName "PPS - Personal PDF Studio"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.7"
+  #define MyAppVersion "0.1.8"
 #endif
 #define MyAppPublisher "Advocate Manarshi Kumar Roy"
 #define MyAppExeName "PPS.exe"
-#define TermsVersion "2.0" ; Keep aligned with EULA Version and TermsAcceptanceService.
+#define TermsVersion "2.1" ; Keep aligned with EULA Version and TermsAcceptanceService.
 
 [Setup]
 AppId={{7F8B8C46-10C4-4B56-9B8A-4F3E6C2D0A91}}
@@ -190,7 +190,7 @@ begin
   if CurStep = ssPostInstall then
   begin
     // A silent upgrade cannot display the updated EULA. Keep the previous
-    // acceptance record so PPS prompts for EULA 2.0 before opening its main window.
+    // acceptance record so PPS prompts for the current EULA version before opening its main window.
     if WizardSilent then
       Exit;
 

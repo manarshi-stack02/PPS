@@ -11,7 +11,7 @@ namespace PPS.App.Services;
 /// </summary>
 public static class TermsAcceptanceService
 {
-    public const string CurrentTermsVersion = "2.0";
+    public const string CurrentTermsVersion = "2.1";
     public const string TermsFileName = "PPS_Terms_and_Conditions.txt";
 
     private static readonly string UserDataDirectory = Path.Combine(
