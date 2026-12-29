@@ -12,6 +12,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shell;
 using System.Security.Cryptography.X509Certificates;
 using System.Globalization;
 using PPS.PdfEngine;
@@ -100,6 +101,8 @@ public partial class MainWindow
 
     private void UpdateDocumentTabHeader(TabItem tab, string displayName, bool isDirty)
     {
+        WindowChrome.SetIsHitTestVisibleInChrome(tab, true);
+
         var panel = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -129,6 +132,7 @@ public partial class MainWindow
             Focusable = false
         };
         closeButton.Click += CloseDocumentTab_Click;
+        WindowChrome.SetIsHitTestVisibleInChrome(closeButton, true);
         panel.Children.Add(closeButton);
 
         tab.Header = panel;
@@ -142,7 +146,7 @@ public partial class MainWindow
         {
             DocumentTabs.Visibility = Visibility.Visible;
             DocumentTopBar.Visibility = Visibility.Visible;
-            WorkspaceTopBar.Visibility = Visibility.Collapsed;
+            WorkspaceTopBar.Visibility = Visibility.Visible;
             WorkspacePagesGrid.Visibility = Visibility.Collapsed;
             DocumentContentHost.Visibility = Visibility.Visible;
             WorkspaceBreadcrumbText.Text = string.Empty;

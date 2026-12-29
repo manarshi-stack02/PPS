@@ -389,11 +389,11 @@ public partial class MainWindow
         // Keep the sidebar as a permanently painted navy surface. The rail width is
         // constrained in XAML and here so a first-layout pass cannot collapse it to zero.
         SidebarSurface.Visibility = Visibility.Visible;
-        SidebarSurface.Background = new SolidColorBrush(Color.FromRgb(15, 27, 47));
+        SidebarSurface.SetResourceReference(Border.BackgroundProperty, "SidebarBgBrush");
         SidebarSurface.Opacity = 1;
-        SidebarWidthColumn.MinWidth = 64;
+        SidebarWidthColumn.MinWidth = 58;
         SidebarWidthColumn.MaxWidth = 248;
-        SidebarWidthColumn.Width = new GridLength(collapsed ? 64 : 248);
+        SidebarWidthColumn.Width = new GridLength(collapsed ? 58 : 248);
         SidebarNavigationPanel.Visibility = Visibility.Visible;
         SidebarUtilityPanel.Visibility = Visibility.Visible;
         SidebarUtilityButtons.Visibility = Visibility.Visible;
@@ -518,18 +518,14 @@ public partial class MainWindow
 
     private void SetSidebarDropVisual(bool isHover)
     {
-        SidebarDropOutline.Stroke = new SolidColorBrush(isHover
-            ? Color.FromRgb(242, 92, 67)
-            : Color.FromRgb(51, 65, 85));
-        SidebarDropZone.Background = new SolidColorBrush(isHover
-            ? Color.FromRgb(32, 54, 83)
-            : Color.FromRgb(23, 38, 60));
-        SidebarDropPath.Stroke = new SolidColorBrush(isHover
-            ? Color.FromRgb(242, 92, 67)
-            : Color.FromRgb(203, 213, 225));
-        SidebarDropText.Foreground = new SolidColorBrush(isHover
-            ? Color.FromRgb(242, 92, 67)
-            : Color.FromRgb(203, 213, 225));
+        SidebarDropOutline.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty,
+            isHover ? "AccentHoverBrush" : "SidebarLogoBorderBrush");
+        SidebarDropZone.SetResourceReference(Border.BackgroundProperty,
+            isHover ? "DropZoneHoverBrush" : "SidebarDropZoneBackgroundBrush");
+        SidebarDropPath.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty,
+            isHover ? "AccentHoverBrush" : "SidebarIconBrush");
+        SidebarDropText.SetResourceReference(TextBlock.ForegroundProperty,
+            isHover ? "AccentHoverBrush" : "SidebarIconBrush");
     }
 
 
@@ -539,6 +535,7 @@ public partial class MainWindow
         var accepted = paths.Length > 0;
         e.Effects = accepted ? DragDropEffects.Copy : DragDropEffects.None;
         SetSidebarDropVisual(accepted && SidebarDropZone.IsMouseOver);
+        SetHomeDropVisual(accepted && (HomeHeroDropZone.IsMouseOver || HomeRecentEmptyState.IsMouseOver));
         e.Handled = true;
     }
 
@@ -547,6 +544,7 @@ public partial class MainWindow
     {
         var paths = GetDroppedPdfPaths(e);
         SetSidebarDropVisual(false);
+        SetHomeDropVisual(false);
         if (paths.Length > 0)
         {
             e.Effects = DragDropEffects.Copy;
@@ -560,6 +558,19 @@ public partial class MainWindow
     }
 
 
+
+    private void SetHomeDropVisual(bool isHover)
+    {
+        var backgroundKey = isHover ? "DropZoneHoverBrush" : "DropZoneBgBrush";
+        var borderKey = isHover ? "AccentHoverBrush" : "DropZoneBorderBrush";
+
+        HomeHeroDropZone.SetResourceReference(Control.BackgroundProperty, backgroundKey);
+        HomeHeroDropZone.SetResourceReference(Control.BorderBrushProperty, borderKey);
+        HomeRecentEmptyState.SetResourceReference(Control.BackgroundProperty, backgroundKey);
+        HomeRecentEmptyState.SetResourceReference(Control.BorderBrushProperty, borderKey);
+    }
+
+
     private static string[] GetDroppedPdfPaths(DragEventArgs e)
     {
         if (!e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetData(DataFormats.FileDrop) is not string[] paths)
@@ -570,7 +581,7 @@ public partial class MainWindow
     }
 
 
-    private void ReaderCard_Click(object sender, MouseButtonEventArgs e)
+    private void ReaderCard_Click(object sender, RoutedEventArgs e)
     {
         var tab = GetMostRecentlyOpenedDocumentTab();
         if (tab != null)
@@ -582,7 +593,7 @@ public partial class MainWindow
     }
 
 
-    private void EditorCard_Click(object sender, MouseButtonEventArgs e)
+    private void EditorCard_Click(object sender, RoutedEventArgs e)
     {
         var tab = GetMostRecentlyOpenedDocumentTab();
         if (tab != null)
@@ -600,7 +611,7 @@ public partial class MainWindow
     }
 
 
-    private void ManagePagesCard_Click(object sender, MouseButtonEventArgs e)
+    private void ManagePagesCard_Click(object sender, RoutedEventArgs e)
     {
         var preferredTab = DocumentTabs.SelectedItem as TabItem;
         ShowWorkspacePage("Organise Pages");

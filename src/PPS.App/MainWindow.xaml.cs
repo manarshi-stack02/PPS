@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<WorkspaceDocumentEntry> _homeRecentDocuments = [];
     private readonly ObservableCollection<WorkspaceDocumentEntry> _bookmarks = [];
     private bool _isSidebarCollapsed = true;
+    private bool _isHomeRecentGridView;
     private string _activeWorkspacePage = "Home";
     private bool _isLoadingSettings;
     private bool _closeConfirmed;
@@ -46,11 +47,13 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        MainWindow_StateChanged(this, EventArgs.Empty);
         Loaded += MainWindow_EnsureStartupVisuals;
         Loaded += (_, _) => NotifyMissingRecentFiles();
 
         RecentDocumentsItemsControl.ItemsSource = _recentDocuments;
         HomeRecentDocumentsItemsControl.ItemsSource = _homeRecentDocuments;
+        HomeRecentGridItemsControl.ItemsSource = _homeRecentDocuments;
         BookmarksListBox.ItemsSource = _bookmarks;
         ExistingSignaturesListBox.ItemsSource = _signatureSummaries;
 
@@ -66,6 +69,45 @@ public partial class MainWindow : Window
         UpdateActionContext();
     }
 
+
+
+    private void MinimizeWindow_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Minimized;
+    }
+
+    private void MaximizeRestoreWindow_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+    }
+
+    private void CloseWindow_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+    }
+
+    private void MainWindow_StateChanged(object? sender, EventArgs e)
+    {
+        if (ShellRootGrid is null)
+            return;
+
+        // Add a small visual inset in maximized state so the shell stays within
+        // the monitor work area around the Windows 11 taskbar and screen edges.
+        ShellRootGrid.Margin = WindowState == WindowState.Maximized
+            ? new Thickness(7)
+            : new Thickness(0);
+
+        if (MaximizeRestoreIconPath is not null)
+        {
+            MaximizeRestoreIconPath.Data = (System.Windows.Media.Geometry)FindResource(
+                WindowState == WindowState.Maximized ? "IconRestore" : "IconMaximize");
+            MaximizeRestoreWindowButton.ToolTip = WindowState == WindowState.Maximized
+                ? "Restore"
+                : "Maximize";
+        }
+    }
 
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
     {

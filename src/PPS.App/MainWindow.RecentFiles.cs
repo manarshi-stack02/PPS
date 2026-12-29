@@ -5,6 +5,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
+using System.Diagnostics;
 using System.Linq;
 using System.Text.Json;
 using System.Windows;
@@ -111,6 +112,19 @@ public partial class MainWindow
     }
 
 
+
+    private void HomeRecentList_Click(object sender, RoutedEventArgs e)
+    {
+        _isHomeRecentGridView = false;
+        RefreshHomeRecentDocuments();
+    }
+
+    private void HomeRecentGrid_Click(object sender, RoutedEventArgs e)
+    {
+        _isHomeRecentGridView = true;
+        RefreshHomeRecentDocuments();
+    }
+
     private void RefreshHomeRecentDocuments()
     {
         _homeRecentDocuments.Clear();
@@ -122,7 +136,14 @@ public partial class MainWindow
         }
 
         var hasRecentDocuments = _homeRecentDocuments.Count > 0;
-        HomeRecentDocumentsItemsControl.Visibility = hasRecentDocuments ? Visibility.Visible : Visibility.Collapsed;
+        HomeRecentDocumentsItemsControl.Visibility =
+            hasRecentDocuments && !_isHomeRecentGridView ? Visibility.Visible : Visibility.Collapsed;
+        HomeRecentGridItemsControl.Visibility =
+            hasRecentDocuments && _isHomeRecentGridView ? Visibility.Visible : Visibility.Collapsed;
+        HomeRecentListButton.Style = (Style)FindResource(
+            _isHomeRecentGridView ? "RecentViewToggleButtonStyle" : "RecentViewToggleActiveButtonStyle");
+        HomeRecentGridButton.Style = (Style)FindResource(
+            _isHomeRecentGridView ? "RecentViewToggleActiveButtonStyle" : "RecentViewToggleButtonStyle");
         HomeRecentEmptyState.Visibility = hasRecentDocuments ? Visibility.Collapsed : Visibility.Visible;
         RecentEmptyText.Visibility = hasRecentDocuments ? Visibility.Collapsed : Visibility.Visible;
         NotifyMissingRecentFiles();
@@ -246,6 +267,59 @@ public partial class MainWindow
         entry.IsBookmarked = existing == null;
         SaveWorkspaceState();
         RefreshHomeRecentDocuments();
+    }
+
+
+
+    private void RecentReveal_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: WorkspaceDocumentEntry entry })
+            return;
+
+        if (!File.Exists(entry.FilePath))
+        {
+            ShowMissingRecentFile(entry.FilePath);
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"/select,\"{entry.FilePath}\"",
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            StudioDialogService.ShowToast(this,
+                $"File Explorer could not reveal this PDF: {ex.Message}",
+                StudioNotificationKind.Warning);
+        }
+        e.Handled = true;
+    }
+
+    private void RecentOrganise_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: WorkspaceDocumentEntry entry })
+            return;
+
+        if (!File.Exists(entry.FilePath))
+        {
+            ShowMissingRecentFile(entry.FilePath);
+            return;
+        }
+
+        OpenPdfInTab(entry.FilePath);
+        var tab = DocumentTabs.Items.OfType<TabItem>().FirstOrDefault(item =>
+            string.Equals(item.Tag as string, entry.FilePath, StringComparison.OrdinalIgnoreCase));
+        if (tab is not null)
+        {
+            DocumentTabs.SelectedItem = tab;
+            OpenPageOrganizer(tab);
+        }
+        e.Handled = true;
     }
 
 
