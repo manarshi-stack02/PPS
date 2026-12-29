@@ -948,19 +948,18 @@ public partial class PdfDocumentView
             return -1;
 
         var pixelScale = (96.0 * _session.Zoom) / 72.0;
-        var hits = new List<int>();
-
-        // Later annotations are drawn above earlier annotations. Keep that order
-        // for normal selection, but allow Alt-click to cycle through overlapping marks.
-        for (var index = _markups.Count - 1; index >= 0; index--)
-        {
-            var markup = _markups[index];
-            if (markup.PageNumber == _currentPage &&
-                MarkupContainsPoint(markup, point, pixelScale))
+        var hits = Enumerable.Range(0, _markups.Count)
+            .Where(index => _markups[index].PageNumber == _currentPage &&
+                            MarkupContainsPoint(_markups[index], point, pixelScale))
+            .OrderByDescending(index => _markups[index].Kind switch
             {
-                hits.Add(index);
-            }
-        }
+                PdfMarkupKind.Highlight => 0,
+                PdfMarkupKind.Pen => 1,
+                PdfMarkupKind.Cover or PdfMarkupKind.CoverPen => 2,
+                _ => 1
+            })
+            .ThenByDescending(index => index)
+            .ToList();
 
         if (hits.Count == 0)
             return -1;
