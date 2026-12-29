@@ -733,6 +733,7 @@ public partial class PdfDocumentView
             ThemeManager.RecordLastPage(FilePath, _currentPage);
             UpdateCurrentPageToolbar();
             DrawSelectionHandles();
+            UpdateActionButtons();
         }
     }
 
