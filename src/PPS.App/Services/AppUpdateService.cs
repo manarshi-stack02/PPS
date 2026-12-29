@@ -31,7 +31,7 @@ public sealed record AppUpdateCheckResult(
 public sealed class AppUpdateService : IDisposable
 {
     public const string LatestReleaseApiUrl =
-        "https://api.github.com/repos/manarshi-stack02/PPS/releases/latest";
+        AppUpdateReleaseParser.LatestReleaseApiUrl;
 
     // Startup checks are asynchronous. Allow slower or proxied connections without
     // keeping the UI thread blocked; the timeout is still strictly bounded.
@@ -258,16 +258,16 @@ public sealed class AppUpdateService : IDisposable
 
         var isLatestReleaseApi =
             string.Equals(uri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(uri.AbsolutePath, "/repos/manarshi-stack02/PPS/releases/latest", StringComparison.OrdinalIgnoreCase);
+            string.Equals(uri.AbsolutePath, AppUpdateReleaseParser.LatestReleaseApiPath, StringComparison.OrdinalIgnoreCase);
         var isApiReleaseAsset =
             string.Equals(uri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase) &&
             uri.AbsolutePath.StartsWith(
-                "/repos/manarshi-stack02/PPS/releases/assets/",
+                AppUpdateReleaseParser.ApiReleaseAssetPathPrefix,
                 StringComparison.OrdinalIgnoreCase);
         var isBrowserReleaseAsset =
             string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) &&
             uri.AbsolutePath.StartsWith(
-                "/manarshi-stack02/PPS/releases/download/",
+                AppUpdateReleaseParser.BrowserReleaseAssetPathPrefix,
                 StringComparison.OrdinalIgnoreCase);
 
         if (!isLatestReleaseApi && !isApiReleaseAsset && !isBrowserReleaseAsset)

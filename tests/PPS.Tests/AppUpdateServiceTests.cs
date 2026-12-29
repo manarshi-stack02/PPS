@@ -8,6 +8,14 @@ namespace PPS.Tests;
 public sealed class AppUpdateServiceTests
 {
     [Fact]
+    public void LatestReleaseApiUrl_PointsToOfficialReleaseRepository()
+    {
+        Assert.Equal(
+            "https://api.github.com/repos/suitandsyntax/PPS/releases/latest",
+            AppUpdateReleaseParser.LatestReleaseApiUrl);
+    }
+
+    [Fact]
     public void SemanticVersion_UsesNumericComponents()
     {
         Assert.True(AppSemanticVersion.Parse("v1.10.0").CompareTo(AppSemanticVersion.Parse("1.9.9")) > 0);
@@ -39,13 +47,13 @@ public sealed class AppUpdateServiceTests
           "assets": [
             {
               "name": "PPS-Setup-x64.exe",
-              "url": "https://api.github.com/repos/manarshi-stack02/PPS/releases/assets/101",
-              "browser_download_url": "https://github.com/manarshi-stack02/PPS/releases/download/v1.2.0/PPS-Setup-x64.exe"
+              "url": "https://api.github.com/repos/suitandsyntax/PPS/releases/assets/101",
+              "browser_download_url": "https://github.com/suitandsyntax/PPS/releases/download/v1.2.0/PPS-Setup-x64.exe"
             },
             {
               "name": "SHA256SUMS.txt",
-              "url": "https://api.github.com/repos/manarshi-stack02/PPS/releases/assets/102",
-              "browser_download_url": "https://github.com/manarshi-stack02/PPS/releases/download/v1.2.0/SHA256SUMS.txt"
+              "url": "https://api.github.com/repos/suitandsyntax/PPS/releases/assets/102",
+              "browser_download_url": "https://github.com/suitandsyntax/PPS/releases/download/v1.2.0/SHA256SUMS.txt"
             }
           ]
         }
@@ -58,10 +66,10 @@ public sealed class AppUpdateServiceTests
         Assert.Equal("PPS-Setup-x64.exe", release.InstallerAsset.Name);
         Assert.Equal("SHA256SUMS.txt", release.ChecksumAsset.Name);
         Assert.Equal(
-            "https://api.github.com/repos/manarshi-stack02/PPS/releases/assets/101",
+            "https://api.github.com/repos/suitandsyntax/PPS/releases/assets/101",
             release.InstallerAsset.DownloadUrl);
         Assert.Equal(
-            "https://api.github.com/repos/manarshi-stack02/PPS/releases/assets/102",
+            "https://api.github.com/repos/suitandsyntax/PPS/releases/assets/102",
             release.ChecksumAsset.DownloadUrl);
     }
 
@@ -76,10 +84,35 @@ public sealed class AppUpdateServiceTests
             {
               "name": "PPS-Setup-x64.exe",
               "url": "https://example.invalid/PPS-Setup-x64.exe",
+              "browser_download_url": "https://github.com/suitandsyntax/PPS/releases/download/v1.2.0/PPS-Setup-x64.exe"
+            },
+            {
+              "name": "SHA256SUMS.txt",
+              "browser_download_url": "https://github.com/suitandsyntax/PPS/releases/download/v1.2.0/SHA256SUMS.txt"
+            }
+          ]
+        }
+        """;
+
+        Assert.Throws<InvalidDataException>(() => AppUpdateReleaseParser.ParseReleaseJson(json));
+    }
+
+    [Fact]
+    public void ParseReleaseJson_RejectsDevelopmentRepositoryAssetUrls()
+    {
+        const string json = """
+        {
+          "tag_name": "v1.2.0",
+          "body": "",
+          "assets": [
+            {
+              "name": "PPS-Setup-x64.exe",
+              "url": "https://api.github.com/repos/manarshi-stack02/PPS/releases/assets/101",
               "browser_download_url": "https://github.com/manarshi-stack02/PPS/releases/download/v1.2.0/PPS-Setup-x64.exe"
             },
             {
               "name": "SHA256SUMS.txt",
+              "url": "https://api.github.com/repos/manarshi-stack02/PPS/releases/assets/102",
               "browser_download_url": "https://github.com/manarshi-stack02/PPS/releases/download/v1.2.0/SHA256SUMS.txt"
             }
           ]
@@ -100,14 +133,14 @@ public sealed class AppUpdateServiceTests
           "assets": [
             {
               "name": "PPS-Setup-x64.exe",
-              "url": "https://api.github.com/repos/manarshi-stack02/PPS/releases/assets/101",
-              "browser_download_url": "https://github.com/manarshi-stack02/PPS/releases/download/v1.2.0/PPS-Setup-x64.exe",
+              "url": "https://api.github.com/repos/suitandsyntax/PPS/releases/assets/101",
+              "browser_download_url": "https://github.com/suitandsyntax/PPS/releases/download/v1.2.0/PPS-Setup-x64.exe",
               "digest": "sha256:{{expected}}"
             },
             {
               "name": "SHA256SUMS.txt",
-              "url": "https://api.github.com/repos/manarshi-stack02/PPS/releases/assets/102",
-              "browser_download_url": "https://github.com/manarshi-stack02/PPS/releases/download/v1.2.0/SHA256SUMS.txt"
+              "url": "https://api.github.com/repos/suitandsyntax/PPS/releases/assets/102",
+              "browser_download_url": "https://github.com/suitandsyntax/PPS/releases/download/v1.2.0/SHA256SUMS.txt"
             }
           ]
         }
@@ -129,14 +162,14 @@ public sealed class AppUpdateServiceTests
           "assets": [
             {
               "name": "PPS-Setup-x64.exe",
-              "url": "https://api.github.com/repos/manarshi-stack02/PPS/releases/assets/101",
-              "browser_download_url": "https://github.com/manarshi-stack02/PPS/releases/download/v1.2.0/PPS-Setup-x64.exe",
+              "url": "https://api.github.com/repos/suitandsyntax/PPS/releases/assets/101",
+              "browser_download_url": "https://github.com/suitandsyntax/PPS/releases/download/v1.2.0/PPS-Setup-x64.exe",
               "digest": "md5:1234"
             },
             {
               "name": "SHA256SUMS.txt",
-              "url": "https://api.github.com/repos/manarshi-stack02/PPS/releases/assets/102",
-              "browser_download_url": "https://github.com/manarshi-stack02/PPS/releases/download/v1.2.0/SHA256SUMS.txt"
+              "url": "https://api.github.com/repos/suitandsyntax/PPS/releases/assets/102",
+              "browser_download_url": "https://github.com/suitandsyntax/PPS/releases/download/v1.2.0/SHA256SUMS.txt"
             }
           ]
         }

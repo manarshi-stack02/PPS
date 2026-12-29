@@ -143,6 +143,12 @@ public sealed record AppUpdateReleaseMetadata(
 
 public static class AppUpdateReleaseParser
 {
+    // The end-user release repository is intentionally separate from the source repository.
+    public const string LatestReleaseApiUrl =
+        "https://api.github.com/repos/suitandsyntax/PPS/releases/latest";
+    public const string LatestReleaseApiPath = "/repos/suitandsyntax/PPS/releases/latest";
+    public const string ApiReleaseAssetPathPrefix = "/repos/suitandsyntax/PPS/releases/assets/";
+    public const string BrowserReleaseAssetPathPrefix = "/suitandsyntax/PPS/releases/download/";
     public static AppUpdateReleaseMetadata ParseReleaseJson(string json)
     {
         using var document = JsonDocument.Parse(json);
@@ -281,11 +287,11 @@ public static class AppUpdateReleaseParser
             (
                 (string.Equals(uri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase) &&
                  uri.AbsolutePath.StartsWith(
-                     "/repos/manarshi-stack02/PPS/releases/assets/",
+                     ApiReleaseAssetPathPrefix,
                      StringComparison.OrdinalIgnoreCase)) ||
                 (string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) &&
                  uri.AbsolutePath.StartsWith(
-                     "/manarshi-stack02/PPS/releases/download/",
+                     BrowserReleaseAssetPathPrefix,
                      StringComparison.OrdinalIgnoreCase))
             );
 
