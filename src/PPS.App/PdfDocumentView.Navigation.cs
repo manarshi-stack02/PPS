@@ -75,7 +75,8 @@ public partial class PdfDocumentView
             pageNumber < 1 || pageNumber > session.PageCount)
             return;
 
-        var targetOffset = Math.Max(0, GetPageTopOffset(pageNumber));
+        // Keep the page top below the 64-DIP floating command capsule clearance.
+        var targetOffset = Math.Max(0, GetPageTopOffset(pageNumber) - 64.0);
         if (smooth)
             await AnimateScrollToOffsetAsync(targetOffset);
         else

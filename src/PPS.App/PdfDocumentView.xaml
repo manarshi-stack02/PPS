@@ -599,7 +599,6 @@
                 BorderThickness="1" Panel.ZIndex="70"
                 Visibility="Collapsed" Opacity="0"
                 RenderTransformOrigin="1,0"
-                RenderTransform="{x:Static Transform.Identity}"
                 Effect="{DynamicResource PdfPageShadowEffect}">
             <Grid>
                 <Grid.RowDefinitions>
@@ -652,20 +651,22 @@
                             ToolTip="Cancel OCR"/>
                 </Grid>
 
-                <Grid Grid.Row="2" Margin="0,0,0,8">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <ProgressBar x:Name="TextExtractionProgressBar" Height="3" Minimum="0"
-                                 Maximum="100" Value="0" Visibility="Collapsed"
+                <StackPanel Grid.Row="2" Margin="0,0,0,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="TextExtractionStatusText" Text="Ready • Offline"
+                                   FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"
+                                   VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        <Button Grid.Column="1" Content="Select Area" Margin="8,0,0,0"
+                                Padding="7,3" FontSize="9"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="ExtractionSelectArea_Click"
+                                ToolTip="Select a region of the PDF page for OCR"/>
+                    </Grid>
+                    <ProgressBar x:Name="TextExtractionProgressBar" Height="3" Margin="0,6,0,0"
+                                 Minimum="0" Maximum="100" Value="0" Visibility="Collapsed"
                                  Foreground="{DynamicResource AccentBrush}"
                                  Background="{DynamicResource SliderTrackBrush}"/>
-                    <TextBlock x:Name="TextExtractionStatusText" Text="Ready • Offline"
-                               FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"
-                               VerticalAlignment="Center" TextWrapping="Wrap"/>
-                    <Button Grid.Column="1" Content="Select Area" Margin="8,0,0,0"
-                            Padding="7,3" FontSize="9"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="ExtractionSelectArea_Click"
-                            ToolTip="Select a region of the PDF page for OCR"/>
                     <ComboBox x:Name="ExtractionScopeComboBox" Visibility="Collapsed"
                               SelectedIndex="0"
                               SelectionChanged="ExtractionScope_SelectionChanged">
@@ -673,7 +674,7 @@
                         <ComboBoxItem Content="All Pages"/>
                         <ComboBoxItem Content="Select Area"/>
                     </ComboBox>
-                </Grid>
+                </StackPanel>
 
                 <TextBox x:Name="TextExtractionTextBox" Grid.Row="3" Text=""
                          AcceptsReturn="True" AcceptsTab="True" IsReadOnly="True"

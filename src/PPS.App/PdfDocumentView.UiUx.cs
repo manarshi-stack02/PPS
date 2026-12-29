@@ -132,9 +132,10 @@ public partial class PdfDocumentView
 
     private void AnimateToolInspector(Border panel, bool show)
     {
-        var generation = panel.Tag is int value ? value + 1 : 1;
-        panel.Tag = generation;
+        if (visible && panel.Visibility == Visibility.Visible && !_isTextExtractionPanelClosing)
+            return;
 
+        var generation = ++_textExtractionPanelAnimationGeneration;
         var transform = panel.RenderTransform as TranslateTransform;
         if (transform is null)
         {
@@ -170,8 +171,9 @@ public partial class PdfDocumentView
         };
         opacity.Completed += (_, _) =>
         {
-            if (panel.Tag is int current && current == generation)
+            if (_textExtractionPanelAnimationGeneration == generation)
             {
+                _isTextExtractionPanelClosing = false;
                 panel.Visibility = Visibility.Collapsed;
                 panel.BeginAnimation(UIElement.OpacityProperty, null);
                 transform.BeginAnimation(TranslateTransform.XProperty, null);
@@ -210,6 +212,9 @@ public partial class PdfDocumentView
             new DoubleAnimation(8, 0, duration) { EasingFunction = ease });
     }
 
+    private int _textExtractionPanelAnimationGeneration;
+    private bool _isTextExtractionPanelClosing;
+
     private void SetTextExtractionPanelVisible(bool visible)
     {
         var panel = TextExtractionPanel;
@@ -234,6 +239,7 @@ public partial class PdfDocumentView
 
         if (visible)
         {
+            _isTextExtractionPanelClosing = false;
             panel.Visibility = Visibility.Visible;
             panel.Opacity = 0;
             transform.X = 34;
@@ -247,6 +253,7 @@ public partial class PdfDocumentView
         if (panel.Visibility != Visibility.Visible)
             return;
 
+        _isTextExtractionPanelClosing = true;
         var fade = new DoubleAnimation(panel.Opacity, 0, duration)
         {
             EasingFunction = ease

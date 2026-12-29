@@ -275,7 +275,7 @@ public partial class PdfDocumentView
 
         _restoreExtractionPanelAfterArea =
             TextExtractionPanel.Visibility == Visibility.Visible;
-        TextExtractionPanel.Visibility = Visibility.Collapsed;
+        SetTextExtractionPanelVisible(false);
         SearchPanel.Visibility = Visibility.Collapsed;
 
         _isAreaSelecting = true;
@@ -335,7 +335,7 @@ public partial class PdfDocumentView
         var cancellation = new CancellationTokenSource();
         _textExtractionCancellation = cancellation;
 
-        TextExtractionPanel.Visibility = Visibility.Visible;
+        SetTextExtractionPanelVisible(true);
         TextExtractionTextBox.Clear();
         TextExtractionProgressBar.Value = 0;
         TextExtractionProgressBar.IsIndeterminate = true;
@@ -617,7 +617,7 @@ public partial class PdfDocumentView
             }
 
             if (_restoreExtractionPanelAfterArea)
-                TextExtractionPanel.Visibility = Visibility.Visible;
+                SetTextExtractionPanelVisible(true);
             _restoreExtractionPanelAfterArea = false;
 
             e.Handled = true;
@@ -750,7 +750,7 @@ public partial class PdfDocumentView
         _textExtractionCancellation?.Cancel();
         TextExtractionProgressBar.IsIndeterminate = false;
         TextExtractionProgressBar.Visibility = Visibility.Collapsed;
-        TextExtractionPanel.Visibility = Visibility.Collapsed;
+        SetTextExtractionPanelVisible(false);
     }
 
 
@@ -852,7 +852,7 @@ public partial class PdfDocumentView
         var cancellation = new CancellationTokenSource();
         _textExtractionCancellation = cancellation;
 
-        TextExtractionPanel.Visibility = Visibility.Visible;
+        SetTextExtractionPanelVisible(true);
         TextExtractionTextBox.Clear();
         TextExtractionProgressBar.Value = 0;
         TextExtractionProgressBar.IsIndeterminate = false;
@@ -1072,7 +1072,7 @@ public partial class PdfDocumentView
         var cancellation = new CancellationTokenSource();
         _textExtractionCancellation = cancellation;
 
-        TextExtractionPanel.Visibility = Visibility.Visible;
+        SetTextExtractionPanelVisible(true);
         TextExtractionProgressBar.Value = 0;
         TextExtractionProgressBar.IsIndeterminate = true;
         TextExtractionProgressBar.Visibility = Visibility.Visible;
