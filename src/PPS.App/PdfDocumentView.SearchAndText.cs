@@ -342,6 +342,7 @@ public partial class PdfDocumentView
         if (_session == null || _isDisposed)
             return;
 
+        CloseSelectionActionPopup();
         SetTextExtractionPanelVisible(false);
         SearchPanel.Visibility = Visibility.Visible;
         SearchTextBox.Focus();
@@ -578,6 +579,8 @@ public partial class PdfDocumentView
             return;
 
         ClearPdfTextSelection();
+        _selectedMarkupIndex = -1;
+        UpdateActionButtons();
         _restoreExtractionPanelAfterArea =
             TextExtractionPanel.Visibility == Visibility.Visible;
         SetTextExtractionPanelVisible(false);
