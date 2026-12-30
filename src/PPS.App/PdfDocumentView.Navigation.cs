@@ -665,11 +665,14 @@ public partial class PdfDocumentView
         if (viewport.PageNumber < 1 || viewport.PageNumber > PageCount) return;
 
         _realizedPageViewports[viewport.PageNumber] = viewport;
-        viewport.SelectionLayer.Visibility = _activeTool == EditorTool.Select
+        viewport.SelectionLayer.Visibility = SelectionOverlayEnabled
             ? Visibility.Visible : Visibility.Collapsed;
+        viewport.SelectionLayer.Cursor = SelectionToolCursor;
         viewport.MarkupCanvas.Cursor = _activeTool switch
         {
             EditorTool.Select => Cursors.Arrow,
+            EditorTool.TextSelect => Cursors.IBeam,
+            EditorTool.BoxSelect => Cursors.Cross,
             EditorTool.Pen => Cursors.Pen,
             _ => Cursors.Cross
         };
