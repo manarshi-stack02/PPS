@@ -402,56 +402,80 @@ public partial class PdfPageOrganizerWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Insert or append another PDF",
+            Title = "Insert or merge one or more PDFs",
             Filter = "PDF documents (*.pdf)|*.pdf",
             CheckFileExists = true,
-            Multiselect = false
+            Multiselect = true
         };
         if (dialog.ShowDialog(this) != true)
             return;
 
-        if (string.Equals(Path.GetFullPath(dialog.FileName), _workingBasePath, StringComparison.OrdinalIgnoreCase))
+        var sourcePaths = dialog.FileNames
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(Path.GetFullPath)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (sourcePaths.Length == 0)
+            return;
+
+        var activeDocumentPaths = new HashSet<string>(
+            new[] { _workingBasePath, _documentPath }
+                .Where(path => !string.IsNullOrWhiteSpace(path))
+                .Select(Path.GetFullPath),
+            StringComparer.OrdinalIgnoreCase);
+
+        var activeDocumentSelection = sourcePaths.FirstOrDefault(activeDocumentPaths.Contains);
+        if (activeDocumentSelection is not null)
         {
-            MessageBox.Show(this, "Choose a different PDF to insert or merge.",
-                "Same document selected", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this,
+                $"The active document cannot be selected as an input PDF:\n{Path.GetFileName(activeDocumentSelection)}",
+                "Active document selected",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
             return;
         }
 
-        var insertionIndex = GetSelectedPages().Count > 0
-            ? _pages.IndexOf(GetSelectedPages()[0])
+        var selectedPages = GetSelectedPages();
+        var insertionIndex = selectedPages.Count > 0
+            ? _pages.IndexOf(selectedPages[0])
             : _pages.Count;
         var existingPageCount = _previewSession?.PageCount ?? 0;
         var previousWorkingPath = _workingBasePath;
         var previousWasOwned = _ownsWorkingBase;
         var mergedPath = Path.Combine(_workingDirectory, $"merged-{Guid.NewGuid():N}.pdf");
+        var inputPaths = new[] { _workingBasePath }.Concat(sourcePaths).ToArray();
 
-        SetBusy(true, "Merging the selected PDF into the working copy...");
+        SetBusy(true, $"Merging {sourcePaths.Length} PDF file(s) into the working copy...");
         DisposePreviewSession();
 
         try
         {
             var passwords = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (_acceptedPassword is not null)
-                passwords[_workingBasePath] = _acceptedPassword;
+                passwords[Path.GetFullPath(_workingBasePath)] = _acceptedPassword;
 
-            try
+            // Continue prompting when more than one selected PDF is password-protected.
+            // Each accepted password is retained for the next merge attempt.
+            while (true)
             {
-                await _organizer.MergeAsync(
-                    new[] { _workingBasePath, dialog.FileName },
-                    mergedPath,
-                    inputPasswords: passwords);
-            }
-            catch (PdfPageOrganizerPasswordException passwordException)
-            {
-                var suppliedPassword = RequestPasswordForFile(passwordException.PdfPath);
-                if (suppliedPassword is null)
-                    throw new OperationCanceledException("PDF merge was cancelled because a password was not supplied.");
+                try
+                {
+                    await _organizer.MergeAsync(
+                        inputPaths,
+                        mergedPath,
+                        inputPasswords: passwords);
+                    break;
+                }
+                catch (PdfPageOrganizerPasswordException passwordException)
+                {
+                    var suppliedPassword = RequestPasswordForFile(passwordException.PdfPath);
+                    if (suppliedPassword is null)
+                        throw new OperationCanceledException(
+                            "PDF merge was cancelled because a password was not supplied.");
 
-                passwords[passwordException.PdfPath] = suppliedPassword;
-                await _organizer.MergeAsync(
-                    new[] { _workingBasePath, dialog.FileName },
-                    mergedPath,
-                    inputPasswords: passwords);
+                    passwords[Path.GetFullPath(passwordException.PdfPath)] = suppliedPassword;
+                }
             }
 
             _workingBasePath = mergedPath;
@@ -459,8 +483,12 @@ public partial class PdfPageOrganizerWindow : Window
             _acceptedPassword = null;
             await LoadPreviewSessionAsync(resetPages: false);
 
-            var addedPages = _previewSession!.PageCount - existingPageCount;
-            for (var pageNumber = existingPageCount + 1; pageNumber <= existingPageCount + addedPages; pageNumber++)
+            var totalPageCount = _previewSession?.PageCount ?? 0;
+            var addedPages = totalPageCount - existingPageCount;
+            if (addedPages <= 0)
+                throw new InvalidDataException("The selected PDF files did not contain any pages to insert.");
+
+            for (var pageNumber = existingPageCount + 1; pageNumber <= totalPageCount; pageNumber++)
                 _pages.Insert(insertionIndex++, new PageThumbnailItem(pageNumber));
 
             if (previousWasOwned && File.Exists(previousWorkingPath))
@@ -469,12 +497,26 @@ public partial class PdfPageOrganizerWindow : Window
             _isDirty = true;
             UpdatePageLabels();
             UpdatePageCount();
-            StatusText.Text = $"Inserted {addedPages} page(s) from {Path.GetFileName(dialog.FileName)}.";
+
+            var sourceDescription = sourcePaths.Length == 1
+                ? Path.GetFileName(sourcePaths[0])
+                : $"{sourcePaths.Length} PDF files";
+            StatusText.Text = $"Inserted {addedPages} page(s) from {sourceDescription}. Save to apply.";
         }
         catch (Exception exception)
         {
-            MessageBox.Show(this, exception.Message, "Could not merge PDF",
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            if (File.Exists(mergedPath))
+                File.Delete(mergedPath);
+
+            if (exception is OperationCanceledException)
+            {
+                StatusText.Text = "Merge cancelled. The working PDF has not been changed.";
+            }
+            else
+            {
+                MessageBox.Show(this, exception.Message, "Could not merge PDFs",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
 
             if (_previewSession is null && File.Exists(previousWorkingPath))
             {

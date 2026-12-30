@@ -15,28 +15,29 @@ public sealed class PdfPageOrganizerServiceTests
     {
         var first = CreatePdf(100, 110);
         var second = CreatePdf(200, 210);
+        var third = CreatePdf(300, 310);
         var output = TemporaryPath("merge");
 
         try
         {
-            await _service.MergeAsync(new[] { first, second }, output);
+            await _service.MergeAsync(new[] { first, second, third }, output);
 
             using var merged = PdfReader.Open(output, PdfDocumentOpenMode.Import);
-            Assert.Equal(4, merged.Pages.Count);
-            Assert.Equal(new[] { 100d, 110d, 200d, 210d },
+            Assert.Equal(6, merged.Pages.Count);
+            Assert.Equal(new[] { 100d, 110d, 200d, 210d, 300d, 310d },
                 ReadPageWidths(merged));
 
-            // Both source paths can be renamed after the operation has completed.
-            var firstMoved = first + ".moved";
-            var secondMoved = second + ".moved";
-            File.Move(first, firstMoved);
-            File.Move(firstMoved, first);
-            File.Move(second, secondMoved);
-            File.Move(secondMoved, second);
+            // All source paths can be renamed after the operation has completed.
+            foreach (var sourcePath in new[] { first, second, third })
+            {
+                var movedPath = sourcePath + ".moved";
+                File.Move(sourcePath, movedPath);
+                File.Move(movedPath, sourcePath);
+            }
         }
         finally
         {
-            DeleteFiles(first, second, output);
+            DeleteFiles(first, second, third, output);
         }
     }
 
