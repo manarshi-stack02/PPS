@@ -505,6 +505,9 @@ public partial class PdfPageOrganizerWindow : Window
         }
         catch (Exception exception)
         {
+            // A preview session may already have been opened on the merged temp file.
+            // Dispose it before deleting that file or restoring the previous working copy.
+            DisposePreviewSession();
             if (File.Exists(mergedPath))
                 File.Delete(mergedPath);
 
