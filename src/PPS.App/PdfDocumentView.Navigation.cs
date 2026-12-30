@@ -730,8 +730,8 @@ public partial class PdfDocumentView
 
         if (changed)
         {
+            ClearPdfTextSelection();
             _selectedMarkupIndex = -1;
-            _selectedPdfText = string.Empty;
             SelectionCanvas.Children.Clear();
             ThemeManager.RecordLastPage(FilePath, _currentPage);
             UpdateCurrentPageToolbar();
