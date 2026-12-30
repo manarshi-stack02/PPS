@@ -761,11 +761,27 @@ public partial class PdfDocumentView
             return;
         }
 
-        if (_activeTool != EditorTool.Select || _session == null || _isBusy)
+        if (_session == null || _isBusy || sender is not Canvas sourceCanvas)
             return;
 
-        var sourceCanvas = sender as Canvas ?? SelectionCanvas;
         var point = e.GetPosition(sourceCanvas);
+        if (_activeTool == EditorTool.TextSelect)
+        {
+            e.Handled = true;
+            await BeginTextSelectionAsync(sourceCanvas, point);
+            return;
+        }
+
+        if (_activeTool == EditorTool.BoxSelect)
+        {
+            BeginBoxSelection(sourceCanvas, point);
+            e.Handled = true;
+            return;
+        }
+
+        if (_activeTool != EditorTool.Select)
+            return;
+
         var cycleOverlaps = Keyboard.IsKeyDown(Key.LeftAlt) || Keyboard.IsKeyDown(Key.RightAlt);
         var handle = !cycleOverlaps && _selectedMarkupIndex >= 0
             ? GetSelectionHandle(point, GetSelectedBoundsPixels())
@@ -777,40 +793,17 @@ public partial class PdfDocumentView
 
         if (targetIndex < 0)
         {
-            // Empty page space starts a native PDF text-selection drag.
             _selectedMarkupIndex = -1;
             _selectionDragMode = SelectionDragMode.None;
             DrawSelectionHandles();
             UpdateActionButtons();
-            _isTextSelecting = true;
-            _textSelectionCanvas = sourceCanvas;
-            _textSelectionPageNumber = _activePageViewport?.PageNumber ?? _currentPage;
-            _textSelectionStart = point;
-            _selectedPdfText = string.Empty;
-            _textSelectionCanvas.Children.Clear();
-            _textSelectionCanvas.CaptureMouse();
-            ReaderStatusText.Text = "Drag across selectable PDF text · Ctrl+C to copy";
             e.Handled = true;
-
-            try
-            {
-                await EnsurePageTextCharactersAsync(_textSelectionPageNumber);
-                if (_isTextSelecting &&
-                    ReferenceEquals(_textSelectionCanvas, sender) &&
-                    _textSelectionPageNumber == _currentPage &&
-                    sender is Canvas selectionCanvas)
-                {
-                    UpdateTextSelection(Mouse.GetPosition(selectionCanvas));
-                }
-            }
-            catch (Exception ex)
-            {
-                ReaderStatusText.Text = $"Could not read selectable text on this page: {ex.Message}";
-            }
-
+            await BeginTextSelectionAsync(sourceCanvas, point);
             return;
         }
 
+        if (_selectedMarkupIndex != targetIndex)
+            CloseSelectionActionPopup();
         if (_selectedMarkupIndex != targetIndex &&
             _selectedMarkupColorPopup?.IsOpen == true)
             _selectedMarkupColorPopup.IsOpen = false;
@@ -826,7 +819,7 @@ public partial class PdfDocumentView
         _selectionChangedDuringDrag = false;
         UpdateActionButtons();
 
-        SelectionCanvas.CaptureMouse();
+        sourceCanvas.CaptureMouse();
         DrawSelectionHandles();
 
         ReaderStatusText.Text = _selectionDragMode == SelectionDragMode.Resize
@@ -834,6 +827,333 @@ public partial class PdfDocumentView
             : "Selected layer · Drag to move/reshape · Alt+click to cycle overlapping marks";
 
         e.Handled = true;
+    }
+
+
+    private async Task BeginTextSelectionAsync(Canvas sourceCanvas, Point point)
+    {
+        CloseSelectionActionPopup();
+        _selectedBoxRegion = null;
+        _boxSelectionDragMode = RegionSelectionDragMode.None;
+        _boxSelectionCanvas = sourceCanvas;
+        _textSelectionCanvas = sourceCanvas;
+        _selectedPdfTextCanvas = sourceCanvas;
+        _textSelectionStart = point;
+        _textSelectionPageNumber = _activePageViewport?.PageNumber ?? _currentPage;
+        _selectedPdfTextPageNumber = _textSelectionPageNumber;
+        _selectedPdfCharacters = Array.Empty<PdfTextCharacter>();
+        _selectedPdfText = string.Empty;
+        _isTextSelecting = true;
+
+        sourceCanvas.Children.Clear();
+        sourceCanvas.CaptureMouse();
+        ReaderStatusText.Text = "Text selection · Drag across words, lines or paragraphs";
+
+        try
+        {
+            await EnsurePageTextCharactersAsync(_textSelectionPageNumber);
+            if (_isTextSelecting &&
+                ReferenceEquals(_textSelectionCanvas, sourceCanvas) &&
+                _textSelectionPageNumber == _currentPage)
+            {
+                UpdateTextSelection(Mouse.GetPosition(sourceCanvas));
+            }
+        }
+        catch (Exception ex)
+        {
+            ReaderStatusText.Text = $"Could not read selectable text on this page: {ex.Message}";
+        }
+    }
+
+
+    private void CancelTextSelectionDrag()
+    {
+        _isTextSelecting = false;
+        _textSelectionCanvas?.ReleaseMouseCapture();
+        _textSelectionCanvas = null;
+    }
+
+
+    private void CancelBoxSelectionDrag()
+    {
+        _boxSelectionCanvas?.ReleaseMouseCapture();
+        _boxSelectionDragMode = RegionSelectionDragMode.None;
+        _boxSelectionRectangle = null;
+
+        if (_boxSelectionCanvas != null)
+        {
+            if (_selectedBoxRegion.HasValue)
+                DrawBoxSelectionVisual(_boxSelectionCanvas, _selectedBoxRegion.Value, includeText: true);
+            else
+                _boxSelectionCanvas.Children.Clear();
+        }
+    }
+
+
+    private void BeginBoxSelection(Canvas sourceCanvas, Point point)
+    {
+        CloseSelectionActionPopup();
+        var pageNumber = _activePageViewport?.PageNumber ?? _currentPage;
+
+        if (_selectedBoxRegion.HasValue &&
+            _selectedPdfTextPageNumber == pageNumber)
+        {
+            var region = _selectedBoxRegion.Value;
+            var bounds = new MarkupBounds(
+                region.Left, region.Top, region.Right, region.Bottom);
+            var handle = GetSelectionHandle(point, bounds);
+
+            if (handle != ResizeHandle.None)
+            {
+                _boxSelectionDragMode = RegionSelectionDragMode.Resize;
+                _boxSelectionResizeHandle = handle;
+            }
+            else if (region.Contains(point))
+            {
+                _boxSelectionDragMode = RegionSelectionDragMode.Move;
+                _boxSelectionResizeHandle = ResizeHandle.None;
+            }
+        }
+
+        if (_boxSelectionDragMode == RegionSelectionDragMode.None)
+        {
+            ClearPdfTextSelection();
+            _boxSelectionDragMode = RegionSelectionDragMode.Create;
+            _selectedPdfTextPageNumber = pageNumber;
+            _boxSelectionPageNumber = pageNumber;
+            _boxSelectionStart = point;
+            _boxSelectionOriginalRegion = Rect.Empty;
+            _boxSelectionRectangle = new Rectangle
+            {
+                Fill = new SolidColorBrush(Color.FromArgb(34, 59, 130, 246)),
+                Stroke = new SolidColorBrush(Color.FromRgb(59, 130, 246)),
+                StrokeThickness = 1.4,
+                StrokeDashArray = new DoubleCollection { 4, 2 },
+                IsHitTestVisible = false
+            };
+            sourceCanvas.Children.Clear();
+            sourceCanvas.Children.Add(_boxSelectionRectangle);
+        }
+        else
+        {
+            _boxSelectionOriginalRegion = _selectedBoxRegion!.Value;
+            _boxSelectionStart = point;
+            _boxSelectionPageNumber = pageNumber;
+        }
+
+        _boxSelectionCanvas = sourceCanvas;
+        sourceCanvas.CaptureMouse();
+        ReaderStatusText.Text = _boxSelectionDragMode switch
+        {
+            RegionSelectionDragMode.Move => "Box selection · Drag inside the rectangle to move it",
+            RegionSelectionDragMode.Resize => "Box selection · Drag a handle to resize the selected area",
+            _ => "Box selection · Drag around text or page content"
+        };
+    }
+
+
+    private void UpdateBoxSelectionDrag(Point current)
+    {
+        if (_boxSelectionCanvas == null)
+            return;
+
+        Rect region;
+        switch (_boxSelectionDragMode)
+        {
+            case RegionSelectionDragMode.Create:
+            {
+                var bounds = GetDragBounds(_boxSelectionStart, current, false);
+                region = new Rect(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
+                _selectedBoxRegion = region;
+                DrawBoxSelectionVisual(_boxSelectionCanvas, region, includeText: false, dashed: true);
+                break;
+            }
+            case RegionSelectionDragMode.Move:
+            {
+                var dx = current.X - _boxSelectionStart.X;
+                var dy = current.Y - _boxSelectionStart.Y;
+                region = new Rect(
+                    _boxSelectionOriginalRegion.Left + dx,
+                    _boxSelectionOriginalRegion.Top + dy,
+                    _boxSelectionOriginalRegion.Width,
+                    _boxSelectionOriginalRegion.Height);
+                region = ClampSelectionRegion(region, _boxSelectionCanvas);
+                _selectedBoxRegion = region;
+                DrawBoxSelectionVisual(_boxSelectionCanvas, region, includeText: false);
+                break;
+            }
+            case RegionSelectionDragMode.Resize:
+            {
+                region = ResizeSelectionRegion(
+                    _boxSelectionOriginalRegion,
+                    _boxSelectionResizeHandle,
+                    _boxSelectionStart,
+                    current);
+                region = ClampSelectionRegion(region, _boxSelectionCanvas);
+                _selectedBoxRegion = region;
+                DrawBoxSelectionVisual(_boxSelectionCanvas, region, includeText: false);
+                break;
+            }
+        }
+    }
+
+
+    private static Rect ClampSelectionRegion(Rect region, Canvas canvas)
+    {
+        var width = Math.Max(8, region.Width);
+        var height = Math.Max(8, region.Height);
+        var maxLeft = Math.Max(0, canvas.ActualWidth - width);
+        var maxTop = Math.Max(0, canvas.ActualHeight - height);
+        var left = Math.Clamp(region.Left, 0, maxLeft);
+        var top = Math.Clamp(region.Top, 0, maxTop);
+        return new Rect(left, top, width, height);
+    }
+
+
+    private static Rect ResizeSelectionRegion(
+        Rect original,
+        ResizeHandle handle,
+        Point start,
+        Point current)
+    {
+        var dx = current.X - start.X;
+        var dy = current.Y - start.Y;
+        var left = original.Left;
+        var top = original.Top;
+        var right = original.Right;
+        var bottom = original.Bottom;
+        const double minimumSize = 8;
+
+        if (handle is ResizeHandle.Left or ResizeHandle.TopLeft or ResizeHandle.BottomLeft)
+            left = Math.Min(right - minimumSize, original.Left + dx);
+        if (handle is ResizeHandle.Right or ResizeHandle.TopRight or ResizeHandle.BottomRight)
+            right = Math.Max(left + minimumSize, original.Right + dx);
+        if (handle is ResizeHandle.Top or ResizeHandle.TopLeft or ResizeHandle.TopRight)
+            top = Math.Min(bottom - minimumSize, original.Top + dy);
+        if (handle is ResizeHandle.Bottom or ResizeHandle.BottomLeft or ResizeHandle.BottomRight)
+            bottom = Math.Max(top + minimumSize, original.Bottom + dy);
+
+        return new Rect(left, top, right - left, bottom - top);
+    }
+
+
+    private void DrawBoxSelectionVisual(
+        Canvas canvas,
+        Rect region,
+        bool includeText,
+        bool dashed = false)
+    {
+        canvas.Children.Clear();
+
+        var area = new Rectangle
+        {
+            Width = Math.Max(1, region.Width),
+            Height = Math.Max(1, region.Height),
+            Fill = new SolidColorBrush(Color.FromArgb(32, 59, 130, 246)),
+            Stroke = new SolidColorBrush(Color.FromRgb(59, 130, 246)),
+            StrokeThickness = 1.35,
+            StrokeDashArray = dashed ? new DoubleCollection { 4, 2 } : null,
+            IsHitTestVisible = false
+        };
+        Canvas.SetLeft(area, region.Left);
+        Canvas.SetTop(area, region.Top);
+        canvas.Children.Add(area);
+
+        if (includeText)
+            DrawSelectedTextCharacters(canvas, Color.FromArgb(78, 59, 130, 246));
+
+        if (dashed)
+            return;
+
+        const double handleSize = 8;
+        var middleX = (region.Left + region.Right) / 2;
+        var middleY = (region.Top + region.Bottom) / 2;
+        var centers = new[]
+        {
+            new Point(region.Left, region.Top),
+            new Point(middleX, region.Top),
+            new Point(region.Right, region.Top),
+            new Point(region.Right, middleY),
+            new Point(region.Right, region.Bottom),
+            new Point(middleX, region.Bottom),
+            new Point(region.Left, region.Bottom),
+            new Point(region.Left, middleY)
+        };
+
+        foreach (var center in centers)
+        {
+            var handle = new Rectangle
+            {
+                Width = handleSize,
+                Height = handleSize,
+                Fill = Brushes.White,
+                Stroke = new SolidColorBrush(Color.FromRgb(37, 99, 235)),
+                StrokeThickness = 1.2,
+                IsHitTestVisible = false
+            };
+            Canvas.SetLeft(handle, center.X - handleSize / 2);
+            Canvas.SetTop(handle, center.Y - handleSize / 2);
+            canvas.Children.Add(handle);
+        }
+    }
+
+
+    private async Task CompleteBoxSelectionAsync(
+        Canvas canvas,
+        int pageNumber,
+        Rect region)
+    {
+        _selectedBoxRegion = region;
+        _boxSelectionPageNumber = pageNumber;
+        _selectedPdfTextPageNumber = pageNumber;
+        _selectedPdfTextCanvas = canvas;
+
+        try
+        {
+            var characters = await EnsurePageTextCharactersAsync(pageNumber);
+            if (!ReferenceEquals(_selectedPdfTextCanvas, canvas) ||
+                !_selectedBoxRegion.HasValue ||
+                pageNumber != _currentPage)
+                return;
+
+            _selectedPdfCharacters = PdfTextSelectionBuilder.Select(
+                characters,
+                new PdfTextSelectionRegion(
+                    region.Left, region.Top, region.Right, region.Bottom));
+            _selectedPdfText = PdfTextSelectionBuilder.BuildText(_selectedPdfCharacters);
+            DrawBoxSelectionVisual(canvas, region, includeText: true);
+            ShowSelectionActionPopup(canvas, region, boxSelection: true);
+
+            ReaderStatusText.Text = string.IsNullOrWhiteSpace(_selectedPdfText)
+                ? "Box selected · No embedded text found · Use Recognize text in area (OCR)"
+                : $"Box selected · {_selectedPdfText.Length:N0} text characters";
+        }
+        catch (Exception ex)
+        {
+            ReaderStatusText.Text = $"Could not read text in selected area: {ex.Message}";
+        }
+    }
+
+
+    private void ClearPdfTextSelection()
+    {
+        CloseSelectionActionPopup();
+        CancelTextSelectionDrag();
+        _boxSelectionCanvas?.ReleaseMouseCapture();
+        _boxSelectionDragMode = RegionSelectionDragMode.None;
+        _boxSelectionRectangle = null;
+
+        var selectedCanvas = _selectedPdfTextCanvas ?? _boxSelectionCanvas;
+        selectedCanvas?.Children.Clear();
+        _selectedPdfTextCanvas = null;
+        _boxSelectionCanvas = null;
+        _selectedPdfCharacters = Array.Empty<PdfTextCharacter>();
+        _selectedPdfText = string.Empty;
+        _selectedPdfTextPageNumber = 0;
+        _selectedBoxRegion = null;
+
+        if (_activeTool == EditorTool.Select)
+            DrawSelectionHandles();
     }
 
 
