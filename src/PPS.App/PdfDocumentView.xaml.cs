@@ -32,9 +32,26 @@ public partial class PdfDocumentView : UserControl, IDisposable
     private enum EditorTool
     {
         Select,
+        TextSelect,
+        BoxSelect,
         Highlight,
         Pen,
         Cover
+    }
+
+    private enum RegionSelectionDragMode
+    {
+        None,
+        Create,
+        Move,
+        Resize
+    }
+
+    private enum TextMarkupAction
+    {
+        Highlight,
+        Underline,
+        Strikethrough
     }
 
     private enum SampleTarget
@@ -85,9 +102,24 @@ public partial class PdfDocumentView : UserControl, IDisposable
     private CancellationTokenSource? _textExtractionCancellation;
     private bool _isTextSelecting;
     private Canvas? _textSelectionCanvas;
+    private Canvas? _selectedPdfTextCanvas;
     private Point _textSelectionStart;
     private int _textSelectionPageNumber;
+    private int _selectedPdfTextPageNumber;
+    private IReadOnlyList<PdfTextCharacter> _selectedPdfCharacters = Array.Empty<PdfTextCharacter>();
     private string _selectedPdfText = string.Empty;
+    private Popup? _selectionActionPopup;
+    private StackPanel? _selectionActionItemsPanel;
+    private TextBlock? _selectionActionPopupTitle;
+
+    private RegionSelectionDragMode _boxSelectionDragMode;
+    private Canvas? _boxSelectionCanvas;
+    private Rectangle? _boxSelectionRectangle;
+    private Point _boxSelectionStart;
+    private Rect? _selectedBoxRegion;
+    private Rect _boxSelectionOriginalRegion;
+    private int _boxSelectionPageNumber;
+    private ResizeHandle _boxSelectionResizeHandle;
     private int _textExtractionRunId;
 
     private CancellationTokenSource? _searchCancellation;
@@ -176,6 +208,14 @@ public partial class PdfDocumentView : UserControl, IDisposable
 
     private Canvas AnnotationCanvas => _activePageViewport?.MarkupCanvas ?? _emptyAnnotationCanvas;
     private Canvas SelectionCanvas => _activePageViewport?.SelectionLayer ?? _emptySelectionCanvas;
+    private bool SelectionOverlayEnabled =>
+        _activeTool is EditorTool.Select or EditorTool.TextSelect or EditorTool.BoxSelect;
+    private Cursor SelectionToolCursor => _activeTool switch
+    {
+        EditorTool.TextSelect => Cursors.IBeam,
+        EditorTool.BoxSelect => Cursors.Cross,
+        _ => Cursors.Arrow
+    };
 
     public string FilePath { get; private set; }
     public bool IsDirty => _isDirty;
@@ -209,6 +249,7 @@ public partial class PdfDocumentView : UserControl, IDisposable
     {
         InitializeComponent();
         InitializeSelectedMarkupColorPopup();
+        InitializeSelectionActionPopup();
 
         FilePath = Path.GetFullPath(filePath);
         PdfPagesItemsControl.ItemsSource = _pageItems;
