@@ -339,6 +339,22 @@
                               StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                               StrokeLineJoin="Round" Fill="Transparent"/>
                     </Button>
+                    <Button x:Name="TextSelectToolButton" Width="32" Height="32"
+                            Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="TextSelectTool_Click" ToolTip="Select PDF text">
+                        <Path Data="M 4,4 L 20,4 M 12,4 L 12,20 M 4,20 L 20,20"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.8" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="BoxSelectToolButton" Width="32" Height="32"
+                            Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="BoxSelectTool_Click" ToolTip="Select a rectangular PDF area">
+                        <Path Data="M 4,4 L 20,4 L 20,20 L 4,20 Z"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.6" StrokeDashArray="2,2"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
                     <Button x:Name="HighlightToolButton" Style="{StaticResource CapsuleToolButtonStyle}"
                             Click="HighlightTool_Click" ToolTip="Highlight tool">
                         <Path Data="{StaticResource IconHighlighter}" Width="18" Height="18" Stretch="Uniform"
