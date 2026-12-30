@@ -56,6 +56,10 @@ public partial class PdfDocumentView
 
     private void SelectTool_Click(object sender, RoutedEventArgs e) => SetTool(EditorTool.Select);
 
+    private void TextSelectTool_Click(object sender, RoutedEventArgs e) => SetTool(EditorTool.TextSelect);
+
+    private void BoxSelectTool_Click(object sender, RoutedEventArgs e) => SetTool(EditorTool.BoxSelect);
+
     private void HighlightTool_Click(object sender, RoutedEventArgs e) => SetTool(EditorTool.Highlight);
 
     private void PenTool_Click(object sender, RoutedEventArgs e) => SetTool(EditorTool.Pen);
@@ -66,18 +70,21 @@ public partial class PdfDocumentView
     private void SetTool(EditorTool tool)
     {
         _sampleTarget = SampleTarget.None;
-        if (tool != EditorTool.Select && _isTextSelecting)
-        {
-            _isTextSelecting = false;
-            _textSelectionCanvas?.ReleaseMouseCapture();
-            _textSelectionCanvas = null;
-        }
+        if (tool != EditorTool.TextSelect && _isTextSelecting)
+            CancelTextSelectionDrag();
+        if (tool != EditorTool.BoxSelect &&
+            _boxSelectionDragMode != RegionSelectionDragMode.None)
+            CancelBoxSelectionDrag();
+        if (tool is not (EditorTool.TextSelect or EditorTool.BoxSelect))
+            CloseSelectionActionPopup();
 
         _activeTool = tool;
         var activeStyle = (Style)FindResource("CapsuleActiveToolButtonStyle");
         var idleStyle = (Style)FindResource("CapsuleToolButtonStyle");
 
         SelectToolButton.Style = tool == EditorTool.Select ? activeStyle : idleStyle;
+        TextSelectToolButton.Style = tool == EditorTool.TextSelect ? activeStyle : idleStyle;
+        BoxSelectToolButton.Style = tool == EditorTool.BoxSelect ? activeStyle : idleStyle;
         HighlightToolButton.Style = tool == EditorTool.Highlight ? activeStyle : idleStyle;
         PenToolButton.Style = tool == EditorTool.Pen ? activeStyle : idleStyle;
         CoverToolButton.Style = tool == EditorTool.Cover ? activeStyle : idleStyle;
@@ -89,28 +96,41 @@ public partial class PdfDocumentView
 
         foreach (var viewport in _realizedPageViewports.Values)
         {
-            viewport.SelectionLayer.Visibility = tool == EditorTool.Select
+            viewport.SelectionLayer.Visibility = tool is EditorTool.Select or EditorTool.TextSelect or EditorTool.BoxSelect
                 ? Visibility.Visible : Visibility.Collapsed;
+            viewport.SelectionLayer.Cursor = tool switch
+            {
+                EditorTool.TextSelect => Cursors.IBeam,
+                EditorTool.BoxSelect => Cursors.Cross,
+                _ => Cursors.Arrow
+            };
             viewport.MarkupCanvas.Cursor = tool switch
             {
                 EditorTool.Select => Cursors.Arrow,
+                EditorTool.TextSelect => Cursors.IBeam,
+                EditorTool.BoxSelect => Cursors.Cross,
                 EditorTool.Pen => Cursors.Pen,
                 _ => Cursors.Cross
             };
         }
 
-        SelectionCanvas.Visibility = tool == EditorTool.Select
+        SelectionCanvas.Visibility = SelectionOverlayEnabled
             ? Visibility.Visible : Visibility.Collapsed;
+        SelectionCanvas.Cursor = SelectionToolCursor;
         AnnotationCanvas.Cursor = tool switch
         {
             EditorTool.Select => Cursors.Arrow,
+            EditorTool.TextSelect => Cursors.IBeam,
+            EditorTool.BoxSelect => Cursors.Cross,
             EditorTool.Pen => Cursors.Pen,
             _ => Cursors.Cross
         };
 
         ReaderStatusText.Text = tool switch
         {
-            EditorTool.Select => "Selection tool · Select a mark to move or reshape it using the handles",
+            EditorTool.Select => "Annotation selection · Select a mark to move, reshape or delete",
+            EditorTool.TextSelect => "Text selection · Drag across PDF text to select words and paragraphs",
+            EditorTool.BoxSelect => "Box selection · Drag a rectangle around page content · Resize the selection with its handles",
             EditorTool.Highlight => $"Highlight layer · {ToHex(_highlightColor)} · Draw, then select to reshape",
             EditorTool.Pen => $"Pen tool · {ToHex(_penColor)} · Draw freehand marks",
             EditorTool.Cover => "Cover layer · Choose a shape, fill and border, then draw. Visual cover only; not secure redaction.",
