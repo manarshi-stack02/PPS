@@ -1175,6 +1175,14 @@ public partial class PdfDocumentView
             return;
         }
 
+        if (_boxSelectionDragMode != RegionSelectionDragMode.None &&
+            _boxSelectionCanvas != null &&
+            ReferenceEquals(sender, _boxSelectionCanvas))
+        {
+            UpdateBoxSelectionDrag(e.GetPosition(_boxSelectionCanvas));
+            return;
+        }
+
         if (_isTextSelecting)
         {
             if (_textSelectionCanvas != null && ReferenceEquals(sender, _textSelectionCanvas))
@@ -1219,7 +1227,7 @@ public partial class PdfDocumentView
     }
 
 
-    private void SelectionCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    private async void SelectionCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (_isAreaSelecting && _areaSelectionCanvas != null &&
             _areaSelectionRectangle != null &&
@@ -1260,14 +1268,62 @@ public partial class PdfDocumentView
             return;
         }
 
+        if (_boxSelectionDragMode != RegionSelectionDragMode.None &&
+            _boxSelectionCanvas != null &&
+            ReferenceEquals(sender, _boxSelectionCanvas))
+        {
+            var canvas = _boxSelectionCanvas;
+            var pageNumber = _boxSelectionPageNumber;
+            var mode = _boxSelectionDragMode;
+            var current = e.GetPosition(canvas);
+
+            if (mode == RegionSelectionDragMode.Create)
+            {
+                var bounds = GetDragBounds(_boxSelectionStart, current, false);
+                _selectedBoxRegion = new Rect(
+                    bounds.Left, bounds.Top, bounds.Width, bounds.Height);
+            }
+
+            canvas.ReleaseMouseCapture();
+            _boxSelectionRectangle = null;
+            _boxSelectionDragMode = RegionSelectionDragMode.None;
+            e.Handled = true;
+
+            if (!_selectedBoxRegion.HasValue ||
+                _selectedBoxRegion.Value.Width < 8 ||
+                _selectedBoxRegion.Value.Height < 8)
+            {
+                ClearPdfTextSelection();
+                ReaderStatusText.Text = "Box selection too small · Drag a larger region.";
+                return;
+            }
+
+            var region = _selectedBoxRegion.Value;
+            await CompleteBoxSelectionAsync(canvas, pageNumber, region);
+            return;
+        }
+
         if (_isTextSelecting)
         {
+            var canvas = _textSelectionCanvas;
             _isTextSelecting = false;
-            _textSelectionCanvas?.ReleaseMouseCapture();
+            canvas?.ReleaseMouseCapture();
             _textSelectionCanvas = null;
-            ReaderStatusText.Text = string.IsNullOrWhiteSpace(_selectedPdfText)
-                ? "No selectable text in this area · Scanned pages can use Extract Text / OCR"
-                : $"Selected {_selectedPdfText.Length:N0} text characters · Press Ctrl+C to copy";
+
+            if (canvas != null && _selectedPdfCharacters.Count > 0 &&
+                !string.IsNullOrWhiteSpace(_selectedPdfText))
+            {
+                var bounds = GetSelectedPdfTextBounds();
+                ShowSelectionActionPopup(canvas, bounds, boxSelection: false);
+                ReaderStatusText.Text =
+                    $"Selected {_selectedPdfText.Length:N0} text characters · Choose an action from the floating menu";
+            }
+            else
+            {
+                ReaderStatusText.Text =
+                    "No selectable text found · Scanned pages can use Box Select and OCR";
+            }
+
             e.Handled = true;
             return;
         }
