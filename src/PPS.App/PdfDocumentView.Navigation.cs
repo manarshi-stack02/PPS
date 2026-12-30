@@ -398,6 +398,19 @@ public partial class PdfDocumentView
             return;
         }
 
+        if (e.Key == Key.Escape &&
+            (_isTextSelecting ||
+             _boxSelectionDragMode != RegionSelectionDragMode.None ||
+             _selectedBoxRegion.HasValue ||
+             _selectedPdfCharacters.Count > 0 ||
+             _selectionActionPopup?.IsOpen == true))
+        {
+            ClearPdfTextSelection();
+            ReaderStatusText.Text = "PDF selection cleared.";
+            e.Handled = true;
+            return;
+        }
+
         var textInputFocused = IsTextInputFocused();
         if (!textInputFocused && (e.Key == Key.Delete || e.Key == Key.Back))
         {
