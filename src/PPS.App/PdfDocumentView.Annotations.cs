@@ -1202,8 +1202,14 @@ public partial class PdfDocumentView
             return;
 
         var bounds = GetSelectedBoundsPixels();
-        if (bounds.Width < 1 || bounds.Height < 1)
+        if (bounds.Width < 1)
             return;
+        if (bounds.Height < 1)
+            bounds = new MarkupBounds(
+                bounds.Left,
+                bounds.Top - 4,
+                bounds.Right,
+                bounds.Bottom + 4);
 
         var outline = new Rectangle
         {
