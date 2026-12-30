@@ -182,6 +182,7 @@ public partial class PdfDocumentView
         {
             Clipboard.SetText(_selectedPdfText);
             ReaderStatusText.Text = $"Copied {_selectedPdfText.Length:N0} selected PDF text characters.";
+            CloseSelectionActionPopup();
         }
         catch (Exception ex)
         {
@@ -196,7 +197,7 @@ public partial class PdfDocumentView
             return;
 
         var query = _selectedPdfText.Trim();
-        SearchTextBox.Text = query;
+        CloseSelectionActionPopup();
         FocusSearch();
         SearchTextBox.Text = query;
     }
@@ -576,6 +577,7 @@ public partial class PdfDocumentView
         if (_session == null || _isBusy || _isAreaSelecting)
             return;
 
+        ClearPdfTextSelection();
         _restoreExtractionPanelAfterArea =
             TextExtractionPanel.Visibility == Visibility.Visible;
         SetTextExtractionPanelVisible(false);
