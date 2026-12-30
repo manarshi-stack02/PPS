@@ -838,9 +838,11 @@ public partial class PdfDocumentView
     private async Task BeginTextSelectionAsync(Canvas sourceCanvas, Point point)
     {
         CloseSelectionActionPopup();
+        _boxSelectionCanvas?.ReleaseMouseCapture();
+        _boxSelectionCanvas = null;
+        _boxSelectionRectangle = null;
         _selectedBoxRegion = null;
         _boxSelectionDragMode = RegionSelectionDragMode.None;
-        _boxSelectionCanvas = sourceCanvas;
         _textSelectionCanvas = sourceCanvas;
         _selectedPdfTextCanvas = sourceCanvas;
         _textSelectionStart = point;
@@ -928,7 +930,7 @@ public partial class PdfDocumentView
             _boxSelectionPageNumber = pageNumber;
             _boxSelectionStart = point;
             _boxSelectionOriginalRegion = Rect.Empty;
-            _boxSelectionRectangle = new Rectangle
+            var selectionOutline = new Rectangle
             {
                 Fill = new SolidColorBrush(Color.FromArgb(34, 59, 130, 246)),
                 Stroke = new SolidColorBrush(Color.FromRgb(59, 130, 246)),
@@ -936,8 +938,9 @@ public partial class PdfDocumentView
                 StrokeDashArray = new DoubleCollection { 4, 2 },
                 IsHitTestVisible = false
             };
+            _boxSelectionRectangle = selectionOutline;
             sourceCanvas.Children.Clear();
-            sourceCanvas.Children.Add(_boxSelectionRectangle);
+            sourceCanvas.Children.Add(selectionOutline);
         }
         else
         {
