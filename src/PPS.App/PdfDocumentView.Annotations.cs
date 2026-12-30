@@ -70,13 +70,13 @@ public partial class PdfDocumentView
     private void SetTool(EditorTool tool)
     {
         _sampleTarget = SampleTarget.None;
-        if (tool != EditorTool.TextSelect && _isTextSelecting)
-            CancelTextSelectionDrag();
-        if (tool != EditorTool.BoxSelect &&
-            _boxSelectionDragMode != RegionSelectionDragMode.None)
-            CancelBoxSelectionDrag();
-        if (tool is not (EditorTool.TextSelect or EditorTool.BoxSelect))
-            CloseSelectionActionPopup();
+        if (tool != _activeTool)
+            ClearPdfTextSelection();
+        if (tool is EditorTool.TextSelect or EditorTool.BoxSelect)
+        {
+            _selectedMarkupIndex = -1;
+            DrawSelectionHandles();
+        }
 
         _activeTool = tool;
         var activeStyle = (Style)FindResource("CapsuleActiveToolButtonStyle");
