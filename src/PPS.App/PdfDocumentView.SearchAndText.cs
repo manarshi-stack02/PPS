@@ -33,6 +33,309 @@ public partial class PdfDocumentView
     private int _scannedBannerCheckGeneration;
     private int _lastScannedBannerPage;
 
+    private void InitializeSelectionActionPopup()
+    {
+        _selectionActionItemsPanel = new StackPanel
+        {
+            Margin = new Thickness(9),
+            Width = 226
+        };
+        _selectionActionPopupTitle = new TextBlock
+        {
+            Text = "PDF SELECTION",
+            FontSize = 9,
+            FontWeight = FontWeights.Bold,
+            Margin = new Thickness(2, 0, 2, 7)
+        };
+        _selectionActionPopupTitle.SetResourceReference(
+            TextBlock.ForegroundProperty, "TextSecondaryBrush");
+
+        var content = new StackPanel();
+        content.Children.Add(_selectionActionPopupTitle);
+        var divider = new Border
+        {
+            Height = 1,
+            Margin = new Thickness(0, 0, 0, 6)
+        };
+        divider.SetResourceReference(Border.BackgroundProperty, "FloatingGlassBorderBrush");
+        content.Children.Add(divider);
+        content.Children.Add(_selectionActionItemsPanel);
+
+        var chrome = new Border
+        {
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(13),
+            BorderThickness = new Thickness(1),
+            Child = content
+        };
+        chrome.SetResourceReference(Border.BackgroundProperty, "FloatingGlassBgBrush");
+        chrome.SetResourceReference(Border.BorderBrushProperty, "FloatingGlassBorderBrush");
+        chrome.SetResourceReference(Border.EffectProperty, "PdfPageShadowEffect");
+
+        _selectionActionPopup = new Popup
+        {
+            Placement = PlacementMode.RelativePoint,
+            AllowsTransparency = true,
+            StaysOpen = false,
+            PopupAnimation = PopupAnimation.Fade,
+            Child = chrome
+        };
+    }
+
+
+    private void AddSelectionActionPopupItem(string label, Action action, bool enabled = true)
+    {
+        if (_selectionActionItemsPanel == null)
+            return;
+
+        var button = new Button
+        {
+            Content = label,
+            Height = 30,
+            Margin = new Thickness(0, 1, 0, 1),
+            Padding = new Thickness(9, 3, 9, 3),
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            FontSize = 11,
+            BorderThickness = new Thickness(0),
+            Background = Brushes.Transparent,
+            IsEnabled = enabled,
+            Cursor = Cursors.Hand
+        };
+        button.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
+        button.Click += (_, _) => action();
+        _selectionActionItemsPanel.Children.Add(button);
+    }
+
+
+    private void CloseSelectionActionPopup()
+    {
+        if (_selectionActionPopup?.IsOpen == true)
+            _selectionActionPopup.IsOpen = false;
+    }
+
+
+    private void ShowSelectionActionPopup(
+        Canvas canvas,
+        Rect selectionBounds,
+        bool boxSelection)
+    {
+        if (_selectionActionPopup == null || _selectionActionItemsPanel == null ||
+            !ReferenceEquals(canvas, _selectedPdfTextCanvas))
+            return;
+
+        _selectionActionItemsPanel.Children.Clear();
+        _selectionActionPopupTitle!.Text = boxSelection
+            ? "BOX SELECTION"
+            : "TEXT SELECTION";
+
+        var hasText = !string.IsNullOrWhiteSpace(_selectedPdfText) &&
+                      _selectedPdfCharacters.Count > 0;
+
+        AddSelectionActionPopupItem("Copy selected text", CopySelectedPdfText, hasText);
+        AddSelectionActionPopupItem(
+            "Highlight selected text",
+            () => ApplySelectedTextMarkup(TextMarkupAction.Highlight),
+            hasText);
+        AddSelectionActionPopupItem(
+            "Underline selected text",
+            () => ApplySelectedTextMarkup(TextMarkupAction.Underline),
+            hasText);
+        AddSelectionActionPopupItem(
+            "Strikethrough selected text",
+            () => ApplySelectedTextMarkup(TextMarkupAction.Strikethrough),
+            hasText);
+
+        if (boxSelection && _selectedBoxRegion.HasValue)
+        {
+            AddSelectionActionPopupItem(
+                "Recognize text in selected area (OCR)",
+                RunSelectedBoxOcr);
+        }
+
+        AddSelectionActionPopupItem(
+            "Find selected text in PDF",
+            FindSelectedPdfText,
+            hasText);
+        AddSelectionActionPopupItem("Clear selection", ClearPdfTextSelection);
+
+        _selectionActionPopup.PlacementTarget = canvas;
+        var popupWidth = 244.0;
+        var popupHeight = _selectionActionItemsPanel.Children.Count * 32.0 + 42.0;
+        var x = Math.Clamp(selectionBounds.Left, 8, Math.Max(8, canvas.ActualWidth - popupWidth - 8));
+        var y = selectionBounds.Bottom + 8;
+        if (y + popupHeight > canvas.ActualHeight)
+            y = Math.Max(8, selectionBounds.Top - popupHeight - 8);
+
+        _selectionActionPopup.HorizontalOffset = x;
+        _selectionActionPopup.VerticalOffset = y;
+        _selectionActionPopup.IsOpen = true;
+    }
+
+
+    private void CopySelectedPdfText()
+    {
+        if (string.IsNullOrWhiteSpace(_selectedPdfText))
+            return;
+
+        try
+        {
+            Clipboard.SetText(_selectedPdfText);
+            ReaderStatusText.Text = $"Copied {_selectedPdfText.Length:N0} selected PDF text characters.";
+        }
+        catch (Exception ex)
+        {
+            ReaderStatusText.Text = $"Could not copy selected text: {ex.Message}";
+        }
+    }
+
+
+    private void FindSelectedPdfText()
+    {
+        if (string.IsNullOrWhiteSpace(_selectedPdfText))
+            return;
+
+        var query = _selectedPdfText.Trim();
+        SearchTextBox.Text = query;
+        FocusSearch();
+        SearchTextBox.Text = query;
+    }
+
+
+    private void RunSelectedBoxOcr()
+    {
+        if (!_selectedBoxRegion.HasValue || _selectedPdfTextPageNumber < 1)
+            return;
+
+        var pageNumber = _selectedPdfTextPageNumber;
+        var region = _selectedBoxRegion.Value;
+        CloseSelectionActionPopup();
+        _ = ExtractSelectedAreaAsync(pageNumber, region);
+    }
+
+
+    private void ApplySelectedTextMarkup(TextMarkupAction action)
+    {
+        if (_session == null || _selectedPdfTextPageNumber < 1 ||
+            _selectedPdfCharacters.Count == 0)
+            return;
+
+        var pointScale = 72.0 / (96.0 * _session.Zoom);
+        var additions = new List<PdfMarkup>();
+
+        foreach (var line in GroupSelectedTextByLine(_selectedPdfCharacters))
+        {
+            if (line.Count == 0)
+                continue;
+
+            var left = line.Min(character => character.Left);
+            var top = line.Min(character => character.Top);
+            var right = line.Max(character => character.Right);
+            var bottom = line.Max(character => character.Bottom);
+            var width = right - left;
+            var height = bottom - top;
+
+            if (width < 1 || height < 1)
+                continue;
+
+            if (action == TextMarkupAction.Highlight)
+            {
+                var alpha = (byte)Math.Clamp(
+                    (int)Math.Round(_highlightOpacityPercent * 255.0 / 100.0),
+                    0, 255);
+                additions.Add(new PdfMarkup(
+                    _selectedPdfTextPageNumber,
+                    PdfMarkupKind.Highlight,
+                    left * pointScale,
+                    top * pointScale,
+                    width * pointScale,
+                    height * pointScale,
+                    Array.Empty<PdfMarkupPoint>())
+                {
+                    FillArgb = ToArgb(_highlightColor, alpha)
+                });
+                continue;
+            }
+
+            var lineY = action == TextMarkupAction.Underline
+                ? bottom - Math.Max(0.5, height * 0.06)
+                : top + height * 0.52;
+            var penWidth = Math.Clamp(Math.Min(PenWidthSlider.Value, 1.8), 0.5, 1.8);
+            var points = new[]
+            {
+                new PdfMarkupPoint(left * pointScale, lineY * pointScale),
+                new PdfMarkupPoint(right * pointScale, lineY * pointScale)
+            };
+
+            additions.Add(new PdfMarkup(
+                _selectedPdfTextPageNumber,
+                PdfMarkupKind.Pen,
+                left * pointScale,
+                lineY * pointScale,
+                width * pointScale,
+                0,
+                points)
+            {
+                BorderArgb = ToArgb(_penColor),
+                PenWidth = penWidth
+            });
+        }
+
+        if (additions.Count == 0)
+            return;
+
+        _markupHistory.RecordBeforeChange(CloneMarkups());
+        _markups.AddRange(additions);
+        _selectedMarkupIndex = -1;
+        DrawMarkupsForCurrentPage();
+        DrawSelectionHandles();
+        MarkDocumentDirty();
+        UpdateActionButtons();
+        CloseSelectionActionPopup();
+
+        ReaderStatusText.Text = action switch
+        {
+            TextMarkupAction.Highlight => "Selected PDF text highlighted · Save to commit",
+            TextMarkupAction.Underline => "Selected PDF text underlined · Save to commit",
+            TextMarkupAction.Strikethrough => "Selected PDF text struck through · Save to commit",
+            _ => "Text annotation applied · Save to commit"
+        };
+    }
+
+
+    private static IReadOnlyList<List<PdfTextCharacter>> GroupSelectedTextByLine(
+        IReadOnlyList<PdfTextCharacter> characters)
+    {
+        var lines = new List<List<PdfTextCharacter>>();
+        foreach (var character in characters.OrderBy(item => item.Top).ThenBy(item => item.Left))
+        {
+            var height = Math.Max(1, character.Bottom - character.Top);
+            var tolerance = Math.Max(3, height * 0.30);
+            var matchingLine = lines
+                .Select((line, index) => new
+                {
+                    Index = index,
+                    Baseline = line.Average(item => item.Bottom),
+                    Height = line.Average(item => Math.Max(1, item.Bottom - item.Top))
+                })
+                .Where(line => Math.Abs(line.Baseline - character.Bottom) <=
+                               Math.Max(tolerance, line.Height * 0.30))
+                .OrderBy(line => Math.Abs(line.Baseline - character.Bottom))
+                .FirstOrDefault();
+
+            if (matchingLine == null)
+                lines.Add([character]);
+            else
+                lines[matchingLine.Index].Add(character);
+        }
+
+        return lines
+            .Select(line => line.OrderBy(character => character.Left).ToList())
+            .OrderBy(line => line.Min(character => character.Top))
+            .ToArray();
+    }
+
+
     public void FocusSearch()
     {
         if (_session == null || _isDisposed)
