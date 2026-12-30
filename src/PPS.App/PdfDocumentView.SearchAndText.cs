@@ -1389,12 +1389,22 @@ public partial class PdfDocumentView
                 current.Y));
 
         selectionCanvas.Children.Clear();
-        _selectedPdfText = PdfTextSelectionBuilder.BuildText(selected);
+        _selectedPdfCharacters = selected.ToArray();
+        _selectedPdfTextPageNumber = _textSelectionPageNumber;
+        _selectedPdfTextCanvas = selectionCanvas;
+        _selectedPdfText = PdfTextSelectionBuilder.BuildText(_selectedPdfCharacters);
+        DrawSelectedTextCharacters(
+            selectionCanvas,
+            Color.FromArgb(112, 72, 139, 205));
+    }
 
-        var selectionFill = new SolidColorBrush(Color.FromArgb(105, 209, 37, 52));
+
+    private void DrawSelectedTextCharacters(Canvas canvas, Color fillColor)
+    {
+        var selectionFill = new SolidColorBrush(fillColor);
         selectionFill.Freeze();
 
-        foreach (var character in selected)
+        foreach (var character in _selectedPdfCharacters)
         {
             var width = Math.Max(1, character.Right - character.Left);
             var height = Math.Max(1, character.Bottom - character.Top);
@@ -1407,8 +1417,21 @@ public partial class PdfDocumentView
             };
             Canvas.SetLeft(highlight, character.Left);
             Canvas.SetTop(highlight, character.Top);
-            selectionCanvas.Children.Add(highlight);
+            canvas.Children.Add(highlight);
         }
+    }
+
+
+    private Rect GetSelectedPdfTextBounds()
+    {
+        if (_selectedPdfCharacters.Count == 0)
+            return Rect.Empty;
+
+        var left = _selectedPdfCharacters.Min(character => character.Left);
+        var top = _selectedPdfCharacters.Min(character => character.Top);
+        var right = _selectedPdfCharacters.Max(character => character.Right);
+        var bottom = _selectedPdfCharacters.Max(character => character.Bottom);
+        return new Rect(left, top, Math.Max(1, right - left), Math.Max(1, bottom - top));
     }
 
 
