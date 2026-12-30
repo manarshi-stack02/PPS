@@ -307,10 +307,10 @@ public partial class PdfDocumentView
         foreach (var viewport in _realizedPageViewports.Values)
         {
             viewport.SelectionLayer.Children.Clear();
-            viewport.SelectionLayer.Visibility = _activeTool == EditorTool.Select
+            viewport.SelectionLayer.Visibility = SelectionOverlayEnabled
                 ? Visibility.Visible
                 : Visibility.Collapsed;
-            viewport.SelectionLayer.Cursor = Cursors.Arrow;
+            viewport.SelectionLayer.Cursor = SelectionToolCursor;
         }
 
         if (_restoreExtractionPanelAfterArea)
@@ -615,10 +615,10 @@ public partial class PdfDocumentView
 
             foreach (var viewport in _realizedPageViewports.Values)
             {
-                viewport.SelectionLayer.Visibility = _activeTool == EditorTool.Select
+                viewport.SelectionLayer.Visibility = SelectionOverlayEnabled
                     ? Visibility.Visible
                     : Visibility.Collapsed;
-                viewport.SelectionLayer.Cursor = Cursors.Arrow;
+                viewport.SelectionLayer.Cursor = SelectionToolCursor;
             }
 
             if (_restoreExtractionPanelAfterArea)
