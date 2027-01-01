@@ -3,6 +3,11 @@
 
     <BitmapImage x:Key="PpsBrandLogo"
                  UriSource="pack://application:,,,/PPS;component/Assets/pps-logo-dark-horizontal.png"/>
+    <BitmapImage x:Key="PpsHomeBrandLogo"
+                 UriSource="pack://application:,,,/PPS;component/Assets/pps-logo-dark-horizontal.png"/>
+    <CroppedBitmap x:Key="PpsBrandMark"
+                   Source="{StaticResource PpsBrandLogo}"
+                   SourceRect="20,5,150,165"/>
 
     <!-- Studio canvas texture: deep navy with a restrained tonal grain. -->
     <DrawingBrush x:Key="WindowBackgroundBrush"

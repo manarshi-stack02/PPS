@@ -181,6 +181,14 @@
                         BorderThickness="0,1,0,0"
                         Padding="0,14,0,0">
                     <StackPanel>
+                        <Image Source="{DynamicResource PpsHomeBrandLogo}"
+                               Width="190"
+                               Height="52"
+                               Stretch="Uniform"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               SnapsToDevicePixels="True"
+                               HorizontalAlignment="Left"
+                               Margin="0,0,0,8"/>
                         <TextBlock x:Name="FooterProductText"
                                    Text="PPS — Personal PDF Studio"
                                    FontSize="11"

@@ -6,8 +6,9 @@
              SnapsToDevicePixels="True">
     <Viewbox Stretch="Uniform">
         <Grid Width="128" Height="128" Background="Transparent">
-            <Image Source="pack://application:,,,/PPS;component/Assets/pps-app-icon.png"
+            <Image Source="{DynamicResource PpsBrandMark}"
                    Stretch="Uniform"
+                   RenderOptions.BitmapScalingMode="HighQuality"
                    SnapsToDevicePixels="True"/>
         </Grid>
     </Viewbox>
