@@ -34,6 +34,10 @@
     <Resource Include="Assets\pps-splash.png" />
     <Resource Include="Assets\pps-logo-light-horizontal.png" />
     <Resource Include="Assets\pps-logo-dark-horizontal.png" />
+    <Resource Include="Assets\pps-logo-stacked-dark.png" />
+    <Resource Include="Assets\pps-logo-stacked-light.png" />
+    <Resource Include="Assets\pps-splash-dark.png" />
+    <Resource Include="Assets\pps-splash-light.png" />
     <Content Include="Assets\pps_pdf_file_icon.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>Never</CopyToPublishDirectory>

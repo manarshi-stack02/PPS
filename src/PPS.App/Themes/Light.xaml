@@ -1,14 +1,15 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- The navy rail uses the white wordmark in either theme. -->
+    <!-- The navy rail uses the white wordmark; light surfaces use the navy/gold lockup. -->
     <BitmapImage x:Key="PpsBrandLogo"
                  UriSource="pack://application:,,,/PPS;component/Assets/pps-logo-dark-horizontal.png"/>
     <BitmapImage x:Key="PpsHomeBrandLogo"
                  UriSource="pack://application:,,,/PPS;component/Assets/pps-logo-light-horizontal.png"/>
-    <CroppedBitmap x:Key="PpsBrandMark"
-                   Source="{StaticResource PpsBrandLogo}"
-                   SourceRect="20,5,150,165"/>
+    <BitmapImage x:Key="PpsBrandMark"
+                 UriSource="pack://application:,,,/PPS;component/Assets/pps-mark.png"/>
+    <BitmapImage x:Key="PpsSplashImage"
+                 UriSource="pack://application:,,,/PPS;component/Assets/pps-splash-light.png"/>
 
     <!-- Studio canvas texture: soft off-white with an extremely subtle grain. -->
     <DrawingBrush x:Key="WindowBackgroundBrush"
