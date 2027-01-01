@@ -243,7 +243,7 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="SidebarWidthColumn" Width="64" MinWidth="64" MaxWidth="248"/>
+            <ColumnDefinition x:Name="SidebarWidthColumn" Width="72" MinWidth="72" MaxWidth="248"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
@@ -257,7 +257,7 @@
                 Panel.ZIndex="50">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="64"/>
+                    <ColumnDefinition Width="72"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
@@ -586,7 +586,7 @@
                             MouseEnter="SidebarDropZone_MouseEnter"
                             MouseLeave="SidebarDropZone_MouseLeave"
                             ToolTip="Open or drop a PDF here">
-                        <Grid MinHeight="26">
+                        <Grid MinHeight="30">
                             <Rectangle x:Name="SidebarDropOutline"
                                        Stroke="{DynamicResource SidebarLogoBorderBrush}" StrokeThickness="1"
                                        StrokeDashArray="3,3" RadiusX="8" RadiusY="8"
