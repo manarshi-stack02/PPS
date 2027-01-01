@@ -413,41 +413,41 @@ public partial class MainWindow
         SidebarToolsLabel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         SidebarContextInfoPanel.Visibility = collapsed || ActiveDocumentView == null
             ? Visibility.Collapsed : Visibility.Visible;
-        SidebarDropZone.Width = collapsed ? 34 : double.NaN;
-        SidebarDropZone.Height = collapsed ? 34 : double.NaN;
+        SidebarDropZone.Width = collapsed ? 26 : double.NaN;
+        SidebarDropZone.Height = collapsed ? 26 : double.NaN;
         SidebarDropZone.HorizontalAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
-        SidebarUtilityPanel.Margin = collapsed ? new Thickness(8, 6, 8, 6) : new Thickness(12, 8, 12, 12);
+        SidebarUtilityPanel.Margin = collapsed ? new Thickness(4, 2, 4, 4) : new Thickness(12, 8, 12, 12);
         SidebarDropZone.Padding = collapsed ? new Thickness(0) : new Thickness(10);
-        SidebarDropZone.MinHeight = collapsed ? 34 : 48;
+        SidebarDropZone.MinHeight = collapsed ? 26 : 48;
         SidebarDropZone.Margin = collapsed
-            ? new Thickness(0, 0, 0, 6)
+            ? new Thickness(0, 0, 0, 4)
             : new Thickness(0, 0, 0, 12);
         SidebarDropText.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         SidebarDropPath.Data = (Geometry)FindResource(collapsed ? "IconPlus" : "IconUpload");
         SidebarDropOutline.Visibility = Visibility.Visible;
         SidebarDropPath.Opacity = 1;
-        SidebarDropPath.Width = collapsed ? 16 : 17;
-        SidebarDropPath.Height = collapsed ? 16 : 17;
-        SidebarUtilityDivider.Margin = collapsed ? new Thickness(0, 0, 0, 6) : new Thickness(0, 0, 0, 8);
+        SidebarDropPath.Width = collapsed ? 14 : 17;
+        SidebarDropPath.Height = collapsed ? 14 : 17;
+        SidebarUtilityDivider.Margin = collapsed ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 0, 8);
         SidebarUtilityButtons.Orientation = collapsed ? Orientation.Vertical : Orientation.Horizontal;
         SidebarUtilityButtons.HorizontalAlignment = HorizontalAlignment.Center;
         foreach (var utilityButton in SidebarUtilityButtons.Children.OfType<Button>())
         {
             utilityButton.Visibility = Visibility.Visible;
             utilityButton.Opacity = 1;
-            utilityButton.MinWidth = collapsed ? 28 : 32;
-            utilityButton.MinHeight = collapsed ? 28 : 32;
-            utilityButton.Width = collapsed ? 28 : 32;
-            utilityButton.Height = collapsed ? 28 : 32;
-            utilityButton.Margin = collapsed ? new Thickness(0, 1, 0, 1) : new Thickness(1, 0, 1, 0);
+            utilityButton.MinWidth = collapsed ? 22 : 32;
+            utilityButton.MinHeight = collapsed ? 22 : 32;
+            utilityButton.Width = collapsed ? 22 : 32;
+            utilityButton.Height = collapsed ? 22 : 32;
+            utilityButton.Margin = collapsed ? new Thickness(0) : new Thickness(1, 0, 1, 0);
             utilityButton.HorizontalContentAlignment = HorizontalAlignment.Center;
             utilityButton.VerticalContentAlignment = VerticalAlignment.Center;
             if (utilityButton.Content is System.Windows.Shapes.Path utilityIcon)
             {
                 utilityIcon.Visibility = Visibility.Visible;
                 utilityIcon.Opacity = 1;
-                utilityIcon.Width = collapsed ? 16 : 17;
-                utilityIcon.Height = collapsed ? 16 : 17;
+                utilityIcon.Width = collapsed ? 14 : 17;
+                utilityIcon.Height = collapsed ? 14 : 17;
             }
         }
         SidebarToggleButton.ToolTip = collapsed ? "Expand sidebar" : "Collapse sidebar";

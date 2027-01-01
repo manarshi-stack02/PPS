@@ -586,7 +586,7 @@
                             MouseEnter="SidebarDropZone_MouseEnter"
                             MouseLeave="SidebarDropZone_MouseLeave"
                             ToolTip="Open or drop a PDF here">
-                        <Grid MinHeight="34">
+                        <Grid MinHeight="26">
                             <Rectangle x:Name="SidebarDropOutline"
                                        Stroke="{DynamicResource SidebarLogoBorderBrush}" StrokeThickness="1"
                                        StrokeDashArray="3,3" RadiusX="8" RadiusY="8"
@@ -607,7 +607,7 @@
                         </Grid>
                     </Border>
 
-                    <Border x:Name="SidebarUtilityDivider" Height="1" Background="{DynamicResource SidebarDividerBrush}" Margin="0,0,0,6"/>
+                    <Border x:Name="SidebarUtilityDivider" Height="1" Background="{DynamicResource SidebarDividerBrush}" Margin="0,0,0,4"/>
                     <StackPanel x:Name="SidebarUtilityButtons" Orientation="Horizontal"
                                 HorizontalAlignment="Center">
                         <Button x:Name="ThemeToggleButton" Style="{StaticResource SidebarUtilityIconButtonStyle}" Foreground="{DynamicResource SidebarIconBrush}"
