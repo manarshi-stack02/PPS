@@ -28,6 +28,7 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <Grid Grid.Row="0">
@@ -89,7 +90,40 @@
                         Click="SaveAs_Click"/>
             </WrapPanel>
 
-            <Grid Grid.Row="2" Margin="0,4,0,0">
+                        <WrapPanel Grid.Row="2" Margin="0,2,0,0" VerticalAlignment="Center">
+                <Button Content="Select All"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Margin="0,0,8,8"
+                        Click="SelectAllPages_Click"/>
+                <Button Content="Deselect All"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Margin="0,0,16,8"
+                        Click="DeselectAllPages_Click"/>
+                <TextBlock Text="Go to page"
+                           Margin="0,0,8,8"
+                           VerticalAlignment="Center"
+                           FontSize="11"
+                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <TextBox x:Name="GoToPageTextBox"
+                         Width="72"
+                         Height="32"
+                         MaxLength="7"
+                         Text="1"
+                         Margin="0,0,8,8"
+                         Padding="8,5"
+                         HorizontalContentAlignment="Center"
+                         VerticalContentAlignment="Center"
+                         Background="{DynamicResource SurfaceAltBrush}"
+                         Foreground="{DynamicResource TextPrimaryBrush}"
+                         BorderBrush="{DynamicResource BorderBrush}"
+                         PreviewKeyDown="GoToPageTextBox_PreviewKeyDown"/>
+                <Button Content="Go"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Margin="0,0,8,8"
+                        Click="GoToPage_Click"/>
+            </WrapPanel>
+
+            <Grid Grid.Row="3" Margin="0,4,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="250"/>

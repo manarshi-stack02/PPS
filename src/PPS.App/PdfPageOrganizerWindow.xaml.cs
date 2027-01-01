@@ -281,6 +281,59 @@ public partial class PdfPageOrganizerWindow : Window
             : $"{selectedCount} page(s) selected.";
     }
 
+    private void SelectAllPages_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pages.Count == 0)
+        {
+            StatusText.Text = "There are no pages to select.";
+            return;
+        }
+
+        PageListBox.SelectAll();
+        StatusText.Text = $"Selected all {_pages.Count} pages.";
+    }
+
+    private void DeselectAllPages_Click(object sender, RoutedEventArgs e)
+    {
+        PageListBox.UnselectAll();
+        StatusText.Text = "Page selection cleared.";
+    }
+
+    private void GoToPage_Click(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(GoToPageTextBox.Text?.Trim(), out var pageNumber))
+        {
+            StatusText.Text = "Enter a valid page number.";
+            GoToPageTextBox.Focus();
+            GoToPageTextBox.SelectAll();
+            return;
+        }
+
+        if (pageNumber < 1 || pageNumber > _pages.Count)
+        {
+            StatusText.Text = $"Enter a page number between 1 and {_pages.Count}.";
+            GoToPageTextBox.Focus();
+            GoToPageTextBox.SelectAll();
+            return;
+        }
+
+        var target = _pages[pageNumber - 1];
+        PageListBox.SelectedItems.Clear();
+        PageListBox.SelectedItem = target;
+        PageListBox.ScrollIntoView(target);
+        GoToPageTextBox.Text = pageNumber.ToString();
+        StatusText.Text = $"Selected page {pageNumber} of {_pages.Count}.";
+    }
+
+    private void GoToPageTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter)
+            return;
+
+        e.Handled = true;
+        GoToPage_Click(sender, e);
+    }
+
     private void PageListBox_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         _dragStart = e.GetPosition(PageListBox);
