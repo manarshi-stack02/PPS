@@ -439,7 +439,7 @@ public partial class MainWindow
             utilityButton.MinHeight = collapsed ? 28 : 32;
             utilityButton.Width = collapsed ? 28 : 32;
             utilityButton.Height = collapsed ? 28 : 32;
-            utilityButton.Margin = collapsed ? new Thickness(0, 1) : new Thickness(1, 0);
+            utilityButton.Margin = collapsed ? new Thickness(0, 1, 0, 1) : new Thickness(1, 0, 1, 0);
             utilityButton.HorizontalContentAlignment = HorizontalAlignment.Center;
             utilityButton.VerticalContentAlignment = VerticalAlignment.Center;
             if (utilityButton.Content is System.Windows.Shapes.Path utilityIcon)
