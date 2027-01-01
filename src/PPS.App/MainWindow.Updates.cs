@@ -26,6 +26,7 @@ public partial class MainWindow
             Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0));
         AboutVersionText.Text = $"Version {version} · Offline Windows PDF reader and editor";
         SettingsInstalledVersionText.Text = $"Installed version: v{version}";
+        FooterVersionText.Text = $"PPS · Version {version}";
     }
 
     private async void MainWindow_UpdateStartupCheck(object? sender, RoutedEventArgs e)
