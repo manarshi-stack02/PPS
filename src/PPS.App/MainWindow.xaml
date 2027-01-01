@@ -1499,7 +1499,7 @@
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Margin="0,7,0,0"/>
                     <TextBlock x:Name="FooterVersionText"
-                               Text="PPS · Version 0.1.10"
+                               Text="PPS · Version 0.1.11"
                                FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
                                Margin="0,12,0,0"/>
                 </StackPanel>
@@ -1537,7 +1537,7 @@
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"/>
                     <TextBlock x:Name="SettingsInstalledVersionText"
-                               Text="Installed version: v0.1.10"
+                               Text="Installed version: v0.1.11"
                                Margin="0,6,0,12"
                                FontSize="11"
                                Foreground="{DynamicResource TextSecondaryBrush}"/>
@@ -1610,7 +1610,7 @@
                            HorizontalAlignment="Left"
                            Margin="0,10,0,8"/>
                     <TextBlock x:Name="AboutVersionText"
-                               Text="Version 0.1.10 · Offline Windows PDF reader and editor"
+                               Text="Version 0.1.11 · Offline Windows PDF reader and editor"
                                FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                     <TextBlock Text="Help, FAQs and the current EULA are available in Settings → App &amp; Support."
                                FontSize="12"
