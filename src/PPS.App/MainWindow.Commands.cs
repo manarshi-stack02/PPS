@@ -403,9 +403,9 @@ public partial class MainWindow
         SidebarBrandPanel.Visibility = Visibility.Visible;
         SidebarExpandedLogo.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         SidebarCollapsedLogo.Visibility = collapsed ? Visibility.Visible : Visibility.Collapsed;
-        SidebarBrandPanel.Padding = collapsed ? new Thickness(4) : new Thickness(0);
+        SidebarBrandPanel.Padding = new Thickness(0);
         SidebarBrandPanel.Margin = collapsed
-            ? new Thickness(8, 12, 8, 18)
+            ? new Thickness(4, 10, 4, 16)
             : new Thickness(12, 18, 12, 26);
         SidebarNavigationPanel.Margin = collapsed ? new Thickness(8, 0, 8, 0) : new Thickness(17, 0, 17, 0);
         SidebarWorkspaceLabel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
@@ -450,9 +450,11 @@ public partial class MainWindow
         {
             button.Visibility = Visibility.Visible;
             button.Opacity = 1;
-            button.MinWidth = collapsed ? 44 : 0;
+            // The collapsed rail has 42 DIPs available after its 8-DIP side margins.
+            // Keep the button exactly within that width to prevent edge clipping.
+            button.MinWidth = collapsed ? 42 : 0;
             button.MinHeight = 42;
-            button.Width = collapsed ? 44 : double.NaN;
+            button.Width = collapsed ? 42 : double.NaN;
             button.Height = collapsed ? 42 : double.NaN;
             button.Padding = collapsed ? new Thickness(0) : new Thickness(12, 11, 12, 11);
             button.HorizontalContentAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Left;
@@ -466,8 +468,8 @@ public partial class MainWindow
             {
                 path.Visibility = Visibility.Visible;
                 path.Opacity = 1;
-                path.Width = 16;
-                path.Height = 16;
+                path.Width = collapsed ? 18 : 16;
+                path.Height = collapsed ? 18 : 16;
                 path.Margin = collapsed ? new Thickness(0) : new Thickness(0, 0, 12, 0);
             }
             var label = stack.Children.OfType<TextBlock>().FirstOrDefault();

@@ -47,7 +47,10 @@
     <SolidColorBrush x:Key="SectionHeaderBrush" Color="#8E9BB0"/>
     <SolidColorBrush x:Key="NavigationForegroundBrush" Color="#CBD5E1"/>
     <SolidColorBrush x:Key="NavigationHoverBrush" Color="#1A2B47"/>
-    <SolidColorBrush x:Key="NavigationActiveBrush" Color="#D12534"/>
+    <SolidColorBrush x:Key="NavigationActiveBrush" Color="#1B2F46"/>
+    <SolidColorBrush x:Key="NavigationActiveBorderBrush" Color="#344C66"/>
+    <SolidColorBrush x:Key="NavigationActiveHoverBrush" Color="#263E58"/>
+    <SolidColorBrush x:Key="NavigationActiveForegroundBrush" Color="#E8CD95"/>
     <SolidColorBrush x:Key="BorderBrush" Color="#23334B"/>
     <SolidColorBrush x:Key="CardHoverBorderBrush" Color="#F25C43"/>
     <DropShadowEffect x:Key="PdfPageShadowEffect" Color="#000000" BlurRadius="12" ShadowDepth="2" Opacity="0.16"/>
@@ -107,16 +110,55 @@
         </Setter>
     </Style>
 
-    <Style x:Key="NavigationActiveButtonStyle"
-           TargetType="{x:Type Button}"
-           BasedOn="{StaticResource PrimaryButtonStyle}">
+    <Style x:Key="NavigationActiveButtonStyle" TargetType="{x:Type Button}">
         <Setter Property="Background" Value="{DynamicResource NavigationActiveBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource NavigationActiveBrush}"/>
-        <Setter Property="Foreground" Value="#FFFFFF"/>
+        <Setter Property="Foreground" Value="{DynamicResource NavigationActiveForegroundBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NavigationActiveBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="Padding" Value="12,11"/>
         <Setter Property="Margin" Value="0,0,0,5"/>
-        <Setter Property="Effect" Value="{DynamicResource ActiveNavigationGlowEffect}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="NavigationActiveBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="9"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          Margin="{TemplateBinding Padding}"
+                                          RecognizesAccessKey="True"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="NavigationActiveBorder" Property="Background"
+                                    Value="{DynamicResource NavigationActiveHoverBrush}"/>
+                            <Setter TargetName="NavigationActiveBorder" Property="BorderBrush"
+                                    Value="{DynamicResource NavigationActiveForegroundBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="NavigationActiveBorder" Property="BorderBrush"
+                                    Value="{DynamicResource NavigationActiveForegroundBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="NavigationActiveBorder" Property="Background"
+                                    Value="{DynamicResource NavigationHoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="NavigationActiveBorder" Property="Opacity" Value="0.48"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="SecondaryButtonStyle" TargetType="{x:Type Button}">

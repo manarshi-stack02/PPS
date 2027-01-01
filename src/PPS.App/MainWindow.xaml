@@ -411,14 +411,18 @@
                         Padding="0"
                         Margin="12,18,12,26">
                     <Grid>
-                        <local:PpsLogo x:Name="SidebarExpandedLogo"
-                                       Width="36"
-                                       Height="40"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center"/>
+                        <Image x:Name="SidebarExpandedLogo"
+                               Source="{DynamicResource PpsBrandLogo}"
+                               Width="196"
+                               Height="52"
+                               Stretch="Uniform"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               SnapsToDevicePixels="True"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"/>
                         <Image x:Name="SidebarCollapsedLogo"
                                Source="{DynamicResource PpsBrandMark}"
-                               Width="34" Height="38"
+                               Width="42" Height="42"
                                Stretch="Uniform"
                                RenderOptions.BitmapScalingMode="HighQuality"
                                SnapsToDevicePixels="True"
