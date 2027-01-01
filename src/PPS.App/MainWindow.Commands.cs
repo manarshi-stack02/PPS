@@ -391,9 +391,9 @@ public partial class MainWindow
         SidebarSurface.Visibility = Visibility.Visible;
         SidebarSurface.SetResourceReference(Border.BackgroundProperty, "SidebarBgBrush");
         SidebarSurface.Opacity = 1;
-        SidebarWidthColumn.MinWidth = 58;
+        SidebarWidthColumn.MinWidth = 64;
         SidebarWidthColumn.MaxWidth = 248;
-        SidebarWidthColumn.Width = new GridLength(collapsed ? 58 : 248);
+        SidebarWidthColumn.Width = new GridLength(collapsed ? 64 : 248);
         SidebarNavigationPanel.Visibility = Visibility.Visible;
         SidebarUtilityPanel.Visibility = Visibility.Visible;
         SidebarUtilityButtons.Visibility = Visibility.Visible;
@@ -404,42 +404,50 @@ public partial class MainWindow
         SidebarExpandedLogo.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         SidebarCollapsedLogo.Visibility = collapsed ? Visibility.Visible : Visibility.Collapsed;
         SidebarBrandPanel.Padding = new Thickness(0);
+        // Preserve the brand row height while giving the emblem more clearance below the title bar.
         SidebarBrandPanel.Margin = collapsed
-            ? new Thickness(4, 10, 4, 16)
+            ? new Thickness(4, 18, 4, 8)
             : new Thickness(12, 18, 12, 26);
-        SidebarNavigationPanel.Margin = collapsed ? new Thickness(8, 0, 8, 0) : new Thickness(17, 0, 17, 0);
+        SidebarNavigationPanel.Margin = collapsed ? new Thickness(10, 0, 10, 0) : new Thickness(17, 0, 17, 0);
         SidebarWorkspaceLabel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         SidebarToolsLabel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         SidebarContextInfoPanel.Visibility = collapsed || ActiveDocumentView == null
             ? Visibility.Collapsed : Visibility.Visible;
-        SidebarDropZone.Width = collapsed ? 40 : double.NaN;
-        SidebarDropZone.Height = collapsed ? 40 : double.NaN;
-        SidebarUtilityPanel.Margin = collapsed ? new Thickness(6, 8, 6, 8) : new Thickness(12, 8, 12, 12);
+        SidebarDropZone.Width = collapsed ? 34 : double.NaN;
+        SidebarDropZone.Height = collapsed ? 34 : double.NaN;
+        SidebarDropZone.HorizontalAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        SidebarUtilityPanel.Margin = collapsed ? new Thickness(8, 6, 8, 6) : new Thickness(12, 8, 12, 12);
         SidebarDropZone.Padding = collapsed ? new Thickness(0) : new Thickness(10);
-        SidebarDropZone.MinHeight = collapsed ? 40 : 48;
+        SidebarDropZone.MinHeight = collapsed ? 34 : 48;
         SidebarDropZone.Margin = collapsed
-            ? new Thickness(0, 0, 0, 10)
+            ? new Thickness(0, 0, 0, 6)
             : new Thickness(0, 0, 0, 12);
         SidebarDropText.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         SidebarDropPath.Data = (Geometry)FindResource(collapsed ? "IconPlus" : "IconUpload");
         SidebarDropOutline.Visibility = Visibility.Visible;
         SidebarDropPath.Opacity = 1;
+        SidebarDropPath.Width = collapsed ? 16 : 17;
+        SidebarDropPath.Height = collapsed ? 16 : 17;
+        SidebarUtilityDivider.Margin = collapsed ? new Thickness(0, 0, 0, 6) : new Thickness(0, 0, 0, 8);
         SidebarUtilityButtons.Orientation = collapsed ? Orientation.Vertical : Orientation.Horizontal;
         SidebarUtilityButtons.HorizontalAlignment = HorizontalAlignment.Center;
         foreach (var utilityButton in SidebarUtilityButtons.Children.OfType<Button>())
         {
             utilityButton.Visibility = Visibility.Visible;
             utilityButton.Opacity = 1;
-            utilityButton.MinWidth = 32;
-            utilityButton.MinHeight = 32;
-            utilityButton.Width = 32;
-            utilityButton.Height = 32;
+            utilityButton.MinWidth = collapsed ? 28 : 32;
+            utilityButton.MinHeight = collapsed ? 28 : 32;
+            utilityButton.Width = collapsed ? 28 : 32;
+            utilityButton.Height = collapsed ? 28 : 32;
+            utilityButton.Margin = collapsed ? new Thickness(0, 1) : new Thickness(1, 0);
             utilityButton.HorizontalContentAlignment = HorizontalAlignment.Center;
             utilityButton.VerticalContentAlignment = VerticalAlignment.Center;
             if (utilityButton.Content is System.Windows.Shapes.Path utilityIcon)
             {
                 utilityIcon.Visibility = Visibility.Visible;
                 utilityIcon.Opacity = 1;
+                utilityIcon.Width = collapsed ? 16 : 17;
+                utilityIcon.Height = collapsed ? 16 : 17;
             }
         }
         SidebarToggleButton.ToolTip = collapsed ? "Expand sidebar" : "Collapse sidebar";
@@ -450,8 +458,8 @@ public partial class MainWindow
         {
             button.Visibility = Visibility.Visible;
             button.Opacity = 1;
-            // The collapsed rail has 42 DIPs available after its 8-DIP side margins.
-            // Keep the button exactly within that width to prevent edge clipping.
+            // A 64-DIP rail leaves 43 DIPs after the divider and 10-DIP side margins.
+            // A 42-DIP control stays centred without touching either rail edge.
             button.MinWidth = collapsed ? 42 : 0;
             button.MinHeight = 42;
             button.Width = collapsed ? 42 : double.NaN;

@@ -243,7 +243,7 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="SidebarWidthColumn" Width="58" MinWidth="58" MaxWidth="248"/>
+            <ColumnDefinition x:Name="SidebarWidthColumn" Width="64" MinWidth="64" MaxWidth="248"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
@@ -257,7 +257,7 @@
                 Panel.ZIndex="50">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="58"/>
+                    <ColumnDefinition Width="64"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
@@ -422,7 +422,7 @@
                                VerticalAlignment="Center"/>
                         <Image x:Name="SidebarCollapsedLogo"
                                Source="{DynamicResource PpsBrandMark}"
-                               Width="42" Height="42"
+                               Width="44" Height="44"
                                Stretch="Uniform"
                                RenderOptions.BitmapScalingMode="HighQuality"
                                SnapsToDevicePixels="True"
@@ -586,7 +586,7 @@
                             MouseEnter="SidebarDropZone_MouseEnter"
                             MouseLeave="SidebarDropZone_MouseLeave"
                             ToolTip="Open or drop a PDF here">
-                        <Grid MinHeight="48">
+                        <Grid MinHeight="34">
                             <Rectangle x:Name="SidebarDropOutline"
                                        Stroke="{DynamicResource SidebarLogoBorderBrush}" StrokeThickness="1"
                                        StrokeDashArray="3,3" RadiusX="8" RadiusY="8"
@@ -607,7 +607,7 @@
                         </Grid>
                     </Border>
 
-                    <Border Height="1" Background="{DynamicResource SidebarDividerBrush}" Margin="0,0,0,8"/>
+                    <Border x:Name="SidebarUtilityDivider" Height="1" Background="{DynamicResource SidebarDividerBrush}" Margin="0,0,0,6"/>
                     <StackPanel x:Name="SidebarUtilityButtons" Orientation="Horizontal"
                                 HorizontalAlignment="Center">
                         <Button x:Name="ThemeToggleButton" Style="{StaticResource SidebarUtilityIconButtonStyle}" Foreground="{DynamicResource SidebarIconBrush}"
