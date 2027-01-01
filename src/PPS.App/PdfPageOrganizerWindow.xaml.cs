@@ -373,6 +373,46 @@ public partial class PdfPageOrganizerWindow : Window
         StatusText.Text = $"Rotated {selected.Count} page(s). Save to apply the rotations.";
     }
 
+    private void DuplicateSelected_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = GetSelectedPages();
+        if (selected.Count == 0)
+        {
+            StatusText.Text = "Select the pages you want to duplicate.";
+            return;
+        }
+
+        // Insert each copy immediately after its source. Work backwards so
+        // earlier insertions do not invalidate the remaining source indices.
+        var sourceIndices = selected.Select(_pages.IndexOf).ToArray();
+        var duplicates = new List<PageThumbnailItem>(selected.Count);
+
+        for (var index = selected.Count - 1; index >= 0; index--)
+        {
+            var source = selected[index];
+            var duplicate = new PageThumbnailItem(source.SourcePageNumber)
+            {
+                RotationDelta = source.RotationDelta,
+                Thumbnail = source.Thumbnail,
+                PreviewError = source.PreviewError
+            };
+
+            _pages.Insert(sourceIndices[index] + 1, duplicate);
+            duplicates.Add(duplicate);
+        }
+
+        duplicates.Reverse();
+        PageListBox.SelectedItems.Clear();
+        foreach (var duplicate in duplicates)
+            PageListBox.SelectedItems.Add(duplicate);
+
+        _isDirty = true;
+        UpdatePageLabels();
+        UpdatePageCount();
+        PageListBox.ScrollIntoView(duplicates[0]);
+        StatusText.Text = $"Duplicated {duplicates.Count} page(s). Save to apply.";
+    }
+
     private void DeleteSelected_Click(object sender, RoutedEventArgs e)
     {
         var selected = GetSelectedPages();

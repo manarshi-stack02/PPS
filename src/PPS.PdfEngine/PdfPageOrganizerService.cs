@@ -173,7 +173,8 @@ public sealed class PdfPageOrganizerService
 
     /// <summary>
     /// Rebuilds a PDF using the supplied one-based page order. Omitted pages
-    /// are deleted. The list must contain at least one unique page number.
+    /// are deleted and repeated page numbers create additional copies. The
+    /// list must contain at least one valid page number.
     /// </summary>
     public Task ReorderAndDeleteAsync(
         string inputPath,
@@ -189,7 +190,7 @@ public sealed class PdfPageOrganizerService
         return Task.Run(() =>
         {
             using var input = OpenForImport(sourcePath, password);
-            var pageNumbers = ValidatePageSelection(requestedOrder, input.Document.Pages.Count, allowEmpty: false);
+            var pageNumbers = ValidatePageSelection(requestedOrder, input.Document.Pages.Count, allowEmpty: false, allowDuplicates: true);
             using var output = new PdfDocument();
 
             foreach (var pageNumber in pageNumbers)
@@ -304,7 +305,8 @@ public sealed class PdfPageOrganizerService
     private static IReadOnlyList<int> ValidatePageSelection(
         IReadOnlyCollection<int> pageNumbers,
         int pageCount,
-        bool allowEmpty)
+        bool allowEmpty,
+        bool allowDuplicates = false)
     {
         if (!allowEmpty && pageNumbers.Count == 0)
             throw new ArgumentException("Select at least one page.", nameof(pageNumbers));
@@ -315,7 +317,7 @@ public sealed class PdfPageOrganizerService
             if (pageNumber < 1 || pageNumber > pageCount)
                 throw new ArgumentOutOfRangeException(nameof(pageNumbers),
                     $"Page {pageNumber} is outside the document page range (1-{pageCount}).");
-            if (!seen.Add(pageNumber))
+            if (!seen.Add(pageNumber) && !allowDuplicates)
                 throw new ArgumentException($"Page {pageNumber} appears more than once.", nameof(pageNumbers));
         }
 

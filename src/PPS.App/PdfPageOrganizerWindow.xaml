@@ -67,6 +67,10 @@
                         Style="{StaticResource SecondaryButtonStyle}"
                         Margin="0,0,8,8"
                         Click="RotateRight_Click"/>
+                <Button Content="Duplicate Selected"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Margin="0,0,8,8"
+                        Click="DuplicateSelected_Click"/>
                 <Button Content="Delete Selected"
                         Style="{StaticResource SecondaryButtonStyle}"
                         Margin="0,0,8,8"

@@ -156,17 +156,35 @@ public sealed class PdfPageOrganizerServiceTests
     }
 
     [Fact]
-    public async Task ReorderAndDeleteAsync_RejectsEmptyOrDuplicatePageOrders()
+    public async Task ReorderAndDeleteAsync_RejectsEmptyPageOrders()
     {
         var source = CreatePdf(100, 200);
-        var output = TemporaryPath("invalid-order");
+        var output = TemporaryPath("empty-order");
 
         try
         {
             await Assert.ThrowsAsync<ArgumentException>(() =>
                 _service.ReorderAndDeleteAsync(source, Array.Empty<int>(), output));
-            await Assert.ThrowsAsync<ArgumentException>(() =>
-                _service.ReorderAndDeleteAsync(source, new[] { 1, 1 }, output));
+        }
+        finally
+        {
+            DeleteFiles(source, output);
+        }
+    }
+
+    [Fact]
+    public async Task ReorderAndDeleteAsync_DuplicatesPagesWhenPageOrderRepeats()
+    {
+        var source = CreatePdf(100, 200, 300);
+        var output = TemporaryPath("duplicate-pages");
+
+        try
+        {
+            await _service.ReorderAndDeleteAsync(source, new[] { 3, 1, 3, 2 }, output);
+
+            using var duplicated = PdfReader.Open(output, PdfDocumentOpenMode.Import);
+            Assert.Equal(4, duplicated.Pages.Count);
+            Assert.Equal(new[] { 300d, 100d, 300d, 200d }, ReadPageWidths(duplicated));
         }
         finally
         {
