@@ -386,80 +386,105 @@ public partial class PdfDocumentView
     /// </summary>
     private async Task<BitmapSource> CreateSelectedRegionSnapshotAsync(int pageNumber, Rect selectedRegion)
     {
-        var session = _session ?? throw new InvalidOperationException("No PDF document is open.");
-        if (pageNumber < 1 || pageNumber > session.PageCount)
+        if (pageNumber < 1 || pageNumber > (_session?.PageCount ?? 0))
             throw new ArgumentOutOfRangeException(nameof(pageNumber));
         if (selectedRegion.Width < 4 || selectedRegion.Height < 4)
             throw new InvalidOperationException("Select a larger area of the PDF page.");
 
-        const double snapshotDpi = 300.0;
-        const double snapshotZoom = snapshotDpi / 96.0;
-        var sourceZoom = Math.Max(0.01, session.Zoom);
-        var renderScale = snapshotZoom / sourceZoom;
-
-        var crop = await Task.Run(() =>
+        // Crop the exact raster currently displayed by the reader. Re-rendering
+        // the PDF at a second zoom introduced a coordinate mismatch between the
+        // WPF selection canvas and PDFium's new page bitmap.
+        if (!_realizedPageViewports.TryGetValue(pageNumber, out var viewport) ||
+            viewport.RenderedPage is not { } rendered)
         {
-            var rendered = session.RenderPageAtZoom(
-                pageNumber,
-                snapshotZoom,
-                applyRotation: false);
+            throw new InvalidOperationException(
+                "The selected PDF page is no longer available. Select the area again.");
+        }
 
-            var left = Math.Clamp(
-                (int)Math.Floor(selectedRegion.Left * renderScale),
-                0,
-                rendered.PixelWidth - 1);
-            var top = Math.Clamp(
-                (int)Math.Floor(selectedRegion.Top * renderScale),
-                0,
-                rendered.PixelHeight - 1);
-            var right = Math.Clamp(
-                (int)Math.Ceiling(selectedRegion.Right * renderScale),
-                left + 1,
-                rendered.PixelWidth);
-            var bottom = Math.Clamp(
-                (int)Math.Ceiling(selectedRegion.Bottom * renderScale),
-                top + 1,
-                rendered.PixelHeight);
+        var selectionCanvas = viewport.SelectionLayer;
+        var canvasWidth = selectionCanvas.ActualWidth;
+        var canvasHeight = selectionCanvas.ActualHeight;
+        if (canvasWidth <= 0 || canvasHeight <= 0)
+            throw new InvalidOperationException("The selected PDF page has no valid layout size.");
 
-            var width = right - left;
-            var height = bottom - top;
-            var stride = checked(width * 4);
-            var pixels = new byte[checked(stride * height)];
+        var pixelScaleX = rendered.PixelWidth / canvasWidth;
+        var pixelScaleY = rendered.PixelHeight / canvasHeight;
+        if (!double.IsFinite(pixelScaleX) || !double.IsFinite(pixelScaleY) ||
+            pixelScaleX <= 0 || pixelScaleY <= 0)
+        {
+            throw new InvalidOperationException("The selected PDF page has invalid raster scaling.");
+        }
 
-            for (var row = 0; row < height; row++)
+        var left = Math.Clamp(
+            (int)Math.Floor(selectedRegion.Left * pixelScaleX),
+            0,
+            rendered.PixelWidth - 1);
+        var top = Math.Clamp(
+            (int)Math.Floor(selectedRegion.Top * pixelScaleY),
+            0,
+            rendered.PixelHeight - 1);
+        var right = Math.Clamp(
+            (int)Math.Ceiling(selectedRegion.Right * pixelScaleX),
+            left + 1,
+            rendered.PixelWidth);
+        var bottom = Math.Clamp(
+            (int)Math.Ceiling(selectedRegion.Bottom * pixelScaleY),
+            top + 1,
+            rendered.PixelHeight);
+
+        var cropWidth = right - left;
+        var cropHeight = bottom - top;
+        var cropStride = checked(cropWidth * 4);
+        var cropPixels = await Task.Run(() =>
+        {
+            if (rendered.Stride < checked(rendered.PixelWidth * 4) ||
+                rendered.BgraPixels.Length < checked(rendered.Stride * rendered.PixelHeight))
+            {
+                throw new InvalidDataException("The displayed PDF page has an invalid pixel buffer.");
+            }
+
+            var pixels = new byte[checked(cropStride * cropHeight)];
+            for (var row = 0; row < cropHeight; row++)
             {
                 var sourceOffset = checked((top + row) * rendered.Stride + left * 4);
-                var targetOffset = checked(row * stride);
+                var targetOffset = checked(row * cropStride);
                 Buffer.BlockCopy(
                     rendered.BgraPixels,
                     sourceOffset,
                     pixels,
                     targetOffset,
-                    stride);
+                    cropStride);
             }
 
-            return (Width: width, Height: height, Stride: stride, Pixels: pixels);
+            return pixels;
         });
 
-        // PDFium page buffers may contain transparent pixels. A transparent
-        // crop can be interpreted as black by clipboard consumers and image
-        // previews, even though the same page looks white inside the viewer
-        // because its page frame supplies a white background. Flatten the crop
-        // onto white here so clipboard images and exported PNGs are self-contained.
+        // Preserve the displayed raster's real pixel density when creating the
+        // crop, then resample it onto an opaque white 300-DPI image. This keeps
+        // the crop aligned with the visible selection while providing a
+        // consistent, self-contained clipboard/PNG result.
+        var sourceDpiX = 96.0 * pixelScaleX;
+        var sourceDpiY = 96.0 * pixelScaleY;
         var sourceBitmap = BitmapSource.Create(
-            crop.Width,
-            crop.Height,
-            snapshotDpi,
-            snapshotDpi,
+            cropWidth,
+            cropHeight,
+            sourceDpiX,
+            sourceDpiY,
             PixelFormats.Bgra32,
             null,
-            crop.Pixels,
-            crop.Stride);
+            cropPixels,
+            cropStride);
         sourceBitmap.Freeze();
 
+        const double snapshotDpi = 300.0;
+        var targetWidth = Math.Max(1, (int)Math.Ceiling(selectedRegion.Width * snapshotDpi / 96.0));
+        var targetHeight = Math.Max(1, (int)Math.Ceiling(selectedRegion.Height * snapshotDpi / 96.0));
+        var targetDipWidth = targetWidth * 96.0 / snapshotDpi;
+        var targetDipHeight = targetHeight * 96.0 / snapshotDpi;
+
         var flattenedBitmap = new RenderTargetBitmap(
-            crop.Width,
-            crop.Height,
+            targetWidth,
+            targetHeight,
             snapshotDpi,
             snapshotDpi,
             PixelFormats.Pbgra32);
@@ -467,7 +492,7 @@ public partial class PdfDocumentView
         var visual = new DrawingVisual();
         using (var drawingContext = visual.RenderOpen())
         {
-            var targetBounds = new Rect(0, 0, crop.Width, crop.Height);
+            var targetBounds = new Rect(0, 0, targetDipWidth, targetDipHeight);
             drawingContext.DrawRectangle(Brushes.White, null, targetBounds);
             drawingContext.DrawImage(sourceBitmap, targetBounds);
         }
