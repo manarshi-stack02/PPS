@@ -415,17 +415,43 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         if (result != true)
             return;
 
+        PdfSnapshotArchivePreview preview;
+        try
+        {
+            preview = PdfSnapshotLibraryService.InspectArchive(dialog.FileName);
+        }
+        catch (Exception ex)
+        {
+            LibraryStatusText.Text = $"Backup verification failed: {ex.Message}";
+            return;
+        }
+
+        var checksumStatus = preview.ChecksumsVerified
+            ? "Per-image SHA-256 checksums: Verified"
+            : "Legacy schema-1 backup · Per-image SHA-256 checksums are not available";
+
         var confirmation =
-            "Restore the snapshots in this backup into your current Snapshot Library?\n\n" +
-            "Captures already present with intact images will be skipped. Missing or damaged PNG files can be repaired " +
-            "from this backup while preserving their existing titles, notes, tags and favorite state. " +
-            "The original PDF files are not included in the backup.";
+            "Backup preflight completed\n\n" +
+            $"Format: Schema {preview.SchemaVersion}\n" +
+            $"Snapshots: {preview.SnapshotCount:N0}\n" +
+            $"New captures to add: {preview.NewCount:N0}\n" +
+            $"Missing/damaged images to repair: {preview.RepairedCount:N0}\n" +
+            $"Existing captures to skip: {preview.SkippedCount:N0}\n" +
+            $"Backup file: {FormatStorageSize(preview.ArchiveBytes)}\n" +
+            $"Image data: {FormatStorageSize(preview.ImageBytes)}\n" +
+            $"{checksumStatus}\n\n" +
+            "The preview does not modify your library. Continue with restore? " +
+            "Existing titles, notes, tags and favorite states will be preserved. " +
+            "The original PDF files are not included.";
 
         var answer = owner is null
-            ? MessageBox.Show(confirmation, "Restore Snapshot Library", MessageBoxButton.YesNo, MessageBoxImage.Question)
-            : MessageBox.Show(owner, confirmation, "Restore Snapshot Library", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            ? MessageBox.Show(confirmation, "Preview Snapshot Library Restore", MessageBoxButton.YesNo, MessageBoxImage.Question)
+            : MessageBox.Show(owner, confirmation, "Preview Snapshot Library Restore", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer != MessageBoxResult.Yes)
+        {
+            LibraryStatusText.Text = "Backup verified · Restore cancelled · No library changes made.";
             return;
+        }
 
         try
         {

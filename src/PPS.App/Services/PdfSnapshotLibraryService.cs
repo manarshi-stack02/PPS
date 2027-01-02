@@ -54,6 +54,16 @@ public sealed class PdfSnapshotLibraryItem
 
 public sealed record PdfSnapshotImportResult(int ImportedCount, int RepairedCount, int SkippedCount);
 
+public sealed record PdfSnapshotArchivePreview(
+    int SchemaVersion,
+    int SnapshotCount,
+    int NewCount,
+    int RepairedCount,
+    int SkippedCount,
+    long ArchiveBytes,
+    long ImageBytes,
+    bool ChecksumsVerified);
+
 public sealed record PdfSnapshotStorageInfo(
     int SavedSnapshotCount,
     int ImageFileCount,
@@ -369,6 +379,198 @@ public static class PdfSnapshotLibraryService
                 throw;
             }
         }
+    }
+
+    public static PdfSnapshotArchivePreview InspectArchive(string archivePath)
+    {
+        if (string.IsNullOrWhiteSpace(archivePath))
+            throw new ArgumentException("A backup file path is required.", nameof(archivePath));
+
+        var fullArchivePath = Path.GetFullPath(archivePath);
+        if (!File.Exists(fullArchivePath))
+            throw new FileNotFoundException("The selected Snapshot Library backup was not found.", fullArchivePath);
+
+        var archiveInfo = new FileInfo(fullArchivePath);
+        if (archiveInfo.Length <= 0 || archiveInfo.Length > MaximumArchiveBytes)
+            throw new InvalidDataException("The selected backup is empty or exceeds the 2 GB size limit.");
+
+        int schemaVersion;
+        long imageBytes = 0;
+        var archiveOriginIds = new HashSet<string>(StringComparer.Ordinal);
+
+        using (var input = new FileStream(
+            fullArchivePath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read))
+        using (var archive = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: false))
+        {
+            if (archive.Entries.Count < 2 ||
+                archive.Entries.Count > MaximumArchiveItems + 1)
+            {
+                throw new InvalidDataException("The backup contains an invalid number of entries.");
+            }
+
+            var manifestEntries = archive.Entries
+                .Where(entry => string.Equals(entry.FullName, ArchiveManifestName, StringComparison.Ordinal))
+                .ToArray();
+            if (manifestEntries.Length != 1)
+                throw new InvalidDataException("The backup does not contain exactly one valid manifest.");
+
+            var manifestEntry = manifestEntries[0];
+            if (manifestEntry.Length <= 0 || manifestEntry.Length > MaximumManifestBytes)
+                throw new InvalidDataException("The backup manifest is empty or too large.");
+
+            SnapshotArchiveManifest? manifest;
+            using (var manifestStream = manifestEntry.Open())
+            {
+                manifest = JsonSerializer.Deserialize<SnapshotArchiveManifest>(
+                    manifestStream,
+                    JsonOptions);
+            }
+
+            if (manifest is null || manifest.SchemaVersion is not (1 or 2) || manifest.Items is null)
+                throw new InvalidDataException("The backup manifest version is not supported.");
+
+            if (manifest.Items.Count == 0 || manifest.Items.Count > MaximumArchiveItems)
+                throw new InvalidDataException("The backup does not contain a supported number of snapshots.");
+
+            schemaVersion = manifest.SchemaVersion;
+
+            var imageEntries = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
+            foreach (var entry in archive.Entries)
+            {
+                if (ReferenceEquals(entry, manifestEntry))
+                    continue;
+
+                if (!entry.FullName.StartsWith("images/", StringComparison.Ordinal))
+                    throw new InvalidDataException("The backup contains an unsupported archive entry.");
+
+                var imageFileName = entry.FullName["images/".Length..];
+                if (string.IsNullOrWhiteSpace(imageFileName) ||
+                    imageFileName.Contains('/') ||
+                    imageFileName.Contains('\\') ||
+                    !string.Equals(Path.GetFileName(imageFileName), imageFileName, StringComparison.Ordinal) ||
+                    !imageFileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException("The backup contains an unsafe image entry path.");
+                }
+
+                if (!imageEntries.TryAdd(imageFileName, entry))
+                    throw new InvalidDataException("The backup contains duplicate image entries.");
+            }
+
+            if (imageEntries.Count != manifest.Items.Count)
+                throw new InvalidDataException("The backup manifest and image entries do not match.");
+
+            if (manifest.SchemaVersion >= 2)
+            {
+                var hashes = manifest.ImageSha256;
+                if (hashes is null ||
+                    hashes.Count != imageEntries.Count ||
+                    imageEntries.Keys.Any(name =>
+                        !hashes.TryGetValue(name, out var hash) || !IsValidSha256(hash)))
+                {
+                    throw new InvalidDataException(
+                        "The backup manifest contains missing or invalid SHA-256 image checksums.");
+                }
+            }
+
+            long expandedBytes = manifestEntry.Length;
+            var referencedImages = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (var sourceItem in manifest.Items)
+            {
+                if (sourceItem is null || !IsValidItem(sourceItem))
+                    throw new InvalidDataException("The backup contains invalid snapshot metadata.");
+
+                if (sourceItem.Title?.Length > 120 ||
+                    sourceItem.Notes?.Length > 4000 ||
+                    string.IsNullOrWhiteSpace(sourceItem.DocumentName) ||
+                    string.IsNullOrWhiteSpace(sourceItem.SelectionKind))
+                {
+                    throw new InvalidDataException("The backup contains snapshot metadata outside supported limits.");
+                }
+
+                var originId = GetOriginId(sourceItem);
+                if (originId.Length > 128 ||
+                    originId.Any(char.IsControl) ||
+                    !archiveOriginIds.Add(originId))
+                {
+                    throw new InvalidDataException(
+                        "The backup contains an invalid or duplicate original snapshot identity.");
+                }
+
+                _ = NormalizeTags(sourceItem.Tags);
+
+                var imageName = sourceItem.ImageFileName;
+                if (!referencedImages.Add(imageName) ||
+                    !imageEntries.TryGetValue(imageName, out var imageEntry))
+                {
+                    throw new InvalidDataException("The backup is missing a referenced snapshot image.");
+                }
+
+                if (imageEntry.Length <= 0 || imageEntry.Length > MaximumImageBytes)
+                    throw new InvalidDataException("A snapshot image is empty or exceeds the 100 MB per-image limit.");
+
+                expandedBytes = checked(expandedBytes + imageEntry.Length);
+                imageBytes = checked(imageBytes + imageEntry.Length);
+                if (expandedBytes > MaximumExpandedArchiveBytes)
+                    throw new InvalidDataException("The backup expands beyond the 2 GB safety limit.");
+
+                // Read every image completely so ZIP stream errors are surfaced.
+                // Schema 2 additionally verifies each image against its SHA-256 digest.
+                using var imageInput = imageEntry.Open();
+                var actualHash = CopyWithLimitAndHash(imageInput, Stream.Null, MaximumImageBytes);
+                if (manifest.SchemaVersion >= 2 &&
+                    !string.Equals(
+                        actualHash,
+                        manifest.ImageSha256[imageName],
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException(
+                        $"Snapshot image '{imageName}' failed its SHA-256 integrity check.");
+                }
+            }
+
+            if (referencedImages.Count != imageEntries.Count)
+                throw new InvalidDataException("The backup contains unreferenced image entries.");
+        }
+
+        int newCount = 0;
+        int repairedCount = 0;
+        int skippedCount = 0;
+
+        lock (Sync)
+        {
+            var existingItemsByOriginId = ReadItems()
+                .GroupBy(GetOriginId, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+
+            foreach (var originId in archiveOriginIds)
+            {
+                if (!existingItemsByOriginId.TryGetValue(originId, out var existingItem))
+                {
+                    newCount++;
+                    continue;
+                }
+
+                if (!IsUsableLibraryImage(GetImagePath(existingItem)))
+                    repairedCount++;
+                else
+                    skippedCount++;
+            }
+        }
+
+        return new PdfSnapshotArchivePreview(
+            schemaVersion,
+            archiveOriginIds.Count,
+            newCount,
+            repairedCount,
+            skippedCount,
+            archiveInfo.Length,
+            imageBytes,
+            schemaVersion >= 2);
     }
 
     public static PdfSnapshotImportResult ImportArchive(string archivePath)
