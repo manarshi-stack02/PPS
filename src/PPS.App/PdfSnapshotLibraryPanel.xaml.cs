@@ -27,6 +27,8 @@ public partial class PdfSnapshotLibraryPanel : UserControl
     private bool _needsRepairOnly;
     private bool _isRefreshingSourcePdfFilters;
     private string _sourcePdfFilterPath = string.Empty;
+    private bool _isRefreshingSelectionKindFilters;
+    private string _selectionKindFilter = string.Empty;
     private SnapshotSortMode _sortMode = SnapshotSortMode.NewestFirst;
 
     public event EventHandler? CloseRequested;
@@ -56,6 +58,7 @@ public partial class PdfSnapshotLibraryPanel : UserControl
             _allItems.Clear();
             _allItems.AddRange(entries);
             RefreshSourcePdfFilterOptions();
+            RefreshSelectionKindFilterOptions();
             ApplyFilter(selectedId);
 
             LibraryStatusText.Text = _allItems.Count == 0
@@ -66,6 +69,7 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         {
             _allItems.Clear();
             RefreshSourcePdfFilterOptions();
+            RefreshSelectionKindFilterOptions();
             _items.Clear();
             ClearSelectionPreview();
             SnapshotCountText.Text = "0";
@@ -142,6 +146,58 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         }
     }
 
+    private void RefreshSelectionKindFilterOptions()
+    {
+        var previousSelectionKind = _selectionKindFilter;
+        _isRefreshingSelectionKindFilters = true;
+
+        try
+        {
+            SelectionKindFilterComboBox.Items.Clear();
+            SelectionKindFilterComboBox.Items.Add(new ComboBoxItem
+            {
+                Content = "All capture types",
+                Tag = string.Empty
+            });
+
+            var kinds = _allItems
+                .Where(item => !string.IsNullOrWhiteSpace(item.SelectionKind))
+                .GroupBy(item => item.SelectionKind.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Select(group => new
+                {
+                    Kind = group.First().SelectionKind.Trim(),
+                    Count = group.Count()
+                })
+                .OrderBy(entry => entry.Kind, StringComparer.CurrentCultureIgnoreCase)
+                .ToArray();
+
+            foreach (var kind in kinds)
+            {
+                SelectionKindFilterComboBox.Items.Add(new ComboBoxItem
+                {
+                    Content = $"{kind.Kind} ({kind.Count:N0})",
+                    Tag = kind.Kind
+                });
+            }
+
+            var selectedOption = SelectionKindFilterComboBox.Items
+                .OfType<ComboBoxItem>()
+                .FirstOrDefault(option =>
+                    string.Equals(
+                        option.Tag as string,
+                        previousSelectionKind,
+                        StringComparison.OrdinalIgnoreCase));
+
+            SelectionKindFilterComboBox.SelectedItem =
+                selectedOption ?? SelectionKindFilterComboBox.Items[0];
+            _selectionKindFilter = selectedOption?.Tag as string ?? string.Empty;
+        }
+        finally
+        {
+            _isRefreshingSelectionKindFilters = false;
+        }
+    }
+
     private void ApplyFilter(string? preferredSelectionId = null)
     {
         var query = SearchTextBox.Text?.Trim() ?? string.Empty;
@@ -150,6 +206,8 @@ public partial class PdfSnapshotLibraryPanel : UserControl
             (!_needsRepairOnly || item.NeedsRepair) &&
             (string.IsNullOrWhiteSpace(_sourcePdfFilterPath) ||
              string.Equals(item.DocumentPath, _sourcePdfFilterPath, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrWhiteSpace(_selectionKindFilter) ||
+             string.Equals(item.SelectionKind?.Trim(), _selectionKindFilter, StringComparison.OrdinalIgnoreCase)) &&
             MatchesSearch(item, query));
 
         // Favorites remain pinned at the top; the selected order applies within each group.
@@ -193,8 +251,9 @@ public partial class PdfSnapshotLibraryPanel : UserControl
 
         EmptyLibraryText.Text = _allItems.Count == 0
             ? "No saved snapshots yet. Use Add to Library in Snapshot Preview."
-            : !string.IsNullOrWhiteSpace(_sourcePdfFilterPath)
-                ? "No captures from this source PDF match the current filters."
+            : (!string.IsNullOrWhiteSpace(_sourcePdfFilterPath) ||
+               !string.IsNullOrWhiteSpace(_selectionKindFilter))
+                ? "No captures match the current filter selections."
                 : _needsRepairOnly && _favoritesOnly
                 ? "No favorite snapshots currently need repair."
                 : _needsRepairOnly
@@ -250,6 +309,20 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         LibraryStatusText.Text = string.IsNullOrWhiteSpace(_sourcePdfFilterPath)
             ? "Showing captures from all source PDFs."
             : $"Showing captures from {Path.GetFileName(_sourcePdfFilterPath)}.";
+    }
+
+    private void SelectionKindFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _isRefreshingSelectionKindFilters)
+            return;
+
+        var selectedOption = SelectionKindFilterComboBox.SelectedItem as ComboBoxItem;
+        _selectionKindFilter = selectedOption?.Tag as string ?? string.Empty;
+
+        ApplyFilter(SelectedItem?.Id);
+        LibraryStatusText.Text = string.IsNullOrWhiteSpace(_selectionKindFilter)
+            ? "Showing captures of all types."
+            : $"Showing {_selectionKindFilter} captures.";
     }
 
     private void SortComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

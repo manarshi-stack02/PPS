@@ -232,6 +232,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <Grid Margin="2,2,2,12">
@@ -383,7 +384,31 @@
                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                   BorderBrush="{DynamicResource BorderBrush}"/>
                     </Grid>
-                    <Grid Grid.Row="4">
+                    <Grid Grid.Row="4" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="CAPTURE TYPE"
+                                   VerticalAlignment="Center"
+                                   FontSize="9"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <ComboBox x:Name="SelectionKindFilterComboBox"
+                                  Grid.Column="1"
+                                  Height="32"
+                                  Margin="10,0,0,0"
+                                  Padding="8,3"
+                                  FontSize="10"
+                                  VerticalContentAlignment="Center"
+                                  SelectionChanged="SelectionKindFilterComboBox_SelectionChanged"
+                                  ToolTip="Filter captures by their selection or capture type."
+                                  AutomationProperties.Name="Filter Snapshot Library by Capture Type"
+                                  Background="{DynamicResource SurfaceAltBrush}"
+                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                  BorderBrush="{DynamicResource BorderBrush}"/>
+                    </Grid>
+                    <Grid Grid.Row="5">
                         <ListBox x:Name="SnapshotsListBox"
                                  BorderThickness="0"
                                  Background="Transparent"
