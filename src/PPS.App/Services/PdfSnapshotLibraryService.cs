@@ -30,7 +30,17 @@ public sealed class PdfSnapshotLibraryItem
     public bool IsImageMissing { get; set; }
 
     [JsonIgnore]
-    public string ImageHealthLabel => IsImageMissing ? "IMAGE MISSING · RESTORE BACKUP" : string.Empty;
+    public bool IsImageDamaged { get; set; }
+
+    [JsonIgnore]
+    public bool NeedsRepair => IsImageMissing || IsImageDamaged;
+
+    [JsonIgnore]
+    public string ImageHealthLabel => IsImageMissing
+        ? "IMAGE MISSING · RESTORE BACKUP"
+        : IsImageDamaged
+            ? "IMAGE DAMAGED · RESTORE BACKUP"
+            : string.Empty;
 
     // Retains the original capture identity across backup/restore cycles.
     // Existing library entries without this value use their Id as the origin.
@@ -79,7 +89,9 @@ public sealed record PdfSnapshotStorageInfo(
     int ImageFileCount,
     long ImageBytes,
     int OrphanedImageCount,
-    long OrphanedImageBytes);
+    long OrphanedImageBytes,
+    IReadOnlyList<string> MissingSnapshotIds,
+    IReadOnlyList<string> DamagedSnapshotIds);
 
 public sealed record PdfSnapshotCleanupResult(int DeletedImageCount, long FreedBytes);
 
@@ -1035,6 +1047,8 @@ public static class PdfSnapshotLibraryService
             var healthyImageCount = 0;
             var missingImageCount = 0;
             var damagedImageCount = 0;
+            var missingSnapshotIds = new List<string>();
+            var damagedSnapshotIds = new List<string>();
 
             foreach (var item in items)
             {
@@ -1042,6 +1056,7 @@ public static class PdfSnapshotLibraryService
                 if (!File.Exists(imagePath))
                 {
                     missingImageCount++;
+                    missingSnapshotIds.Add(item.Id);
                 }
                 else if (IsUsableLibraryImage(imagePath))
                 {
@@ -1050,6 +1065,7 @@ public static class PdfSnapshotLibraryService
                 else
                 {
                     damagedImageCount++;
+                    damagedSnapshotIds.Add(item.Id);
                 }
             }
 
@@ -1086,7 +1102,9 @@ public static class PdfSnapshotLibraryService
                 imageCount,
                 imageBytes,
                 orphanedCount,
-                orphanedBytes);
+                orphanedBytes,
+                missingSnapshotIds,
+                damagedSnapshotIds);
         }
     }
 

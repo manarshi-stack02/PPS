@@ -16,6 +16,7 @@ public partial class PdfSnapshotLibraryPanel : UserControl
     private readonly List<PdfSnapshotLibraryItem> _allItems = [];
     private BitmapSource? _selectedBitmap;
     private bool _favoritesOnly;
+    private bool _needsRepairOnly;
 
     public event EventHandler? CloseRequested;
     public event Action<string, int>? OpenSourceRequested;
@@ -65,13 +66,20 @@ public partial class PdfSnapshotLibraryPanel : UserControl
     {
         var query = SearchTextBox.Text?.Trim() ?? string.Empty;
         var filtered = _allItems
-            .Where(item => (!_favoritesOnly || item.IsFavorite) && MatchesSearch(item, query))
+            .Where(item =>
+                (!_favoritesOnly || item.IsFavorite) &&
+                (!_needsRepairOnly || item.NeedsRepair) &&
+                MatchesSearch(item, query))
             .OrderByDescending(item => item.IsFavorite)
             .ThenByDescending(item => item.CreatedUtc)
             .ToArray();
 
         FavoritesFilterButton.Style = (Style)FindResource(
             _favoritesOnly
+                ? "SnapshotLibraryPrimaryButtonStyle"
+                : "SnapshotLibrarySecondaryButtonStyle");
+        NeedsRepairFilterButton.Style = (Style)FindResource(
+            _needsRepairOnly
                 ? "SnapshotLibraryPrimaryButtonStyle"
                 : "SnapshotLibrarySecondaryButtonStyle");
 
@@ -85,11 +93,15 @@ public partial class PdfSnapshotLibraryPanel : UserControl
 
         EmptyLibraryText.Text = _allItems.Count == 0
             ? "No saved snapshots yet. Use Add to Library in Snapshot Preview."
-            : _favoritesOnly && !string.IsNullOrWhiteSpace(query)
-                ? "No favorite snapshots match your search."
-                : _favoritesOnly
-                    ? "No favorites yet. Select a capture and mark it as a favorite."
-                    : "No snapshots match your search.";
+            : _needsRepairOnly && _favoritesOnly
+                ? "No favorite snapshots currently need repair."
+                : _needsRepairOnly
+                    ? "No missing or damaged snapshots found. Run Storage to refresh integrity results."
+                    : _favoritesOnly && !string.IsNullOrWhiteSpace(query)
+                        ? "No favorite snapshots match your search."
+                        : _favoritesOnly
+                            ? "No favorites yet. Select a capture and mark it as a favorite."
+                            : "No snapshots match your search.";
         EmptyLibraryText.Visibility = filtered.Length == 0
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -272,7 +284,16 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         ApplyFilter(SelectedItem?.Id);
         LibraryStatusText.Text = _favoritesOnly
             ? "Showing favorite snapshots only."
-            : "Showing all saved snapshots.";
+            : "Favorite filter cleared.";
+    }
+
+    private void NeedsRepairFilter_Click(object sender, RoutedEventArgs e)
+    {
+        _needsRepairOnly = !_needsRepairOnly;
+        ApplyFilter(SelectedItem?.Id);
+        LibraryStatusText.Text = _needsRepairOnly
+            ? "Showing missing or damaged snapshots · Run Storage to refresh integrity results."
+            : "Needs Repair filter cleared.";
     }
 
     private void FavoriteToggle_Click(object sender, RoutedEventArgs e)
@@ -519,7 +540,19 @@ public partial class PdfSnapshotLibraryPanel : UserControl
     {
         try
         {
+            var selectedId = SelectedItem?.Id;
             var storage = PdfSnapshotLibraryService.GetStorageInfo();
+            var missingIds = storage.MissingSnapshotIds.ToHashSet(StringComparer.Ordinal);
+            var damagedIds = storage.DamagedSnapshotIds.ToHashSet(StringComparer.Ordinal);
+
+            foreach (var item in _allItems)
+            {
+                item.IsImageMissing = missingIds.Contains(item.Id);
+                item.IsImageDamaged = damagedIds.Contains(item.Id);
+            }
+
+            ApplyFilter(selectedId);
+
             var summary =
                 $"Indexed captures: {storage.SavedSnapshotCount:N0}\n" +
                 $"Healthy images: {storage.HealthyImageCount:N0}\n" +
@@ -545,6 +578,7 @@ public partial class PdfSnapshotLibraryPanel : UserControl
                     $"Storage scan · {storage.HealthyImageCount:N0} healthy · " +
                     $"{storage.MissingImageCount:N0} missing · {storage.DamagedImageCount:N0} damaged · " +
                     $"{FormatStorageSize(storage.ImageBytes)} · No orphaned images.";
+                return;
                 return;
             }
 

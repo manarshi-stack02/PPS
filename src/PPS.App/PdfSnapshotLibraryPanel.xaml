@@ -237,14 +237,26 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="SAVED CAPTURES"
                                    VerticalAlignment="Center"
                                    FontSize="10"
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource TextSecondaryBrush}"/>
-                        <Button x:Name="FavoritesFilterButton"
+                        <Button x:Name="NeedsRepairFilterButton"
                                 Grid.Column="1"
+                                Height="29"
+                                MinWidth="104"
+                                Padding="9,4"
+                                Margin="0,0,8,0"
+                                Style="{StaticResource SnapshotLibrarySecondaryButtonStyle}"
+                                Click="NeedsRepairFilter_Click"
+                                ToolTip="Show snapshots with missing or damaged PNG images">
+                            <TextBlock Text="Needs Repair" VerticalAlignment="Center"/>
+                        </Button>
+                        <Button x:Name="FavoritesFilterButton"
+                                Grid.Column="2"
                                 Height="29"
                                 MinWidth="92"
                                 Padding="9,4"
@@ -267,7 +279,7 @@
                                 <TextBlock Text="Favorites" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
-                        <Border Grid.Column="2"
+                        <Border Grid.Column="3"
                                 MinWidth="28"
                                 Padding="9,4"
                                 CornerRadius="12"
@@ -353,7 +365,7 @@
                                                     <Style TargetType="{x:Type TextBlock}">
                                                         <Setter Property="Visibility" Value="Collapsed"/>
                                                         <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsImageMissing}" Value="True">
+                                                            <DataTrigger Binding="{Binding NeedsRepair}" Value="True">
                                                                 <Setter Property="Visibility" Value="Visible"/>
                                                             </DataTrigger>
                                                         </Style.Triggers>
