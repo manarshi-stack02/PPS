@@ -285,12 +285,25 @@ public partial class PdfDocumentView
 
     private void SnapshotLibrary_Click(object sender, RoutedEventArgs e)
     {
-        var library = new PdfSnapshotLibraryWindow
+        if (SnapshotLibraryPanel.Visibility == Visibility.Visible)
         {
-            Owner = Window.GetWindow(this)
-        };
-        library.ShowDialog();
+            SetSnapshotLibraryPanelVisible(false);
+            return;
+        }
+
+        CloseSelectionActionPopup();
+        if (TextExtractionPanel.Visibility == Visibility.Visible)
+            CloseTextExtractionPanel_Click(this, new RoutedEventArgs());
+        if (SearchPanel.Visibility == Visibility.Visible)
+            CloseSearchPanel();
+
+        SnapshotLibraryPanel.RefreshLibrary();
+        SetSnapshotLibraryPanelVisible(true);
+        ReaderStatusText.Text = "Snapshot Library opened · Local captures";
     }
+
+    private void SnapshotLibraryPanel_CloseRequested(object? sender, EventArgs e) =>
+        SetSnapshotLibraryPanelVisible(false);
 
     private void ShowSnapshotPreview(BitmapSource snapshot, int pageNumber, string selectionKind)
     {
@@ -704,6 +717,7 @@ public partial class PdfDocumentView
             return;
 
         CloseSelectionActionPopup();
+        SetSnapshotLibraryPanelVisible(false);
         SetTextExtractionPanelVisible(false);
         SearchPanel.Visibility = Visibility.Visible;
         SearchTextBox.Focus();
@@ -1806,6 +1820,9 @@ public partial class PdfDocumentView
 
     private async void ExtractText_Click(object sender, RoutedEventArgs e)
     {
+        if (SnapshotLibraryPanel.Visibility == Visibility.Visible)
+            SetSnapshotLibraryPanelVisible(false);
+
         var wasVisible = TextExtractionPanel.Visibility == Visibility.Visible;
         SetTextExtractionPanelVisible(!wasVisible);
 

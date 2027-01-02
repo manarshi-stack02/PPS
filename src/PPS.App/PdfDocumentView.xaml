@@ -915,6 +915,16 @@
             </Grid>
         </Border>
 
+        <!-- Snapshot Library stays inside the current PPS reader window. -->
+        <local:PdfSnapshotLibraryPanel x:Name="SnapshotLibraryPanel"
+                                       Grid.Row="2"
+                                       Margin="0"
+                                       Panel.ZIndex="120"
+                                       HorizontalAlignment="Stretch"
+                                       VerticalAlignment="Stretch"
+                                       Visibility="Collapsed"
+                                       CloseRequested="SnapshotLibraryPanel_CloseRequested"/>
+
         <!-- This hidden status element remains available to existing command and OCR feedback code. -->
         <TextBlock x:Name="ReaderStatusText" Visibility="Collapsed" Text="Ready"/>
     </Grid>

@@ -128,6 +128,10 @@ public partial class PdfDocumentView
         SearchPanel.SetResourceReference(Border.BackgroundProperty, "FloatingGlassBgBrush");
         SearchPanel.SetResourceReference(Border.BorderBrushProperty, "FloatingGlassBorderBrush");
         SearchPanel.SetResourceReference(Border.EffectProperty, "PdfPageShadowEffect");
+
+        SnapshotLibraryPanel.Opacity = 0;
+        SnapshotLibraryPanel.RenderTransform = new TranslateTransform(0, 18);
+        Panel.SetZIndex(SnapshotLibraryPanel, 120);
     }
 
     private void AnimateToolInspector(Border panel, bool show)
@@ -280,6 +284,76 @@ public partial class PdfDocumentView
         panel.BeginAnimation(UIElement.OpacityProperty, fade);
         transform.BeginAnimation(TranslateTransform.XProperty,
             new DoubleAnimation(transform.X, 34, duration) { EasingFunction = ease });
+    }
+
+
+    private int _snapshotLibraryPanelAnimationGeneration;
+    private bool _isSnapshotLibraryPanelClosing;
+
+    private void SetSnapshotLibraryPanelVisible(bool visible)
+    {
+        var panel = SnapshotLibraryPanel;
+        if (panel is null)
+            return;
+
+        SnapshotLibraryButton.Style = visible
+            ? (Style)FindResource("CapsuleActiveToolButtonStyle")
+            : (Style)FindResource("CapsuleToolButtonStyle");
+
+        if (visible && panel.Visibility == Visibility.Visible && !_isSnapshotLibraryPanelClosing)
+            return;
+
+        var generation = ++_snapshotLibraryPanelAnimationGeneration;
+        var transform = panel.RenderTransform as TranslateTransform;
+        if (transform is null)
+        {
+            transform = new TranslateTransform(0, 18);
+            panel.RenderTransform = transform;
+        }
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(200);
+
+        panel.BeginAnimation(UIElement.OpacityProperty, null);
+        transform.BeginAnimation(TranslateTransform.YProperty, null);
+
+        if (visible)
+        {
+            _isSnapshotLibraryPanelClosing = false;
+            panel.Visibility = Visibility.Visible;
+            panel.Opacity = 0;
+            transform.Y = 18;
+            panel.BeginAnimation(UIElement.OpacityProperty,
+                new DoubleAnimation(0, 1, duration) { EasingFunction = ease });
+            transform.BeginAnimation(TranslateTransform.YProperty,
+                new DoubleAnimation(18, 0, duration) { EasingFunction = ease });
+            return;
+        }
+
+        if (panel.Visibility != Visibility.Visible)
+            return;
+
+        _isSnapshotLibraryPanelClosing = true;
+        var fade = new DoubleAnimation(panel.Opacity, 0, duration)
+        {
+            EasingFunction = ease
+        };
+        fade.Completed += (_, _) =>
+        {
+            if (_snapshotLibraryPanelAnimationGeneration == generation)
+            {
+                _isSnapshotLibraryPanelClosing = false;
+                panel.Visibility = Visibility.Collapsed;
+                panel.BeginAnimation(UIElement.OpacityProperty, null);
+                transform.BeginAnimation(TranslateTransform.YProperty, null);
+                panel.Opacity = 0;
+                transform.Y = 18;
+            }
+        };
+
+        panel.BeginAnimation(UIElement.OpacityProperty, fade);
+        transform.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(transform.Y, 18, duration) { EasingFunction = ease });
     }
 
 

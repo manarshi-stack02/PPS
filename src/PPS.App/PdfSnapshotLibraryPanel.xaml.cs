@@ -4,23 +4,28 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 using PPS.App.Services;
 
 namespace PPS.App;
 
-public partial class PdfSnapshotLibraryWindow : Window
+public partial class PdfSnapshotLibraryPanel : UserControl
 {
     private readonly ObservableCollection<PdfSnapshotLibraryItem> _items = [];
     private readonly List<PdfSnapshotLibraryItem> _allItems = [];
     private BitmapSource? _selectedBitmap;
 
-    public PdfSnapshotLibraryWindow()
+    public event EventHandler? CloseRequested;
+
+    public PdfSnapshotLibraryPanel()
     {
         InitializeComponent();
         SnapshotsListBox.ItemsSource = _items;
         Loaded += (_, _) => RefreshSnapshots();
     }
+
+    public void RefreshLibrary() => RefreshSnapshots();
 
     private PdfSnapshotLibraryItem? SelectedItem =>
         SnapshotsListBox.SelectedItem as PdfSnapshotLibraryItem;
@@ -206,7 +211,9 @@ public partial class PdfSnapshotLibraryWindow : Window
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)
         };
 
-        if (dialog.ShowDialog(this) != true)
+        var owner = Window.GetWindow(this);
+        var dialogResult = owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
+        if (dialogResult != true)
             return;
 
         try
@@ -236,12 +243,11 @@ public partial class PdfSnapshotLibraryWindow : Window
         if (SelectedItem is not { } item)
             return;
 
-        var answer = MessageBox.Show(
-            this,
-            $"Delete this saved snapshot from the local library?\n\n{item.DisplayTitle}\n{item.DocumentName}\n\nThe source PDF will not be changed.",
-            "Delete snapshot",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
+        var owner = Window.GetWindow(this);
+        var message = $"Delete this saved snapshot from the local library?\n\n{item.DisplayTitle}\n{item.DocumentName}\n\nThe source PDF will not be changed.";
+        var answer = owner is null
+            ? MessageBox.Show(message, "Delete snapshot", MessageBoxButton.YesNo, MessageBoxImage.Warning)
+            : MessageBox.Show(owner, message, "Delete snapshot", MessageBoxButton.YesNo, MessageBoxImage.Warning);
 
         if (answer != MessageBoxResult.Yes)
             return;
@@ -273,5 +279,5 @@ public partial class PdfSnapshotLibraryWindow : Window
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) =>
-        Close();
+        CloseRequested?.Invoke(this, EventArgs.Empty);
 }
