@@ -31,7 +31,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="9"
+                                CornerRadius="11"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center"
@@ -315,15 +315,15 @@
                     </Button>
                     <Button x:Name="FitWidthButton" Content="Fit W" MinWidth="47" Height="29"
                             Margin="2,0" Padding="7,4" FontSize="9"
-                            Style="{StaticResource SecondaryButtonStyle}" Click="FitWidth_Click"
+                            Style="{StaticResource CapsuleUtilityButtonStyle}" Click="FitWidth_Click"
                             ToolTip="Fit page width to the visible viewer area"/>
                     <Button x:Name="FitPageButton" Content="Fit P" MinWidth="44" Height="29"
                             Margin="2,0" Padding="7,4" FontSize="9"
-                            Style="{StaticResource SecondaryButtonStyle}" Click="FitPage_Click"
+                            Style="{StaticResource CapsuleUtilityButtonStyle}" Click="FitPage_Click"
                             ToolTip="Fit the complete page inside the visible viewer area"/>
                     <Button x:Name="ResetZoomButton" Content="100%" MinWidth="49" Height="29"
                             Margin="2,0" Padding="7,4" FontSize="9"
-                            Style="{StaticResource SecondaryButtonStyle}" Click="ResetZoom_Click"
+                            Style="{StaticResource CapsuleUtilityButtonStyle}" Click="ResetZoom_Click"
                             ToolTip="Reset zoom to 100%"/>
                 </StackPanel>
 
@@ -451,7 +451,12 @@
                     </Button>
                     <Button x:Name="SearchButton" Style="{StaticResource CapsuleToolButtonStyle}"
                             Click="SearchButton_Click" ToolTip="Search document (Ctrl+F)">
-                        <TextBlock Text="⌕" FontSize="24" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        <Path Data="{StaticResource IconSearch}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
                     </Button>
                     <Button x:Name="PageBookmarksButton" Style="{StaticResource CapsuleToolButtonStyle}"
                             Click="PageBookmarks_Click" ToolTip="Show page bookmarks">
@@ -462,21 +467,40 @@
                     </Button>
                     <Button x:Name="DocumentOutlineButton" Content="TOC" Height="29" MinWidth="42"
                             Padding="8,4" Margin="2,0" FontSize="9"
-                            Style="{StaticResource SecondaryButtonStyle}" Click="DocumentOutline_Click"
+                            Style="{StaticResource CapsuleUtilityButtonStyle}" Click="DocumentOutline_Click"
                             ToolTip="Show embedded PDF table of contents"/>
-                    <Button x:Name="RotateCounterClockwiseButton" Content="↶" Width="30" Height="30"
-                            Margin="1,0" FontSize="17" Style="{StaticResource CapsuleToolButtonStyle}"
-                            Click="RotateCounterClockwise_Click" ToolTip="Rotate left 90 degrees"/>
-                    <Button x:Name="RotateClockwiseButton" Content="↷" Width="30" Height="30"
-                            Margin="1,0" FontSize="17" Style="{StaticResource CapsuleToolButtonStyle}"
-                            Click="RotateClockwise_Click" ToolTip="Rotate right 90 degrees"/>
+                    <Button x:Name="RotateCounterClockwiseButton" Width="32" Height="32"
+                            Margin="1,0" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="RotateCounterClockwise_Click" ToolTip="Rotate left 90 degrees">
+                        <Path Data="{StaticResource IconRotateCounterClockwise}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
+                    <Button x:Name="RotateClockwiseButton" Width="32" Height="32"
+                            Margin="1,0" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="RotateClockwise_Click" ToolTip="Rotate right 90 degrees">
+                        <Path Data="{StaticResource IconRotateClockwise}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.75"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
+                    </Button>
                     <Button x:Name="TextExtractionButton" Content="OCR" Height="29" MinWidth="45"
                             Padding="9,4" Margin="2,0" FontSize="9"
-                            Style="{StaticResource SecondaryButtonStyle}" Click="ExtractText_Click"
+                            Style="{StaticResource CapsuleUtilityButtonStyle}" Click="ExtractText_Click"
                             ToolTip="Text extraction and offline OCR"/>
                     <Button x:Name="SnapshotLibraryButton" Style="{StaticResource CapsuleToolButtonStyle}"
                             Click="SnapshotLibrary_Click" ToolTip="Open your local Snapshot Library">
-                        <TextBlock Text="▧" FontSize="21" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        <Path Data="{StaticResource IconSnapshotLibrary}"
+                              Width="18" Height="18" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                              StrokeThickness="1.7"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Fill="Transparent"/>
                     </Button>
                     <Button x:Name="PrintButton" Style="{StaticResource CapsuleToolButtonStyle}"
                             Click="Print_Click" ToolTip="Print this PDF (including annotation layers)">
@@ -509,7 +533,7 @@
                     </Button>
                     <Button x:Name="OrganiseButton" Content="Organise" Height="29" MinWidth="62"
                             Padding="8,4" Margin="2,0" FontSize="9"
-                            Style="{StaticResource SecondaryButtonStyle}" Click="Organise_Click"
+                            Style="{StaticResource CapsuleUtilityButtonStyle}" Click="Organise_Click"
                             ToolTip="Open the PDF page organiser"/>
                 </StackPanel>
             </Grid>
