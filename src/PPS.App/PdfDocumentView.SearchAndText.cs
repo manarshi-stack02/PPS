@@ -283,9 +283,18 @@ public partial class PdfDocumentView
         }
     }
 
+    private void SnapshotLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        var library = new PdfSnapshotLibraryWindow
+        {
+            Owner = Window.GetWindow(this)
+        };
+        library.ShowDialog();
+    }
+
     private void ShowSnapshotPreview(BitmapSource snapshot, int pageNumber, string selectionKind)
     {
-        var preview = new PdfSnapshotPreviewWindow(snapshot, pageNumber, selectionKind);
+        var preview = new PdfSnapshotPreviewWindow(snapshot, pageNumber, selectionKind, FilePath);
         var owner = Window.GetWindow(this);
         if (owner != null)
             preview.Owner = owner;

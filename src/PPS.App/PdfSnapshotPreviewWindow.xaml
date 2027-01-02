@@ -99,10 +99,16 @@
                 <WrapPanel Grid.Column="1"
                            VerticalAlignment="Center"
                            HorizontalAlignment="Right">
+                    <Button x:Name="AddToLibraryButton"
+                            Content="Add to Library"
+                            MinWidth="112"
+                            Margin="0,0,8,0"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Click="AddToLibrary_Click"/>
                     <Button Content="Copy image"
                             MinWidth="102"
                             Margin="0,0,8,0"
-                            Style="{StaticResource PrimaryButtonStyle}"
+                            Style="{StaticResource SecondaryButtonStyle}"
                             Click="CopyImage_Click"/>
                     <Button Content="Save PNG"
                             MinWidth="90"

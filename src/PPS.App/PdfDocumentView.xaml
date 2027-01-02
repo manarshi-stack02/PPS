@@ -474,6 +474,10 @@
                             Padding="9,4" Margin="2,0" FontSize="9"
                             Style="{StaticResource SecondaryButtonStyle}" Click="ExtractText_Click"
                             ToolTip="Text extraction and offline OCR"/>
+                    <Button x:Name="SnapshotLibraryButton" Style="{StaticResource CapsuleToolButtonStyle}"
+                            Click="SnapshotLibrary_Click" ToolTip="Open your local Snapshot Library">
+                        <TextBlock Text="▧" FontSize="21" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    </Button>
                     <Button x:Name="PrintButton" Style="{StaticResource CapsuleToolButtonStyle}"
                             Click="Print_Click" ToolTip="Print this PDF (including annotation layers)">
                         <Path Data="{StaticResource IconPrinter}" Width="18" Height="18" Stretch="Uniform"

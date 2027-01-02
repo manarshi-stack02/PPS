@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Windows;
 using System.Windows.Media.Imaging;
+using PPS.App.Services;
 
 namespace PPS.App;
 
@@ -10,17 +11,21 @@ public partial class PdfSnapshotPreviewWindow : Window
     private readonly BitmapSource _snapshot;
     private readonly int _pageNumber;
     private readonly string _selectionKind;
+    private readonly string _documentPath;
 
     public PdfSnapshotPreviewWindow(
         BitmapSource snapshot,
         int pageNumber,
-        string selectionKind)
+        string selectionKind,
+        string documentPath)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         if (pageNumber < 1)
             throw new ArgumentOutOfRangeException(nameof(pageNumber));
         if (string.IsNullOrWhiteSpace(selectionKind))
             throw new ArgumentException("A selection type is required.", nameof(selectionKind));
+        if (string.IsNullOrWhiteSpace(documentPath))
+            throw new ArgumentException("A source document path is required.", nameof(documentPath));
 
         InitializeComponent();
 
@@ -30,6 +35,7 @@ public partial class PdfSnapshotPreviewWindow : Window
         _snapshot = snapshot;
         _pageNumber = pageNumber;
         _selectionKind = selectionKind;
+        _documentPath = Path.GetFullPath(documentPath);
 
         Title = $"PPS - Snapshot Preview - Page {pageNumber}";
         SnapshotImage.Source = _snapshot;
@@ -39,6 +45,27 @@ public partial class PdfSnapshotPreviewWindow : Window
         SnapshotDimensionsText.Text =
             $"{_snapshot.PixelWidth:N0} × {_snapshot.PixelHeight:N0} px · " +
             $"{_snapshot.DpiX:0} × {_snapshot.DpiY:0} DPI";
+    }
+
+    private void AddToLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var item = PdfSnapshotLibraryService.Save(
+                _snapshot,
+                _documentPath,
+                _pageNumber,
+                _selectionKind);
+
+            SnapshotStatusText.Text =
+                $"Added to local Snapshot Library · {item.DocumentName} · Page {_pageNumber}";
+            AddToLibraryButton.IsEnabled = false;
+            AddToLibraryButton.Content = "Added to Library";
+        }
+        catch (Exception ex)
+        {
+            SnapshotStatusText.Text = $"Could not add snapshot to the local library: {ex.Message}";
+        }
     }
 
     private void CopyImage_Click(object sender, RoutedEventArgs e)
