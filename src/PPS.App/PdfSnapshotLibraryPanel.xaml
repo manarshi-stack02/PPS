@@ -230,6 +230,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <Grid Margin="2,2,2,12">
@@ -327,7 +328,37 @@
                                        Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </StackPanel>
                     </Grid>
-                    <Grid Grid.Row="2">
+                    <Grid Grid.Row="2" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="SORT BY"
+                                   VerticalAlignment="Center"
+                                   FontSize="9"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <ComboBox x:Name="SortComboBox"
+                                  Grid.Column="1"
+                                  Height="32"
+                                  Margin="10,0,0,0"
+                                  Padding="8,3"
+                                  FontSize="10"
+                                  VerticalContentAlignment="Center"
+                                  SelectedIndex="0"
+                                  SelectionChanged="SortComboBox_SelectionChanged"
+                                  ToolTip="Choose the snapshot order. Favorites always remain at the top."
+                                  AutomationProperties.Name="Sort Snapshot Library"
+                                  Background="{DynamicResource SurfaceAltBrush}"
+                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                  BorderBrush="{DynamicResource BorderBrush}">
+                            <ComboBoxItem Content="Newest first"/>
+                            <ComboBoxItem Content="Oldest first"/>
+                            <ComboBoxItem Content="Title (A–Z)"/>
+                            <ComboBoxItem Content="Source PDF (A–Z)"/>
+                        </ComboBox>
+                    </Grid>
+                    <Grid Grid.Row="3">
                         <ListBox x:Name="SnapshotsListBox"
                                  BorderThickness="0"
                                  Background="Transparent"

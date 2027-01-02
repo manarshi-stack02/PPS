@@ -12,11 +12,20 @@ namespace PPS.App;
 
 public partial class PdfSnapshotLibraryPanel : UserControl
 {
+    private enum SnapshotSortMode
+    {
+        NewestFirst,
+        OldestFirst,
+        TitleAscending,
+        SourcePdfAscending
+    }
+
     private readonly ObservableCollection<PdfSnapshotLibraryItem> _items = [];
     private readonly List<PdfSnapshotLibraryItem> _allItems = [];
     private BitmapSource? _selectedBitmap;
     private bool _favoritesOnly;
     private bool _needsRepairOnly;
+    private SnapshotSortMode _sortMode = SnapshotSortMode.NewestFirst;
 
     public event EventHandler? CloseRequested;
     public event Action<string, int>? OpenSourceRequested;
@@ -65,14 +74,32 @@ public partial class PdfSnapshotLibraryPanel : UserControl
     private void ApplyFilter(string? preferredSelectionId = null)
     {
         var query = SearchTextBox.Text?.Trim() ?? string.Empty;
-        var filtered = _allItems
-            .Where(item =>
-                (!_favoritesOnly || item.IsFavorite) &&
-                (!_needsRepairOnly || item.NeedsRepair) &&
-                MatchesSearch(item, query))
-            .OrderByDescending(item => item.IsFavorite)
-            .ThenByDescending(item => item.CreatedUtc)
-            .ToArray();
+        var matching = _allItems.Where(item =>
+            (!_favoritesOnly || item.IsFavorite) &&
+            (!_needsRepairOnly || item.NeedsRepair) &&
+            MatchesSearch(item, query));
+
+        // Favorites remain pinned at the top; the selected order applies within each group.
+        IOrderedEnumerable<PdfSnapshotLibraryItem> ordered = _sortMode switch
+        {
+            SnapshotSortMode.OldestFirst => matching
+                .OrderByDescending(item => item.IsFavorite)
+                .ThenBy(item => item.CreatedUtc)
+                .ThenBy(item => item.DisplayTitle, StringComparer.CurrentCultureIgnoreCase),
+            SnapshotSortMode.TitleAscending => matching
+                .OrderByDescending(item => item.IsFavorite)
+                .ThenBy(item => item.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)
+                .ThenByDescending(item => item.CreatedUtc),
+            SnapshotSortMode.SourcePdfAscending => matching
+                .OrderByDescending(item => item.IsFavorite)
+                .ThenBy(item => item.DocumentName, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(item => item.PageNumber)
+                .ThenByDescending(item => item.CreatedUtc),
+            _ => matching
+                .OrderByDescending(item => item.IsFavorite)
+                .ThenByDescending(item => item.CreatedUtc)
+        };
+        var filtered = ordered.ToArray();
 
         FavoritesFilterButton.Style = (Style)FindResource(
             _favoritesOnly
@@ -134,6 +161,29 @@ public partial class PdfSnapshotLibraryPanel : UserControl
             ? Visibility.Visible
             : Visibility.Collapsed;
         ApplyFilter(SelectedItem?.Id);
+    }
+
+    private void SortComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded)
+            return;
+
+        _sortMode = SortComboBox.SelectedIndex switch
+        {
+            1 => SnapshotSortMode.OldestFirst,
+            2 => SnapshotSortMode.TitleAscending,
+            3 => SnapshotSortMode.SourcePdfAscending,
+            _ => SnapshotSortMode.NewestFirst
+        };
+
+        ApplyFilter(SelectedItem?.Id);
+        LibraryStatusText.Text = _sortMode switch
+        {
+            SnapshotSortMode.OldestFirst => "Sorted by oldest capture first · Favorites remain pinned.",
+            SnapshotSortMode.TitleAscending => "Sorted by title A–Z · Favorites remain pinned.",
+            SnapshotSortMode.SourcePdfAscending => "Sorted by source PDF A–Z, then page number · Favorites remain pinned.",
+            _ => "Sorted by newest capture first · Favorites remain pinned."
+        };
     }
 
     private void SnapshotsListBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
