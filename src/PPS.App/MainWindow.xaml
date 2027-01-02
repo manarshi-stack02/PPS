@@ -345,7 +345,7 @@
                     </TabControl>
                 </Grid>
 
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Stretch">
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="MinimizeWindowButton"
                             Style="{StaticResource WindowCaptionButtonStyle}"
                             Click="MinimizeWindow_Click"
