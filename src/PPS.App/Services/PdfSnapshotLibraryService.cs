@@ -67,6 +67,9 @@ public sealed record PdfSnapshotArchivePreview(
 
 public sealed record PdfSnapshotStorageInfo(
     int SavedSnapshotCount,
+    int HealthyImageCount,
+    int MissingImageCount,
+    int DamagedImageCount,
     int ImageFileCount,
     long ImageBytes,
     int OrphanedImageCount,
@@ -1013,23 +1016,43 @@ public static class PdfSnapshotLibraryService
     {
         lock (Sync)
         {
-            var items = ReadItems();
+            var items = ReadItems()
+                .Where(IsValidItem)
+                .ToArray();
             var referencedImages = GetReferencedImageNames(items);
 
-            if (!Directory.Exists(LibraryDirectory))
-                return new PdfSnapshotStorageInfo(0, 0, 0, 0, 0);
+            var healthyImageCount = 0;
+            var missingImageCount = 0;
+            var damagedImageCount = 0;
 
-            var imageFiles = Directory.EnumerateFiles(
-                LibraryDirectory,
-                "*.png",
-                SearchOption.TopDirectoryOnly);
+            foreach (var item in items)
+            {
+                var imagePath = GetImagePath(item);
+                if (!File.Exists(imagePath))
+                {
+                    missingImageCount++;
+                }
+                else if (IsUsableLibraryImage(imagePath))
+                {
+                    healthyImageCount++;
+                }
+                else
+                {
+                    damagedImageCount++;
+                }
+            }
+
+            var imageFiles = Directory.Exists(LibraryDirectory)
+                ? Directory.EnumerateFiles(
+                    LibraryDirectory,
+                    "*.png",
+                    SearchOption.TopDirectoryOnly)
+                : Enumerable.Empty<string>();
 
             var imageCount = 0;
             var orphanedCount = 0;
             long imageBytes = 0;
             long orphanedBytes = 0;
-            var savedSnapshotCount = items.Count(item =>
-                IsValidItem(item) && File.Exists(GetImagePath(item)));
 
             foreach (var imagePath in imageFiles)
             {
@@ -1045,7 +1068,10 @@ public static class PdfSnapshotLibraryService
             }
 
             return new PdfSnapshotStorageInfo(
-                savedSnapshotCount,
+                items.Length,
+                healthyImageCount,
+                missingImageCount,
+                damagedImageCount,
                 imageCount,
                 imageBytes,
                 orphanedCount,

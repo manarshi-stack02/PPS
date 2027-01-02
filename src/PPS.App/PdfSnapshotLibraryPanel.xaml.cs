@@ -478,13 +478,17 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         {
             var storage = PdfSnapshotLibraryService.GetStorageInfo();
             var summary =
-                $"Saved captures: {storage.SavedSnapshotCount:N0}\n" +
+                $"Indexed captures: {storage.SavedSnapshotCount:N0}\n" +
+                $"Healthy images: {storage.HealthyImageCount:N0}\n" +
+                $"Missing images: {storage.MissingImageCount:N0}\n" +
+                $"Damaged images: {storage.DamagedImageCount:N0}\n" +
                 $"PNG image files: {storage.ImageFileCount:N0}\n" +
                 $"Image storage: {FormatStorageSize(storage.ImageBytes)}\n" +
                 $"Unreferenced images: {storage.OrphanedImageCount:N0} " +
                 $"({FormatStorageSize(storage.OrphanedImageBytes)})\n\n" +
-                "Unreferenced images are PNG files that are not linked to any Snapshot Library entry. " +
-                "Valid saved captures will not be removed.";
+                "Missing or damaged captures are retained and can be repaired by restoring a valid backup. " +
+                "Unreferenced images are PNG files not linked to any Snapshot Library entry. " +
+                "Cleanup will remove only unreferenced images.";
 
             var owner = Window.GetWindow(this);
             if (storage.OrphanedImageCount == 0)
@@ -495,7 +499,8 @@ public partial class PdfSnapshotLibraryPanel : UserControl
                     MessageBox.Show(owner, summary, "Snapshot Library Storage", MessageBoxButton.OK, MessageBoxImage.Information);
 
                 LibraryStatusText.Text =
-                    $"Storage · {storage.SavedSnapshotCount:N0} capture(s) · " +
+                    $"Storage scan · {storage.HealthyImageCount:N0} healthy · " +
+                    $"{storage.MissingImageCount:N0} missing · {storage.DamagedImageCount:N0} damaged · " +
                     $"{FormatStorageSize(storage.ImageBytes)} · No orphaned images.";
                 return;
             }
