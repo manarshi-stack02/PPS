@@ -417,7 +417,8 @@ public partial class PdfSnapshotLibraryPanel : UserControl
 
         var confirmation =
             "Restore the snapshots in this backup into your current Snapshot Library?\n\n" +
-            "The backup will be merged with your existing captures. Existing snapshots will not be overwritten. " +
+            "Captures with an origin ID already present in this library will be skipped automatically. " +
+            "Existing snapshots and their local edits will not be overwritten. " +
             "The original PDF files are not included in the backup.";
 
         var answer = owner is null
@@ -428,10 +429,11 @@ public partial class PdfSnapshotLibraryPanel : UserControl
 
         try
         {
-            var count = PdfSnapshotLibraryService.ImportArchive(dialog.FileName);
+            var importResult = PdfSnapshotLibraryService.ImportArchive(dialog.FileName);
             RefreshSnapshots();
             LibraryStatusText.Text =
-                $"Restored {count:N0} snapshot(s) · Existing captures were preserved.";
+                $"Restore complete · Added {importResult.ImportedCount:N0} new · " +
+                $"Skipped {importResult.SkippedCount:N0} already present.";
         }
         catch (Exception ex)
         {

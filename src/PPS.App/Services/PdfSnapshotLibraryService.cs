@@ -26,6 +26,10 @@ public sealed class PdfSnapshotLibraryItem
     public string Tags { get; set; } = string.Empty;
     public bool IsFavorite { get; set; }
 
+    // Retains the original capture identity across backup/restore cycles.
+    // Existing library entries without this value use their Id as the origin.
+    public string? OriginId { get; set; }
+
     [JsonIgnore]
     public string FavoriteLabel => IsFavorite ? "★ FAVORITE" : string.Empty;
 
@@ -47,6 +51,8 @@ public sealed class PdfSnapshotLibraryItem
     [JsonIgnore]
     public string DimensionsLabel => $"{PixelWidth:N0} × {PixelHeight:N0} px";
 }
+
+public sealed record PdfSnapshotImportResult(int ImportedCount, int SkippedCount);
 
 public static class PdfSnapshotLibraryService
 {
@@ -260,6 +266,11 @@ public static class PdfSnapshotLibraryService
             if (items.Count > MaximumArchiveItems)
                 throw new InvalidOperationException($"The Snapshot Library exceeds the {MaximumArchiveItems:N0}-item backup limit.");
 
+            // Use the root capture ID in every subsequent backup, even when this
+            // local record was previously imported and assigned a new local ID.
+            foreach (var item in items)
+                item.OriginId = GetOriginId(item);
+
             long expandedBytes = 0;
             var imageHashes = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var item in items)
@@ -351,7 +362,7 @@ public static class PdfSnapshotLibraryService
         }
     }
 
-    public static int ImportArchive(string archivePath)
+    public static PdfSnapshotImportResult ImportArchive(string archivePath)
     {
         if (string.IsNullOrWhiteSpace(archivePath))
             throw new ArgumentException("A backup file path is required.", nameof(archivePath));
@@ -368,6 +379,9 @@ public static class PdfSnapshotLibraryService
             LibraryDirectory,
             ".restore-" + Guid.NewGuid().ToString("N"));
         var stagedItems = new List<(PdfSnapshotLibraryItem Item, string StagedImagePath)>();
+        var archiveOriginIds = new HashSet<string>(StringComparer.Ordinal);
+        var importedCount = 0;
+        var skippedCount = 0;
 
         try
         {
@@ -464,6 +478,15 @@ public static class PdfSnapshotLibraryService
                         throw new InvalidDataException("The backup contains snapshot metadata outside supported limits.");
                     }
 
+                    var originId = GetOriginId(sourceItem);
+                    if (originId.Length > 128 ||
+                        originId.Any(char.IsControl) ||
+                        !archiveOriginIds.Add(originId))
+                    {
+                        throw new InvalidDataException(
+                            "The backup contains an invalid or duplicate original snapshot identity.");
+                    }
+
                     var originalImageName = sourceItem.ImageFileName;
                     if (!referencedImages.Add(originalImageName) ||
                         !imageEntries.TryGetValue(originalImageName, out var imageEntry))
@@ -533,6 +556,7 @@ public static class PdfSnapshotLibraryService
                     var importedItem = new PdfSnapshotLibraryItem
                     {
                         Id = Guid.NewGuid().ToString("N"),
+                        OriginId = originId,
                         DocumentPath = sourceItem.DocumentPath ?? string.Empty,
                         DocumentName = sourceItem.DocumentName,
                         PageNumber = sourceItem.PageNumber,
@@ -557,20 +581,33 @@ public static class PdfSnapshotLibraryService
             lock (Sync)
             {
                 var currentItems = ReadItems();
+                var existingOriginIds = currentItems
+                    .Select(GetOriginId)
+                    .ToHashSet(StringComparer.Ordinal);
+                var itemsToImport = stagedItems
+                    .Where(staged => existingOriginIds.Add(GetOriginId(staged.Item)))
+                    .ToArray();
+
+                skippedCount = stagedItems.Count - itemsToImport.Length;
                 var committedImagePaths = new List<string>();
 
                 try
                 {
-                    Directory.CreateDirectory(LibraryDirectory);
-                    foreach (var staged in stagedItems)
+                    if (itemsToImport.Length > 0)
                     {
-                        var finalImagePath = GetImagePath(staged.Item);
-                        File.Move(staged.StagedImagePath, finalImagePath);
-                        committedImagePaths.Add(finalImagePath);
-                        currentItems.Add(staged.Item);
+                        Directory.CreateDirectory(LibraryDirectory);
+                        foreach (var staged in itemsToImport)
+                        {
+                            var finalImagePath = GetImagePath(staged.Item);
+                            File.Move(staged.StagedImagePath, finalImagePath);
+                            committedImagePaths.Add(finalImagePath);
+                            currentItems.Add(staged.Item);
+                        }
+
+                        WriteItems(currentItems);
                     }
 
-                    WriteItems(currentItems);
+                    importedCount = itemsToImport.Length;
                 }
                 catch
                 {
@@ -584,7 +621,7 @@ public static class PdfSnapshotLibraryService
                 }
             }
 
-            return stagedItems.Count;
+            return new PdfSnapshotImportResult(importedCount, skippedCount);
         }
         finally
         {
@@ -592,6 +629,9 @@ public static class PdfSnapshotLibraryService
                 Directory.Delete(stagingDirectory, recursive: true);
         }
     }
+
+    private static string GetOriginId(PdfSnapshotLibraryItem item) =>
+        !string.IsNullOrWhiteSpace(item.OriginId) ? item.OriginId : item.Id;
 
     private static string CopyWithLimitAndHash(
         Stream source,
