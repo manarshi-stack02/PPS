@@ -791,10 +791,9 @@ public partial class PdfSnapshotLibraryPanel : UserControl
                     $"{storage.MissingImageCount:N0} missing · {storage.DamagedImageCount:N0} damaged · " +
                     $"{FormatStorageSize(storage.ImageBytes)} · No orphaned images.";
                 return;
-                return;
             }
 
-            var confirmation = summary +
+            var confirmation =
                 $"\n\nRemove the {storage.OrphanedImageCount:N0} unreferenced image(s) and free " +
                 $"{FormatStorageSize(storage.OrphanedImageBytes)} of space?";
 
