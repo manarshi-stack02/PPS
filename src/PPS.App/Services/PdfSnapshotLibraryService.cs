@@ -44,11 +44,6 @@ public static class PdfSnapshotLibraryService
         WriteIndented = true
     };
 
-    private sealed class LibraryIndex
-    {
-        public List<PdfSnapshotLibraryItem> Items { get; set; } = [];
-    }
-
     public static IReadOnlyList<PdfSnapshotLibraryItem> GetAll()
     {
         lock (Sync)
@@ -160,11 +155,9 @@ public static class PdfSnapshotLibraryService
 
         try
         {
-            var index = JsonSerializer.Deserialize<LibraryIndex>(
+            return JsonSerializer.Deserialize<List<PdfSnapshotLibraryItem>>(
                 File.ReadAllText(IndexPath),
-                JsonOptions);
-
-            return index?.Items ?? [];
+                JsonOptions) ?? [];
         }
         catch (JsonException ex)
         {
@@ -180,7 +173,7 @@ public static class PdfSnapshotLibraryService
         var temporaryPath = IndexPath + ".tmp";
         try
         {
-            var json = JsonSerializer.Serialize(new LibraryIndex { Items = items }, JsonOptions);
+            var json = JsonSerializer.Serialize(items, JsonOptions);
             File.WriteAllText(temporaryPath, json);
             File.Move(temporaryPath, IndexPath, overwrite: true);
         }
