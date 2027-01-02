@@ -554,6 +554,23 @@
                                   Fill="Transparent"/>
                             <TextBlock Text="Sign &amp; Protect" VerticalAlignment="Center"/>
                         </StackPanel>
+                    </Button> 
+                    <Button x:Name="ProfessionalToolsNavButton"
+                            Style="{StaticResource NavigationButtonStyle}"
+                            Click="ProfessionalTools_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconFileText}"
+                                  Width="16" Height="16"
+                                  Margin="0,0,12,0"
+                                  Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.65"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Fill="Transparent"/>
+                            <TextBlock Text="Professional Tools" VerticalAlignment="Center"/>
+                        </StackPanel>
                     </Button>
 
                 </StackPanel>

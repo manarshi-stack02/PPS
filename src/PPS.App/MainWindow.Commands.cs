@@ -71,6 +71,7 @@ public partial class MainWindow
         OrganiseNavButton.Style = page == "Organise Pages" ? activeStyle : normalStyle;
         PdfEditorNavButton.Style = page == "PDF Editor" ? activeStyle : normalStyle;
         SignProtectNavButton.Style = page == "Sign & Protect" ? activeStyle : normalStyle;
+        ProfessionalToolsNavButton.Style = normalStyle;
     }
 
 
@@ -149,6 +150,13 @@ public partial class MainWindow
             SignPdfPathTextBox.Text = activePath;
             await RefreshSignatureStatusAsync(activePath);
         }
+    }
+
+
+    private void ProfessionalTools_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new PdfProfessionalToolsWindow { Owner = this };
+        window.ShowDialog();
     }
 
 
@@ -454,7 +462,7 @@ public partial class MainWindow
         SidebarToggleButton.ToolTip = collapsed ? "Expand sidebar" : "Collapse sidebar";
 
         var navButtons = new[] { HomeNavButton, RecentNavButton, BookmarksNavButton,
-            OrganiseNavButton, PdfEditorNavButton, SignProtectNavButton };
+            OrganiseNavButton, PdfEditorNavButton, SignProtectNavButton, ProfessionalToolsNavButton };
         foreach (var button in navButtons)
         {
             button.Visibility = Visibility.Visible;
