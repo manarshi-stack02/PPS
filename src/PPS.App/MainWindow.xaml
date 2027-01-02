@@ -25,7 +25,7 @@
         UseLayoutRounding="True"
         StateChanged="MainWindow_StateChanged">
     <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="38"
+        <shell:WindowChrome CaptionHeight="32"
                             CornerRadius="0"
                             GlassFrameThickness="0"
                             ResizeBorderThickness="6"
@@ -239,7 +239,7 @@
 
     <Grid x:Name="ShellRootGrid" Background="{DynamicResource WindowBgBrush}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="38"/>
+            <RowDefinition Height="32"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
@@ -250,7 +250,7 @@
         <Border x:Name="TitleBarSurface"
                 Grid.Row="0"
                 Grid.ColumnSpan="2"
-                Height="38"
+                Height="32"
                 Background="{DynamicResource TitleBarBgBrush}"
                 BorderBrush="{DynamicResource TitleBarBorderBrush}"
                 BorderThickness="0,0,0,1"
@@ -308,8 +308,8 @@
                     <Button x:Name="BackToRecentButton"
                             Grid.Column="0"
                             Style="{StaticResource TitleBarButtonStyle}"
-                            Width="38"
-                            Height="34"
+                            Width="36"
+                            Height="28"
                             Margin="0,0,4,0"
                             Click="BackToRecent_Click"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True"
@@ -327,7 +327,7 @@
                     <TabControl x:Name="DocumentTabs"
                                 Grid.Column="1"
                                 Visibility="Visible"
-                                Height="36"
+                                Height="30"
                                 Background="Transparent"
                                 BorderThickness="0"
                                 SelectionChanged="DocumentTabs_SelectionChanged"
