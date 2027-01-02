@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Security.Cryptography;
 using System.Windows.Media.Imaging;
 
 namespace PPS.App.Services;
@@ -72,6 +73,7 @@ public static class PdfSnapshotLibraryService
         public SnapshotArchiveManifest() { }
         public int SchemaVersion { get; set; } = 1;
         public List<PdfSnapshotLibraryItem> Items { get; set; } = [];
+        public Dictionary<string, string> ImageSha256 { get; set; } = new(StringComparer.Ordinal);
     }
 
     public static IReadOnlyList<PdfSnapshotLibraryItem> GetAll()
@@ -259,15 +261,24 @@ public static class PdfSnapshotLibraryService
                 throw new InvalidOperationException($"The Snapshot Library exceeds the {MaximumArchiveItems:N0}-item backup limit.");
 
             long expandedBytes = 0;
+            var imageHashes = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var item in items)
             {
-                var imageLength = new FileInfo(GetImagePath(item)).Length;
+                var imagePath = GetImagePath(item);
+                var imageLength = new FileInfo(imagePath).Length;
                 if (imageLength <= 0 || imageLength > MaximumImageBytes)
                     throw new InvalidDataException("A snapshot image is empty or exceeds the 100 MB per-image backup limit.");
 
                 expandedBytes = checked(expandedBytes + imageLength);
                 if (expandedBytes > MaximumExpandedArchiveBytes)
                     throw new InvalidDataException("The Snapshot Library exceeds the 2 GB expanded backup limit.");
+
+                using var imageStream = new FileStream(
+                    imagePath,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.Read);
+                imageHashes.Add(item.ImageFileName, Convert.ToHexString(SHA256.HashData(imageStream)));
             }
 
             Directory.CreateDirectory(archiveDirectory);
@@ -290,7 +301,12 @@ public static class PdfSnapshotLibraryService
                     {
                         JsonSerializer.Serialize(
                             manifestStream,
-                            new SnapshotArchiveManifest { Items = items },
+                            new SnapshotArchiveManifest
+                            {
+                                SchemaVersion = 2,
+                                Items = items,
+                                ImageSha256 = imageHashes
+                            },
                             JsonOptions);
                     }
 
@@ -307,7 +323,15 @@ public static class PdfSnapshotLibraryService
                             FileAccess.Read,
                             FileShare.Read);
                         using var destination = imageEntry.Open();
-                        source.CopyTo(destination);
+                        var copiedHash = CopyWithLimitAndHash(source, destination, MaximumImageBytes);
+                        if (!string.Equals(
+                            copiedHash,
+                            imageHashes[item.ImageFileName],
+                            StringComparison.OrdinalIgnoreCase))
+                        {
+                            throw new IOException(
+                                "A snapshot image changed while the backup was being created. Please retry the backup.");
+                        }
                     }
                 }
 
@@ -378,7 +402,7 @@ public static class PdfSnapshotLibraryService
                         JsonOptions);
                 }
 
-                if (manifest is null || manifest.SchemaVersion != 1 || manifest.Items is null)
+                if (manifest is null || manifest.SchemaVersion is not (1 or 2) || manifest.Items is null)
                     throw new InvalidDataException("The backup manifest version is not supported.");
 
                 if (manifest.Items.Count == 0 || manifest.Items.Count > MaximumArchiveItems)
@@ -409,6 +433,19 @@ public static class PdfSnapshotLibraryService
 
                 if (imageEntries.Count != manifest.Items.Count)
                     throw new InvalidDataException("The backup manifest and image entries do not match.");
+
+                if (manifest.SchemaVersion >= 2)
+                {
+                    var hashes = manifest.ImageSha256;
+                    if (hashes is null ||
+                        hashes.Count != imageEntries.Count ||
+                        imageEntries.Keys.Any(name =>
+                            !hashes.TryGetValue(name, out var hash) || !IsValidSha256(hash)))
+                    {
+                        throw new InvalidDataException(
+                            "The backup manifest contains missing or invalid SHA-256 image checksums.");
+                    }
+                }
 
                 long expandedBytes = manifestEntry.Length;
                 var referencedImages = new HashSet<string>(StringComparer.Ordinal);
@@ -452,7 +489,20 @@ public static class PdfSnapshotLibraryService
                         FileAccess.Write,
                         FileShare.None))
                     {
-                        CopyWithLimit(imageInput, imageOutput, MaximumImageBytes);
+                        var actualHash = CopyWithLimitAndHash(
+                            imageInput,
+                            imageOutput,
+                            MaximumImageBytes);
+
+                        if (manifest.SchemaVersion >= 2 &&
+                            !string.Equals(
+                                actualHash,
+                                manifest.ImageSha256[originalImageName],
+                                StringComparison.OrdinalIgnoreCase))
+                        {
+                            throw new InvalidDataException(
+                                $"Snapshot image '{originalImageName}' failed its SHA-256 integrity check.");
+                        }
                     }
 
                     int pixelWidth;
@@ -543,21 +593,35 @@ public static class PdfSnapshotLibraryService
         }
     }
 
-    private static void CopyWithLimit(Stream source, Stream destination, long maximumBytes)
+    private static string CopyWithLimitAndHash(
+        Stream source,
+        Stream destination,
+        long maximumBytes)
     {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = new byte[81920];
         long copied = 0;
         int bytesRead;
 
         while ((bytesRead = source.Read(buffer, 0, buffer.Length)) > 0)
         {
-            copied += bytesRead;
+            copied = checked(copied + bytesRead);
             if (copied > maximumBytes)
                 throw new InvalidDataException("A backup entry exceeds its permitted size.");
 
+            hash.AppendData(buffer, 0, bytesRead);
             destination.Write(buffer, 0, bytesRead);
         }
+
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
+
+    private static bool IsValidSha256(string? value) =>
+        value is { Length: 64 } &&
+        value.All(character =>
+            character is >= '0' and <= '9' or
+                >= 'a' and <= 'f' or
+                >= 'A' and <= 'F');
 
     public static void Delete(string id)
     {
