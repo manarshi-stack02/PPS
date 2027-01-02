@@ -237,7 +237,7 @@
                                  MaxLength="160"
                                  FontSize="11"
                                  VerticalContentAlignment="Center"
-                                 ToolTip="Search titles, source PDFs, page numbers and notes"
+                                 ToolTip="Search titles, source PDFs, page numbers, notes and tags"
                                  Background="{DynamicResource SurfaceAltBrush}"
                                  Foreground="{DynamicResource TextPrimaryBrush}"
                                  BorderBrush="{DynamicResource BorderBrush}"

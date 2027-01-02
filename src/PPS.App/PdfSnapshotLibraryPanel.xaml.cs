@@ -66,6 +66,8 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         var query = SearchTextBox.Text?.Trim() ?? string.Empty;
         var filtered = _allItems
             .Where(item => (!_favoritesOnly || item.IsFavorite) && MatchesSearch(item, query))
+            .OrderByDescending(item => item.IsFavorite)
+            .ThenByDescending(item => item.CreatedUtc)
             .ToArray();
 
         FavoritesFilterButton.Style = (Style)FindResource(
