@@ -441,7 +441,12 @@ public partial class PdfDocumentView
             return (Width: width, Height: height, Stride: stride, Pixels: pixels);
         });
 
-        var bitmap = BitmapSource.Create(
+        // PDFium page buffers may contain transparent pixels. A transparent
+        // crop can be interpreted as black by clipboard consumers and image
+        // previews, even though the same page looks white inside the viewer
+        // because its page frame supplies a white background. Flatten the crop
+        // onto white here so clipboard images and exported PNGs are self-contained.
+        var sourceBitmap = BitmapSource.Create(
             crop.Width,
             crop.Height,
             snapshotDpi,
@@ -450,8 +455,26 @@ public partial class PdfDocumentView
             null,
             crop.Pixels,
             crop.Stride);
-        bitmap.Freeze();
-        return bitmap;
+        sourceBitmap.Freeze();
+
+        var flattenedBitmap = new RenderTargetBitmap(
+            crop.Width,
+            crop.Height,
+            snapshotDpi,
+            snapshotDpi,
+            PixelFormats.Pbgra32);
+
+        var visual = new DrawingVisual();
+        using (var drawingContext = visual.RenderOpen())
+        {
+            var targetBounds = new Rect(0, 0, crop.Width, crop.Height);
+            drawingContext.DrawRectangle(Brushes.White, null, targetBounds);
+            drawingContext.DrawImage(sourceBitmap, targetBounds);
+        }
+
+        flattenedBitmap.Render(visual);
+        flattenedBitmap.Freeze();
+        return flattenedBitmap;
     }
 
 
