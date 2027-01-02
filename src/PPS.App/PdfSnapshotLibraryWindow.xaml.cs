@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
@@ -11,6 +12,7 @@ namespace PPS.App;
 public partial class PdfSnapshotLibraryWindow : Window
 {
     private readonly ObservableCollection<PdfSnapshotLibraryItem> _items = [];
+    private readonly List<PdfSnapshotLibraryItem> _allItems = [];
     private BitmapSource? _selectedBitmap;
 
     public PdfSnapshotLibraryWindow()
@@ -30,33 +32,72 @@ public partial class PdfSnapshotLibraryWindow : Window
             var selectedId = SelectedItem?.Id;
             var entries = PdfSnapshotLibraryService.GetAll();
 
-            _items.Clear();
-            foreach (var entry in entries)
-                _items.Add(entry);
+            _allItems.Clear();
+            _allItems.AddRange(entries);
+            ApplyFilter(selectedId);
 
-            SnapshotCountText.Text = _items.Count.ToString();
-            EmptyLibraryText.Visibility = _items.Count == 0
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-
-            var selected = selectedId is null
-                ? null
-                : _items.FirstOrDefault(item => item.Id == selectedId);
-
-            SnapshotsListBox.SelectedItem = selected ?? _items.FirstOrDefault();
-
-            if (SnapshotsListBox.SelectedItem is null)
-                ClearSelectionPreview();
-
-            LibraryStatusText.Text = _items.Count == 0
+            LibraryStatusText.Text = _allItems.Count == 0
                 ? "No snapshots saved yet · Add a capture from Snapshot Preview."
-                : $"{_items.Count:N0} saved capture(s) · Stored locally on this PC.";
+                : $"{_allItems.Count:N0} saved capture(s) · Stored locally on this PC.";
         }
         catch (Exception ex)
         {
+            _allItems.Clear();
+            _items.Clear();
             ClearSelectionPreview();
+            SnapshotCountText.Text = "0";
+            EmptyLibraryText.Text = "The Snapshot Library could not be loaded.";
+            EmptyLibraryText.Visibility = Visibility.Visible;
             LibraryStatusText.Text = $"Could not load the local Snapshot Library: {ex.Message}";
         }
+    }
+
+    private void ApplyFilter(string? preferredSelectionId = null)
+    {
+        var query = SearchTextBox.Text?.Trim() ?? string.Empty;
+        var filtered = _allItems
+            .Where(item => MatchesSearch(item, query))
+            .ToArray();
+
+        _items.Clear();
+        foreach (var entry in filtered)
+            _items.Add(entry);
+
+        SnapshotCountText.Text = filtered.Length == _allItems.Count
+            ? filtered.Length.ToString()
+            : $"{filtered.Length}/{_allItems.Count}";
+
+        EmptyLibraryText.Text = _allItems.Count == 0
+            ? "No saved snapshots yet. Use Add to Library in Snapshot Preview."
+            : "No snapshots match your search.";
+        EmptyLibraryText.Visibility = filtered.Length == 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        var selected = preferredSelectionId is null
+            ? null
+            : _items.FirstOrDefault(item => item.Id == preferredSelectionId);
+        SnapshotsListBox.SelectedItem = selected ?? _items.FirstOrDefault();
+
+        if (SnapshotsListBox.SelectedItem is null)
+            ClearSelectionPreview();
+    }
+
+    private static bool MatchesSearch(PdfSnapshotLibraryItem item, string query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+            return true;
+
+        return item.DisplayTitle.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+               item.DocumentName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+               (item.Notes ?? string.Empty).Contains(query, StringComparison.OrdinalIgnoreCase) ||
+               item.SelectionKind.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+               item.PageNumber.ToString().Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void SearchTextBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        ApplyFilter(SelectedItem?.Id);
     }
 
     private void SnapshotsListBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -81,6 +122,10 @@ public partial class PdfSnapshotLibraryWindow : Window
             _selectedBitmap = bitmap;
             SelectedSnapshotImage.Source = bitmap;
             SelectSnapshotHint.Visibility = Visibility.Collapsed;
+            SnapshotTitleTextBox.Text = string.IsNullOrWhiteSpace(item.Title)
+                ? item.DisplayTitle
+                : item.Title;
+            SnapshotNotesTextBox.Text = item.Notes ?? string.Empty;
             LibraryStatusText.Text =
                 $"{item.DocumentName} · Page {item.PageNumber} · {item.DimensionsLabel} · " +
                 $"{item.CreatedLabel}";
@@ -89,6 +134,34 @@ public partial class PdfSnapshotLibraryWindow : Window
         {
             ClearSelectionPreview();
             LibraryStatusText.Text = $"Could not open this snapshot: {ex.Message}";
+        }
+    }
+
+    private void SaveDetails_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedItem is not { } item)
+            return;
+
+        var title = SnapshotTitleTextBox.Text?.Trim() ?? string.Empty;
+        var notes = SnapshotNotesTextBox.Text ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            LibraryStatusText.Text = "Enter a title before saving snapshot details.";
+            SnapshotTitleTextBox.Focus();
+            return;
+        }
+
+        try
+        {
+            PdfSnapshotLibraryService.UpdateDetails(item.Id, title, notes);
+            item.Title = title;
+            item.Notes = notes;
+            ApplyFilter(item.Id);
+            LibraryStatusText.Text = "Snapshot title and notes saved locally.";
+        }
+        catch (Exception ex)
+        {
+            LibraryStatusText.Text = $"Could not save snapshot details: {ex.Message}";
         }
     }
 
@@ -165,7 +238,7 @@ public partial class PdfSnapshotLibraryWindow : Window
 
         var answer = MessageBox.Show(
             this,
-            $"Delete this saved snapshot from the local library?\n\n{item.DocumentName} · Page {item.PageNumber}\n\nThe source PDF will not be changed.",
+            $"Delete this saved snapshot from the local library?\n\n{item.DisplayTitle}\n{item.DocumentName}\n\nThe source PDF will not be changed.",
             "Delete snapshot",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
@@ -175,8 +248,7 @@ public partial class PdfSnapshotLibraryWindow : Window
 
         try
         {
-            var deletedId = item.Id;
-            PdfSnapshotLibraryService.Delete(deletedId);
+            PdfSnapshotLibraryService.Delete(item.Id);
             _selectedBitmap = null;
             SelectedSnapshotImage.Source = null;
             RefreshSnapshots();
@@ -196,6 +268,8 @@ public partial class PdfSnapshotLibraryWindow : Window
         _selectedBitmap = null;
         SelectedSnapshotImage.Source = null;
         SelectSnapshotHint.Visibility = Visibility.Visible;
+        SnapshotTitleTextBox.Text = string.Empty;
+        SnapshotNotesTextBox.Text = string.Empty;
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) =>

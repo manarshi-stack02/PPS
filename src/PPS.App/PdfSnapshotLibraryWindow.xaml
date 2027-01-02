@@ -65,6 +65,7 @@
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <DockPanel Margin="3,2,3,9">
@@ -77,7 +78,18 @@
                                    FontSize="9"
                                    Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </DockPanel>
-                    <Grid Grid.Row="1">
+                    <TextBox x:Name="SearchTextBox"
+                             Grid.Row="1"
+                             Margin="2,0,2,8"
+                             Padding="9,7"
+                             MaxLength="160"
+                             ToolTip="Search snapshot titles, source files, page numbers and notes"
+                             Background="{DynamicResource SurfaceAltBrush}"
+                             Foreground="{DynamicResource TextPrimaryBrush}"
+                             BorderBrush="{DynamicResource BorderBrush}"
+                             BorderThickness="1"
+                             TextChanged="SearchTextBox_TextChanged"/>
+                    <Grid Grid.Row="2">
                         <ListBox x:Name="SnapshotsListBox"
                                  BorderThickness="0"
                                  Background="Transparent"
@@ -92,10 +104,15 @@
                                             BorderBrush="{DynamicResource BorderBrush}"
                                             BorderThickness="1">
                                         <StackPanel>
-                                            <TextBlock Text="{Binding DocumentName}"
+                                            <TextBlock Text="{Binding DisplayTitle}"
                                                        FontSize="11"
                                                        FontWeight="SemiBold"
                                                        Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding DocumentName}"
+                                                       Margin="0,3,0,0"
+                                                       FontSize="9"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
                                                        TextTrimming="CharacterEllipsis"/>
                                             <TextBlock Text="{Binding PageLabel}"
                                                        Margin="0,4,0,0"
@@ -127,21 +144,89 @@
             <Border Grid.Column="1"
                     Padding="12"
                     CornerRadius="10"
-                    Background="#FFFFFF"
+                    Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="1">
                 <Grid>
-                    <Image x:Name="SelectedSnapshotImage"
-                           Stretch="Uniform"
-                           SnapsToDevicePixels="True"
-                           RenderOptions.BitmapScalingMode="HighQuality"/>
-                    <TextBlock x:Name="SelectSnapshotHint"
-                               Text="Select a capture to preview it."
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"
-                               FontSize="12"
-                               Foreground="#64748B"
-                               IsHitTestVisible="False"/>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0"
+                          ClipToBounds="True">
+                        <Border Background="#FFFFFF"
+                                CornerRadius="6"
+                                Padding="8">
+                            <Image x:Name="SelectedSnapshotImage"
+                                   Stretch="Uniform"
+                                   SnapsToDevicePixels="True"
+                                   RenderOptions.BitmapScalingMode="HighQuality"/>
+                        </Border>
+                        <TextBlock x:Name="SelectSnapshotHint"
+                                   Text="Select a capture to preview it."
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   FontSize="12"
+                                   Foreground="#64748B"
+                                   IsHitTestVisible="False"/>
+                    </Grid>
+                    <Border Grid.Row="1"
+                            Margin="0,12,0,0"
+                            Padding="12"
+                            CornerRadius="8"
+                            Background="{DynamicResource SurfaceAltBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="SNAPSHOT DETAILS"
+                                       FontSize="9"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,8"/>
+                            <StackPanel Grid.Row="1">
+                                <TextBlock Text="Title"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBox x:Name="SnapshotTitleTextBox"
+                                         Margin="0,3,0,8"
+                                         Padding="8,6"
+                                         MaxLength="120"
+                                         Background="{DynamicResource SurfaceBrush}"
+                                         Foreground="{DynamicResource TextPrimaryBrush}"
+                                         BorderBrush="{DynamicResource BorderBrush}"
+                                         BorderThickness="1"/>
+                                <TextBlock Text="Notes"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBox x:Name="SnapshotNotesTextBox"
+                                         Margin="0,3,0,0"
+                                         Padding="8,6"
+                                         Height="58"
+                                         MaxLength="4000"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         VerticalScrollBarVisibility="Auto"
+                                         Background="{DynamicResource SurfaceBrush}"
+                                         Foreground="{DynamicResource TextPrimaryBrush}"
+                                         BorderBrush="{DynamicResource BorderBrush}"
+                                         BorderThickness="1"/>
+                            </StackPanel>
+                            <Button Grid.Row="2"
+                                    Content="Save Details"
+                                    MinWidth="100"
+                                    Margin="0,9,0,0"
+                                    HorizontalAlignment="Right"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Click="SaveDetails_Click"/>
+                        </Grid>
+                    </Border>
                 </Grid>
             </Border>
         </Grid>

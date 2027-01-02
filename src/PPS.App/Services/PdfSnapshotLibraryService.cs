@@ -19,6 +19,13 @@ public sealed class PdfSnapshotLibraryItem
     public int PixelWidth { get; set; }
     public int PixelHeight { get; set; }
     public string ImageFileName { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Notes { get; set; } = string.Empty;
+
+    [JsonIgnore]
+    public string DisplayTitle => !string.IsNullOrWhiteSpace(Title)
+        ? Title
+        : $"{Path.GetFileNameWithoutExtension(DocumentName)} · Page {PageNumber}";
 
     [JsonIgnore]
     public string PageLabel => $"Page {PageNumber} · {SelectionKind}";
@@ -77,6 +84,8 @@ public static class PdfSnapshotLibraryService
             DocumentName = Path.GetFileName(fullDocumentPath),
             PageNumber = pageNumber,
             SelectionKind = selectionKind.Trim(),
+            Title = $"{Path.GetFileNameWithoutExtension(fullDocumentPath)} · Page {pageNumber}",
+            Notes = string.Empty,
             CreatedUtc = DateTime.UtcNow,
             PixelWidth = snapshot.PixelWidth,
             PixelHeight = snapshot.PixelHeight,
@@ -124,6 +133,35 @@ public static class PdfSnapshotLibraryService
     {
         ArgumentNullException.ThrowIfNull(item);
         return GetImagePath(item);
+    }
+
+    public static void UpdateDetails(string id, string title, string notes)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+            throw new ArgumentException("A snapshot ID is required.", nameof(id));
+
+        var normalizedTitle = title?.Trim() ?? string.Empty;
+        if (normalizedTitle.Length == 0)
+            throw new ArgumentException("A snapshot title is required.", nameof(title));
+        if (normalizedTitle.Length > 120)
+            throw new ArgumentOutOfRangeException(nameof(title), "Snapshot titles cannot exceed 120 characters.");
+
+        var normalizedNotes = notes ?? string.Empty;
+        if (normalizedNotes.Length > 4000)
+            throw new ArgumentOutOfRangeException(nameof(notes), "Snapshot notes cannot exceed 4,000 characters.");
+
+        lock (Sync)
+        {
+            var items = ReadItems();
+            var item = items.FirstOrDefault(entry =>
+                string.Equals(entry.Id, id, StringComparison.Ordinal));
+            if (item is null)
+                throw new InvalidOperationException("The selected snapshot no longer exists in the library.");
+
+            item.Title = normalizedTitle;
+            item.Notes = normalizedNotes;
+            WriteItems(items);
+        }
     }
 
     public static void Delete(string id)
