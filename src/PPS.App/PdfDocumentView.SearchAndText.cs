@@ -126,7 +126,7 @@ public partial class PdfDocumentView
 
         _selectionActionItemsPanel.Children.Clear();
         _selectionActionPopupTitle!.Text = boxSelection
-            ? "BOX SELECTION"
+            ? "BOX / SNAPSHOT SELECTION"
             : "TEXT SELECTION";
 
         var hasText = !string.IsNullOrWhiteSpace(_selectedPdfText) &&
@@ -149,7 +149,13 @@ public partial class PdfDocumentView
         if (boxSelection && _selectedBoxRegion.HasValue)
         {
             AddSelectionActionPopupItem(
-                "Recognize text in selected area (OCR)",
+                "Copy selected area as image",
+                CopySelectedBoxAsImage);
+            AddSelectionActionPopupItem(
+                "Save selected area as PNG…",
+                SaveSelectedBoxAsPng);
+            AddSelectionActionPopupItem(
+                "Recognize text in selected area (Offline OCR)",
                 RunSelectedBoxOcr);
         }
 
@@ -212,6 +218,156 @@ public partial class PdfDocumentView
         var region = _selectedBoxRegion.Value;
         CloseSelectionActionPopup();
         _ = ExtractSelectedAreaAsync(pageNumber, region);
+    }
+
+
+    private void CopySelectedBoxAsImage() =>
+        _ = CopySelectedBoxAsImageAsync();
+
+    private async Task CopySelectedBoxAsImageAsync()
+    {
+        if (!_selectedBoxRegion.HasValue || _selectedPdfTextPageNumber < 1)
+            return;
+
+        var pageNumber = _selectedPdfTextPageNumber;
+        var region = _selectedBoxRegion.Value;
+        CloseSelectionActionPopup();
+
+        try
+        {
+            var snapshot = await CreateSelectedBoxSnapshotAsync(pageNumber, region);
+            Clipboard.SetImage(snapshot);
+            ReaderStatusText.Text =
+                $"Copied selected PDF area as an image · {snapshot.PixelWidth:N0} × {snapshot.PixelHeight:N0} px · 300 DPI";
+        }
+        catch (Exception ex)
+        {
+            ReaderStatusText.Text = $"Could not copy selected PDF area as an image: {ex.Message}";
+        }
+    }
+
+    private void SaveSelectedBoxAsPng() =>
+        _ = SaveSelectedBoxAsPngAsync();
+
+    private async Task SaveSelectedBoxAsPngAsync()
+    {
+        if (!_selectedBoxRegion.HasValue || _selectedPdfTextPageNumber < 1)
+            return;
+
+        var pageNumber = _selectedPdfTextPageNumber;
+        var region = _selectedBoxRegion.Value;
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Save selected PDF area as an image",
+            Filter = "PNG image (*.png)|*.png",
+            DefaultExt = ".png",
+            AddExtension = true,
+            OverwritePrompt = true,
+            FileName = $"PPS-Page-{pageNumber}-Snapshot.png",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)
+        };
+
+        var owner = Window.GetWindow(this);
+        var accepted = owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
+        if (accepted != true)
+            return;
+
+        CloseSelectionActionPopup();
+
+        try
+        {
+            var snapshot = await CreateSelectedBoxSnapshotAsync(pageNumber, region);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(snapshot));
+
+            using var stream = new FileStream(
+                dialog.FileName,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None);
+            encoder.Save(stream);
+
+            ReaderStatusText.Text =
+                $"Saved selected PDF area · {Path.GetFileName(dialog.FileName)} · {snapshot.PixelWidth:N0} × {snapshot.PixelHeight:N0} px";
+        }
+        catch (Exception ex)
+        {
+            ReaderStatusText.Text = $"Could not save selected PDF area: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Renders a selected page rectangle at 300 DPI and returns an image containing
+    /// only that rectangle. The source PDF is never modified.
+    /// </summary>
+    private async Task<BitmapSource> CreateSelectedBoxSnapshotAsync(int pageNumber, Rect selectedRegion)
+    {
+        var session = _session ?? throw new InvalidOperationException("No PDF document is open.");
+        if (pageNumber < 1 || pageNumber > session.PageCount)
+            throw new ArgumentOutOfRangeException(nameof(pageNumber));
+        if (selectedRegion.Width < 4 || selectedRegion.Height < 4)
+            throw new InvalidOperationException("Select a larger area of the PDF page.");
+
+        const double snapshotDpi = 300.0;
+        const double snapshotZoom = snapshotDpi / 96.0;
+        var sourceZoom = Math.Max(0.01, session.Zoom);
+        var renderScale = snapshotZoom / sourceZoom;
+
+        var crop = await Task.Run(() =>
+        {
+            var rendered = session.RenderPageAtZoom(
+                pageNumber,
+                snapshotZoom,
+                applyRotation: false);
+
+            var left = Math.Clamp(
+                (int)Math.Floor(selectedRegion.Left * renderScale),
+                0,
+                rendered.PixelWidth - 1);
+            var top = Math.Clamp(
+                (int)Math.Floor(selectedRegion.Top * renderScale),
+                0,
+                rendered.PixelHeight - 1);
+            var right = Math.Clamp(
+                (int)Math.Ceiling(selectedRegion.Right * renderScale),
+                left + 1,
+                rendered.PixelWidth);
+            var bottom = Math.Clamp(
+                (int)Math.Ceiling(selectedRegion.Bottom * renderScale),
+                top + 1,
+                rendered.PixelHeight);
+
+            var width = right - left;
+            var height = bottom - top;
+            var stride = checked(width * 4);
+            var pixels = new byte[checked(stride * height)];
+
+            for (var row = 0; row < height; row++)
+            {
+                var sourceOffset = checked((top + row) * rendered.Stride + left * 4);
+                var targetOffset = checked(row * stride);
+                Buffer.BlockCopy(
+                    rendered.BgraPixels,
+                    sourceOffset,
+                    pixels,
+                    targetOffset,
+                    stride);
+            }
+
+            return (Width: width, Height: height, Stride: stride, Pixels: pixels);
+        });
+
+        var bitmap = BitmapSource.Create(
+            crop.Width,
+            crop.Height,
+            snapshotDpi,
+            snapshotDpi,
+            PixelFormats.Bgra32,
+            null,
+            crop.Pixels,
+            crop.Stride);
+        bitmap.Freeze();
+        return bitmap;
     }
 
 

@@ -349,7 +349,7 @@
                     </Button>
                     <Button x:Name="BoxSelectToolButton" Width="32" Height="32"
                             Style="{StaticResource CapsuleToolButtonStyle}"
-                            Click="BoxSelectTool_Click" ToolTip="Select a rectangular PDF area">
+                            Click="BoxSelectTool_Click" ToolTip="Select a rectangular PDF area · copy as image, save PNG or run OCR">
                         <Path Data="M 4,4 L 20,4 L 20,20 L 4,20 Z"
                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
                               StrokeThickness="1.6" StrokeDashArray="2,2"
