@@ -135,6 +135,19 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         try
         {
             var imagePath = PdfSnapshotLibraryService.ResolveImagePath(item);
+            if (!File.Exists(imagePath))
+            {
+                ShowUnavailableSnapshot(
+                    item,
+                    "Snapshot image missing",
+                    "This capture is still in your library, but its PNG file is missing. " +
+                    "Use Restore and select a backup containing this capture to recover it.");
+
+                LibraryStatusText.Text =
+                    $"Image missing · {item.DisplayTitle} · Restore a backup to recover this capture.";
+                return;
+            }
+
             using var stream = new FileStream(imagePath, FileMode.Open, FileAccess.Read, FileShare.Read);
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
@@ -159,9 +172,39 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         }
         catch (Exception ex)
         {
-            ClearSelectionPreview();
-            LibraryStatusText.Text = $"Could not open this snapshot: {ex.Message}";
+            ShowUnavailableSnapshot(
+                item,
+                "Snapshot image unavailable",
+                "The saved PNG could not be opened. It may be damaged or inaccessible. " +
+                "Use Restore and select a valid backup to recover it.");
+
+            LibraryStatusText.Text =
+                $"Could not open {item.DisplayTitle}: {ex.Message} · Check Storage or restore a backup.";
         }
+    }
+
+    private void ShowUnavailableSnapshot(
+        PdfSnapshotLibraryItem item,
+        string heading,
+        string message)
+    {
+        _selectedBitmap = null;
+        SelectedSnapshotImage.Source = null;
+        EmptyPreviewPanel.Visibility = Visibility.Visible;
+        EmptyPreviewTitle.Text = heading;
+        EmptyPreviewMessage.Text = message;
+
+        SnapshotTitleTextBox.Text = string.IsNullOrWhiteSpace(item.Title)
+            ? item.DisplayTitle
+            : item.Title;
+        SnapshotNotesTextBox.Text = item.Notes ?? string.Empty;
+        SnapshotTagsTextBox.Text = item.Tags ?? string.Empty;
+        UpdateFavoriteToggle(item);
+
+        SetSelectionControlsEnabled(true);
+        CopyButton.IsEnabled = false;
+        SavePngButton.IsEnabled = false;
+        SaveJpegButton.IsEnabled = false;
     }
 
     private void SaveDetails_Click(object sender, RoutedEventArgs e)
@@ -554,6 +597,8 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         _selectedBitmap = null;
         SelectedSnapshotImage.Source = null;
         EmptyPreviewPanel.Visibility = Visibility.Visible;
+        EmptyPreviewTitle.Text = "No snapshot selected";
+        EmptyPreviewMessage.Text = "Choose a saved capture from the list to preview it here.";
         SnapshotTitleTextBox.Text = string.Empty;
         SnapshotNotesTextBox.Text = string.Empty;
         SnapshotTagsTextBox.Text = string.Empty;

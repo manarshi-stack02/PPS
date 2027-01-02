@@ -26,6 +26,12 @@ public sealed class PdfSnapshotLibraryItem
     public string Tags { get; set; } = string.Empty;
     public bool IsFavorite { get; set; }
 
+    [JsonIgnore]
+    public bool IsImageMissing { get; set; }
+
+    [JsonIgnore]
+    public string ImageHealthLabel => IsImageMissing ? "IMAGE MISSING · RESTORE BACKUP" : string.Empty;
+
     // Retains the original capture identity across backup/restore cycles.
     // Existing library entries without this value use their Id as the origin.
     public string? OriginId { get; set; }
@@ -110,7 +116,12 @@ public static class PdfSnapshotLibraryService
         lock (Sync)
         {
             return ReadItems()
-                .Where(item => IsValidItem(item) && File.Exists(GetImagePath(item)))
+                .Where(IsValidItem)
+                .Select(item =>
+                {
+                    item.IsImageMissing = !File.Exists(GetImagePath(item));
+                    return item;
+                })
                 .OrderByDescending(item => item.IsFavorite)
                 .ThenByDescending(item => item.CreatedUtc)
                 .ToArray();

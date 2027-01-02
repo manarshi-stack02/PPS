@@ -344,6 +344,22 @@
                                                        Margin="0,4,0,0"
                                                        FontSize="10"
                                                        Foreground="{DynamicResource AccentCoralBrush}"/>
+                                            <TextBlock Text="{Binding ImageHealthLabel}"
+                                                       Margin="0,5,0,0"
+                                                       FontSize="9"
+                                                       FontWeight="Bold"
+                                                       Foreground="{DynamicResource AccentCoralBrush}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="{x:Type TextBlock}">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsImageMissing}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                             <TextBlock Text="{Binding FavoriteLabel}"
                                                        Margin="0,5,0,0"
                                                        FontSize="9"
@@ -426,13 +442,15 @@
                                       StrokeLineJoin="Round"
                                       Fill="Transparent"/>
                             </Border>
-                            <TextBlock Text="No snapshot selected"
+                            <TextBlock x:Name="EmptyPreviewTitle"
+                                       Text="No snapshot selected"
                                        Margin="0,13,0,0"
                                        FontSize="14"
                                        FontWeight="SemiBold"
                                        TextAlignment="Center"
                                        Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            <TextBlock Text="Choose a saved capture from the list to preview it here."
+                            <TextBlock x:Name="EmptyPreviewMessage"
+                                       Text="Choose a saved capture from the list to preview it here."
                                        Margin="0,6,0,0"
                                        FontSize="11"
                                        TextWrapping="Wrap"
