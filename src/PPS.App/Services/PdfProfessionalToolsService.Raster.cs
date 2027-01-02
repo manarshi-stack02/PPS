@@ -15,6 +15,7 @@ public sealed partial class PdfProfessionalToolsService
 {
     private const int MaximumRedactionTerms = 30;
     private const int MaximumRedactionTermLength = 120;
+    private const int MaximumSearchMatchesPerTerm = 10000;
 
     /// <summary>
     /// JPEG-rasterizes every page at the requested DPI. Text, vectors, forms,
@@ -31,28 +32,35 @@ public sealed partial class PdfProfessionalToolsService
         var source = ValidateInput(sourcePath);
         var destination = ValidateOutput(source, outputPath);
         ValidateRasterSettings(dpi, jpegQuality);
-
         var metadata = ReadMetadata(source);
         using var session = new PdfDocumentSession(source, renderDpi: dpi);
         using var output = new PdfDocument();
+        var embeddedImages = new List<XImage>();
         ApplyMetadata(output.Info, metadata);
 
-        for (var pageNumber = 1; pageNumber <= session.PageCount; pageNumber++)
+        try
         {
+            for (var pageNumber = 1; pageNumber <= session.PageCount; pageNumber++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var rendered = session.RenderPage(pageNumber, applyRotation: false);
+                var jpegBytes = EncodeJpeg(
+                    rendered.BgraPixels, rendered.PixelWidth, rendered.PixelHeight, rendered.Stride, jpegQuality);
+                embeddedImages.Add(AddRasterPage(output, jpegBytes, rendered.PixelWidth, rendered.PixelHeight, dpi));
+                progress?.Report(new PdfProfessionalToolProgress(
+                    pageNumber, session.PageCount, pageNumber,
+                    "Compressing page " + pageNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            }
+
             cancellationToken.ThrowIfCancellationRequested();
-            var rendered = session.RenderPage(pageNumber, applyRotation: false);
-            var jpegBytes = EncodeJpeg(
-                rendered.BgraPixels, rendered.PixelWidth, rendered.PixelHeight, rendered.Stride, jpegQuality);
-            AddRasterPage(output, jpegBytes, rendered.PixelWidth, rendered.PixelHeight, dpi);
-
-            progress?.Report(new PdfProfessionalToolProgress(
-                pageNumber, session.PageCount, pageNumber,
-                "Compressing page " + pageNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            SaveAtomically(output, destination);
+            return session.PageCount;
         }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        SaveAtomically(output, destination);
-        return session.PageCount;
+        finally
+        {
+            foreach (var image in embeddedImages)
+                image.Dispose();
+        }
     }
 
     /// <summary>
@@ -72,7 +80,6 @@ public sealed partial class PdfProfessionalToolsService
         ArgumentNullException.ThrowIfNull(searchTerms);
         var source = ValidateInput(sourcePath);
         var destination = ValidateOutput(source, outputPath);
-
         if (dpi is < 144 or > 300)
             throw new ArgumentOutOfRangeException(nameof(dpi), "Redaction rendering DPI must be between 144 and 300.");
 
@@ -99,8 +106,11 @@ public sealed partial class PdfProfessionalToolsService
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var matches = searchSession.SearchText(term, cancellationToken);
-                matchCount += matches.Count;
+                if (matches.Count >= MaximumSearchMatchesPerTerm)
+                    throw new InvalidOperationException(
+                        "At least 10,000 matches were found for one term. No output was created because the search limit may have been reached; narrow the term or process a smaller document.");
 
+                matchCount += matches.Count;
                 foreach (var match in matches)
                 {
                     if (!regionsByPage.TryGetValue(match.PageNumber, out var regions))
@@ -108,7 +118,6 @@ public sealed partial class PdfProfessionalToolsService
                         regions = [];
                         regionsByPage.Add(match.PageNumber, regions);
                     }
-
                     regions.AddRange(match.Regions);
                 }
             }
@@ -122,57 +131,63 @@ public sealed partial class PdfProfessionalToolsService
             Path.GetFileNameWithoutExtension(source) + " - Redacted Copy",
             string.Empty, string.Empty, string.Empty,
             "PPS - Personal PDF Studio", "PPS - Personal PDF Studio");
-
         using var renderSession = new PdfDocumentSession(source, renderDpi: dpi);
         using var output = new PdfDocument();
+        var embeddedImages = new List<XImage>();
         ApplyMetadata(output.Info, safeMetadata);
 
-        for (var pageNumber = 1; pageNumber <= renderSession.PageCount; pageNumber++)
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var rendered = renderSession.RenderPage(pageNumber, applyRotation: false);
-            var pixels = rendered.BgraPixels.ToArray();
-
-            if (regionsByPage.TryGetValue(pageNumber, out var regions))
+            for (var pageNumber = 1; pageNumber <= renderSession.PageCount; pageNumber++)
             {
-                foreach (var region in regions)
+                cancellationToken.ThrowIfCancellationRequested();
+                var rendered = renderSession.RenderPage(pageNumber, applyRotation: false);
+                var pixels = rendered.BgraPixels.ToArray();
+
+                if (regionsByPage.TryGetValue(pageNumber, out var regions))
                 {
-                    // Extend each rectangle by two PDF points to cover antialiased glyph edges.
-                    var left = (int)Math.Floor((region.X - 2.0) * dpi / 72.0);
-                    var top = (int)Math.Floor((region.Y - 2.0) * dpi / 72.0);
-                    var right = (int)Math.Ceiling((region.X + region.Width + 2.0) * dpi / 72.0);
-                    var bottom = (int)Math.Ceiling((region.Y + region.Height + 2.0) * dpi / 72.0);
-
-                    left = Math.Clamp(left, 0, rendered.PixelWidth);
-                    top = Math.Clamp(top, 0, rendered.PixelHeight);
-                    right = Math.Clamp(right, 0, rendered.PixelWidth);
-                    bottom = Math.Clamp(bottom, 0, rendered.PixelHeight);
-
-                    for (var y = top; y < bottom; y++)
+                    foreach (var region in regions)
                     {
-                        var rowOffset = checked(y * rendered.Stride);
-                        for (var x = left; x < right; x++)
+                        var left = (int)Math.Floor((region.X - 2.0) * dpi / 72.0);
+                        var top = (int)Math.Floor((region.Y - 2.0) * dpi / 72.0);
+                        var right = (int)Math.Ceiling((region.X + region.Width + 2.0) * dpi / 72.0);
+                        var bottom = (int)Math.Ceiling((region.Y + region.Height + 2.0) * dpi / 72.0);
+                        left = Math.Clamp(left, 0, rendered.PixelWidth);
+                        top = Math.Clamp(top, 0, rendered.PixelHeight);
+                        right = Math.Clamp(right, 0, rendered.PixelWidth);
+                        bottom = Math.Clamp(bottom, 0, rendered.PixelHeight);
+
+                        for (var y = top; y < bottom; y++)
                         {
-                            var offset = checked(rowOffset + x * 4);
-                            pixels[offset] = 0;
-                            pixels[offset + 1] = 0;
-                            pixels[offset + 2] = 0;
-                            pixels[offset + 3] = 255;
+                            var rowOffset = checked(y * rendered.Stride);
+                            for (var x = left; x < right; x++)
+                            {
+                                var offset = checked(rowOffset + x * 4);
+                                pixels[offset] = 0;
+                                pixels[offset + 1] = 0;
+                                pixels[offset + 2] = 0;
+                                pixels[offset + 3] = 255;
+                            }
                         }
                     }
                 }
+
+                var pngBytes = EncodePng(pixels, rendered.PixelWidth, rendered.PixelHeight, rendered.Stride);
+                embeddedImages.Add(AddRasterPage(output, pngBytes, rendered.PixelWidth, rendered.PixelHeight, dpi));
+                progress?.Report(new PdfProfessionalToolProgress(
+                    pageNumber, renderSession.PageCount, pageNumber,
+                    "Sanitizing page " + pageNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)));
             }
 
-            var pngBytes = EncodePng(pixels, rendered.PixelWidth, rendered.PixelHeight, rendered.Stride);
-            AddRasterPage(output, pngBytes, rendered.PixelWidth, rendered.PixelHeight, dpi);
-            progress?.Report(new PdfProfessionalToolProgress(
-                pageNumber, renderSession.PageCount, pageNumber,
-                "Sanitizing page " + pageNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            cancellationToken.ThrowIfCancellationRequested();
+            SaveAtomically(output, destination);
+            return matchCount;
         }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        SaveAtomically(output, destination);
-        return matchCount;
+        finally
+        {
+            foreach (var image in embeddedImages)
+                image.Dispose();
+        }
     }
 
     private static byte[] EncodeJpeg(byte[] pixels, int width, int height, int stride, int quality)
@@ -197,20 +212,29 @@ public sealed partial class PdfProfessionalToolsService
         return output.ToArray();
     }
 
-    private static void AddRasterPage(PdfDocument output, byte[] imageBytes, int pixelWidth, int pixelHeight, int dpi)
+    private static XImage AddRasterPage(PdfDocument output, byte[] imageBytes, int pixelWidth, int pixelHeight, int dpi)
     {
         var page = output.AddPage();
         page.Width = XUnit.FromPoint(pixelWidth * 72.0 / dpi);
         page.Height = XUnit.FromPoint(pixelHeight * 72.0 / dpi);
-        using var image = XImage.FromStream(() => new MemoryStream(imageBytes, writable: false));
-        using var graphics = XGraphics.FromPdfPage(page);
-        graphics.DrawImage(image, 0, 0, page.Width.Point, page.Height.Point);
+        var image = XImage.FromStream(() => new MemoryStream(imageBytes, writable: false));
+        try
+        {
+            using var graphics = XGraphics.FromPdfPage(page);
+            graphics.DrawImage(image, 0, 0, page.Width.Point, page.Height.Point);
+            return image;
+        }
+        catch
+        {
+            image.Dispose();
+            throw;
+        }
     }
 
     private static void ValidateRasterSettings(int dpi, int quality)
     {
         if (dpi is < 96 or > 300)
-            throw new ArgumentOutOfRangeException(nameof(dpi), "Compression DPI must be between 72 and 300.");
+            throw new ArgumentOutOfRangeException(nameof(dpi), "Compression DPI must be between 96 and 300.");
         if (quality is < 40 or > 100)
             throw new ArgumentOutOfRangeException(nameof(quality), "JPEG quality must be between 40 and 100.");
     }
