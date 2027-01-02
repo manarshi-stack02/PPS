@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PPS.PdfEngine\PPS.PdfEngine.csproj" />
+    <ProjectReference Include="..\..\src\PPS.App\PPS.App.csproj" />
   </ItemGroup>
 
 </Project>
