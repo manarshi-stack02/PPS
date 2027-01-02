@@ -149,6 +149,9 @@ public partial class PdfDocumentView
         if (boxSelection && _selectedBoxRegion.HasValue)
         {
             AddSelectionActionPopupItem(
+                "Preview selected area snapshot…",
+                PreviewSelectedBoxSnapshot);
+            AddSelectionActionPopupItem(
                 "Copy selected area as image",
                 CopySelectedBoxAsImage);
             AddSelectionActionPopupItem(
@@ -160,6 +163,9 @@ public partial class PdfDocumentView
         }
         else if (hasText)
         {
+            AddSelectionActionPopupItem(
+                "Preview selected text snapshot…",
+                PreviewSelectedTextSnapshot);
             AddSelectionActionPopupItem(
                 "Copy selected text as cropped image",
                 CopySelectedTextAsImage);
@@ -229,6 +235,64 @@ public partial class PdfDocumentView
         _ = ExtractSelectedAreaAsync(pageNumber, region);
     }
 
+
+    private void PreviewSelectedTextSnapshot() =>
+        _ = PreviewSelectedTextSnapshotAsync();
+
+    private async Task PreviewSelectedTextSnapshotAsync()
+    {
+        if (_selectedPdfCharacters.Count == 0 || _selectedPdfTextPageNumber < 1 ||
+            _selectedPdfTextCanvas == null)
+            return;
+
+        var pageNumber = _selectedPdfTextPageNumber;
+        var region = AddSnapshotPadding(GetSelectedPdfTextBounds(), _selectedPdfTextCanvas);
+        CloseSelectionActionPopup();
+
+        try
+        {
+            var snapshot = await CreateSelectedRegionSnapshotAsync(pageNumber, region);
+            ShowSnapshotPreview(snapshot, pageNumber, "Text selection");
+        }
+        catch (Exception ex)
+        {
+            ReaderStatusText.Text = $"Could not prepare snapshot preview: {ex.Message}";
+        }
+    }
+
+    private void PreviewSelectedBoxSnapshot() =>
+        _ = PreviewSelectedBoxSnapshotAsync();
+
+    private async Task PreviewSelectedBoxSnapshotAsync()
+    {
+        if (!_selectedBoxRegion.HasValue || _selectedPdfTextPageNumber < 1)
+            return;
+
+        var pageNumber = _selectedPdfTextPageNumber;
+        var region = _selectedBoxRegion.Value;
+        CloseSelectionActionPopup();
+
+        try
+        {
+            var snapshot = await CreateSelectedRegionSnapshotAsync(pageNumber, region);
+            ShowSnapshotPreview(snapshot, pageNumber, "Area selection");
+        }
+        catch (Exception ex)
+        {
+            ReaderStatusText.Text = $"Could not prepare snapshot preview: {ex.Message}";
+        }
+    }
+
+    private void ShowSnapshotPreview(BitmapSource snapshot, int pageNumber, string selectionKind)
+    {
+        var preview = new PdfSnapshotPreviewWindow(snapshot, pageNumber, selectionKind);
+        var owner = Window.GetWindow(this);
+        if (owner != null)
+            preview.Owner = owner;
+
+        preview.ShowDialog();
+        ReaderStatusText.Text = $"Snapshot preview closed · Page {pageNumber} · {selectionKind}";
+    }
 
     private void CopySelectedTextAsImage() =>
         _ = CopySelectedTextAsImageAsync();
