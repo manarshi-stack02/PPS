@@ -25,6 +25,8 @@ public partial class PdfSnapshotLibraryPanel : UserControl
     private BitmapSource? _selectedBitmap;
     private bool _favoritesOnly;
     private bool _needsRepairOnly;
+    private bool _isRefreshingSourcePdfFilters;
+    private string _sourcePdfFilterPath = string.Empty;
     private SnapshotSortMode _sortMode = SnapshotSortMode.NewestFirst;
 
     public event EventHandler? CloseRequested;
@@ -53,6 +55,7 @@ public partial class PdfSnapshotLibraryPanel : UserControl
 
             _allItems.Clear();
             _allItems.AddRange(entries);
+            RefreshSourcePdfFilterOptions();
             ApplyFilter(selectedId);
 
             LibraryStatusText.Text = _allItems.Count == 0
@@ -62,6 +65,7 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         catch (Exception ex)
         {
             _allItems.Clear();
+            RefreshSourcePdfFilterOptions();
             _items.Clear();
             ClearSelectionPreview();
             SnapshotCountText.Text = "0";
@@ -71,12 +75,81 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         }
     }
 
+    private void RefreshSourcePdfFilterOptions()
+    {
+        var previousPath = _sourcePdfFilterPath;
+        _isRefreshingSourcePdfFilters = true;
+
+        try
+        {
+            SourcePdfFilterComboBox.Items.Clear();
+            SourcePdfFilterComboBox.Items.Add(new ComboBoxItem
+            {
+                Content = "All source PDFs",
+                Tag = string.Empty
+            });
+
+            var sources = _allItems
+                .Where(item => !string.IsNullOrWhiteSpace(item.DocumentPath))
+                .GroupBy(item => item.DocumentPath, StringComparer.OrdinalIgnoreCase)
+                .Select(group => new
+                {
+                    Path = group.First().DocumentPath,
+                    Item = group.First(),
+                    Count = group.Count()
+                })
+                .OrderBy(source => source.Item.DocumentName, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(source => source.Path, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            foreach (var source in sources)
+            {
+                var parentDirectory = string.Empty;
+                try
+                {
+                    parentDirectory = Path.GetFileName(
+                        Path.GetDirectoryName(source.Path) ?? string.Empty);
+                }
+                catch (ArgumentException)
+                {
+                    // The full path remains available in the option tooltip.
+                }
+
+                var displayName = string.IsNullOrWhiteSpace(parentDirectory)
+                    ? source.Item.DocumentName
+                    : $"{source.Item.DocumentName} · {parentDirectory}";
+
+                SourcePdfFilterComboBox.Items.Add(new ComboBoxItem
+                {
+                    Content = $"{displayName} ({source.Count:N0})",
+                    Tag = source.Path,
+                    ToolTip = source.Path
+                });
+            }
+
+            var selectedOption = SourcePdfFilterComboBox.Items
+                .OfType<ComboBoxItem>()
+                .FirstOrDefault(option =>
+                    string.Equals(option.Tag as string, previousPath, StringComparison.OrdinalIgnoreCase));
+
+            SourcePdfFilterComboBox.SelectedItem =
+                selectedOption ?? SourcePdfFilterComboBox.Items[0];
+            _sourcePdfFilterPath = selectedOption?.Tag as string ?? string.Empty;
+        }
+        finally
+        {
+            _isRefreshingSourcePdfFilters = false;
+        }
+    }
+
     private void ApplyFilter(string? preferredSelectionId = null)
     {
         var query = SearchTextBox.Text?.Trim() ?? string.Empty;
         var matching = _allItems.Where(item =>
             (!_favoritesOnly || item.IsFavorite) &&
             (!_needsRepairOnly || item.NeedsRepair) &&
+            (string.IsNullOrWhiteSpace(_sourcePdfFilterPath) ||
+             string.Equals(item.DocumentPath, _sourcePdfFilterPath, StringComparison.OrdinalIgnoreCase)) &&
             MatchesSearch(item, query));
 
         // Favorites remain pinned at the top; the selected order applies within each group.
@@ -120,7 +193,9 @@ public partial class PdfSnapshotLibraryPanel : UserControl
 
         EmptyLibraryText.Text = _allItems.Count == 0
             ? "No saved snapshots yet. Use Add to Library in Snapshot Preview."
-            : _needsRepairOnly && _favoritesOnly
+            : !string.IsNullOrWhiteSpace(_sourcePdfFilterPath)
+                ? "No captures from this source PDF match the current filters."
+                : _needsRepairOnly && _favoritesOnly
                 ? "No favorite snapshots currently need repair."
                 : _needsRepairOnly
                     ? "No missing or damaged snapshots found. Run Storage to refresh integrity results."
@@ -161,6 +236,20 @@ public partial class PdfSnapshotLibraryPanel : UserControl
             ? Visibility.Visible
             : Visibility.Collapsed;
         ApplyFilter(SelectedItem?.Id);
+    }
+
+    private void SourcePdfFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _isRefreshingSourcePdfFilters)
+            return;
+
+        var selectedOption = SourcePdfFilterComboBox.SelectedItem as ComboBoxItem;
+        _sourcePdfFilterPath = selectedOption?.Tag as string ?? string.Empty;
+
+        ApplyFilter(SelectedItem?.Id);
+        LibraryStatusText.Text = string.IsNullOrWhiteSpace(_sourcePdfFilterPath)
+            ? "Showing captures from all source PDFs."
+            : $"Showing captures from {Path.GetFileName(_sourcePdfFilterPath)}.";
     }
 
     private void SortComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

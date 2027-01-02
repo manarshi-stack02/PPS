@@ -231,6 +231,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <Grid Margin="2,2,2,12">
@@ -358,7 +359,31 @@
                             <ComboBoxItem Content="Source PDF (A–Z)"/>
                         </ComboBox>
                     </Grid>
-                    <Grid Grid.Row="3">
+                    <Grid Grid.Row="3" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="SOURCE PDF"
+                                   VerticalAlignment="Center"
+                                   FontSize="9"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <ComboBox x:Name="SourcePdfFilterComboBox"
+                                  Grid.Column="1"
+                                  Height="32"
+                                  Margin="10,0,0,0"
+                                  Padding="8,3"
+                                  FontSize="10"
+                                  VerticalContentAlignment="Center"
+                                  SelectionChanged="SourcePdfFilterComboBox_SelectionChanged"
+                                  ToolTip="Show captures from one original PDF. Select All source PDFs to clear the filter."
+                                  AutomationProperties.Name="Filter Snapshot Library by Source PDF"
+                                  Background="{DynamicResource SurfaceAltBrush}"
+                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                  BorderBrush="{DynamicResource BorderBrush}"/>
+                    </Grid>
+                    <Grid Grid.Row="4">
                         <ListBox x:Name="SnapshotsListBox"
                                  BorderThickness="0"
                                  Background="Transparent"
