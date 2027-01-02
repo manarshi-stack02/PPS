@@ -281,6 +281,79 @@ public sealed class PdfProfessionalToolsServiceTests
         }
     }
 
+    [Fact]
+    public void CompressPdf_CreatesImageOnlyCopyAndLeavesSourceTextIntact()
+    {
+        var source = CreateTextPdf("Original selectable contract text");
+        var output = TemporaryPath("compression-copy");
+
+        try
+        {
+            var pageCount = _service.CompressPdf(source, output, dpi: 96, jpegQuality: 70);
+
+            Assert.Equal(1, pageCount);
+            Assert.True(File.Exists(output));
+
+            using var compressedSession = new PdfDocumentSession(output);
+            Assert.Equal(1, compressedSession.PageCount);
+            Assert.True(string.IsNullOrWhiteSpace(compressedSession.GetPageText(1)));
+            Assert.NotEmpty(compressedSession.RenderPage(1).BgraPixels);
+
+            using var originalSession = new PdfDocumentSession(source);
+            Assert.Contains("Original selectable contract text", originalSession.GetPageText(1));
+        }
+        finally
+        {
+            DeleteFiles(source, output);
+        }
+    }
+
+    [Fact]
+    public void RedactSelectableText_BurnsMaskIntoOutputAndKeepsOriginalUnchanged()
+    {
+        const string secret = "TARGETSECRET";
+        var source = CreateTextPdf("Confidential matter " + secret);
+        var output = TemporaryPath("redaction-copy");
+
+        try
+        {
+            using var searchSession = new PdfDocumentSession(source);
+            var region = Assert.Single(Assert.Single(searchSession.SearchText(secret)).Regions);
+
+            var matchCount = _service.RedactSelectableText(
+                source, output, new[] { secret }, dpi: 144);
+
+            Assert.Equal(1, matchCount);
+            Assert.True(File.Exists(output));
+
+            using var sanitizedSession = new PdfDocumentSession(output);
+            Assert.Equal(1, sanitizedSession.PageCount);
+            Assert.DoesNotContain(secret, sanitizedSession.GetPageText(1));
+
+            var rendered = sanitizedSession.RenderPage(1);
+            var sampleX = Math.Clamp(
+                (int)Math.Round((region.X + region.Width / 2.0) * 96.0 / 72.0),
+                0,
+                rendered.PixelWidth - 1);
+            var sampleY = Math.Clamp(
+                (int)Math.Round((region.Y + region.Height / 2.0) * 96.0 / 72.0),
+                0,
+                rendered.PixelHeight - 1);
+            var pixelOffset = checked(sampleY * rendered.Stride + sampleX * 4);
+
+            Assert.InRange((int)rendered.BgraPixels[pixelOffset], 0, 16);
+            Assert.InRange((int)rendered.BgraPixels[pixelOffset + 1], 0, 16);
+            Assert.InRange((int)rendered.BgraPixels[pixelOffset + 2], 0, 16);
+
+            using var originalSession = new PdfDocumentSession(source);
+            Assert.Contains(secret, originalSession.GetPageText(1));
+        }
+        finally
+        {
+            DeleteFiles(source, output);
+        }
+    }
+
     private static string CreateMetadataPdf(
         string title,
         string author,
