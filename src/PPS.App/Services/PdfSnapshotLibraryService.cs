@@ -62,7 +62,8 @@ public sealed record PdfSnapshotArchivePreview(
     int SkippedCount,
     long ArchiveBytes,
     long ImageBytes,
-    bool ChecksumsVerified);
+    bool ChecksumsVerified,
+    bool PngImagesValidated);
 
 public sealed record PdfSnapshotStorageInfo(
     int SavedSnapshotCount,
@@ -518,18 +519,44 @@ public static class PdfSnapshotLibraryService
                 if (expandedBytes > MaximumExpandedArchiveBytes)
                     throw new InvalidDataException("The backup expands beyond the 2 GB safety limit.");
 
-                // Read every image completely so ZIP stream errors are surfaced.
-                // Schema 2 additionally verifies each image against its SHA-256 digest.
-                using var imageInput = imageEntry.Open();
-                var actualHash = CopyWithLimitAndHash(imageInput, Stream.Null, MaximumImageBytes);
-                if (manifest.SchemaVersion >= 2 &&
-                    !string.Equals(
-                        actualHash,
-                        manifest.ImageSha256[imageName],
-                        StringComparison.OrdinalIgnoreCase))
+                // Validate the complete image payload before describing this backup as restorable.
+                // Use one bounded temporary file at a time, outside the local Snapshot Library.
+                var validationPath = Path.Combine(
+                    Path.GetTempPath(),
+                    "pps-snapshot-preview-" + Guid.NewGuid().ToString("N") + ".png");
+
+                try
                 {
-                    throw new InvalidDataException(
-                        $"Snapshot image '{imageName}' failed its SHA-256 integrity check.");
+                    string actualHash;
+                    using (var imageInput = imageEntry.Open())
+                    using (var imageOutput = new FileStream(
+                        validationPath,
+                        FileMode.CreateNew,
+                        FileAccess.Write,
+                        FileShare.None))
+                    {
+                        actualHash = CopyWithLimitAndHash(
+                            imageInput,
+                            imageOutput,
+                            MaximumImageBytes);
+                    }
+
+                    if (manifest.SchemaVersion >= 2 &&
+                        !string.Equals(
+                            actualHash,
+                            manifest.ImageSha256[imageName],
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidDataException(
+                            $"Snapshot image '{imageName}' failed its SHA-256 integrity check.");
+                    }
+
+                    _ = ReadPngDimensions(validationPath);
+                }
+                finally
+                {
+                    if (File.Exists(validationPath))
+                        File.Delete(validationPath);
                 }
             }
 
@@ -570,7 +597,8 @@ public static class PdfSnapshotLibraryService
             skippedCount,
             archiveInfo.Length,
             imageBytes,
-            schemaVersion >= 2);
+            schemaVersion >= 2,
+            PngImagesValidated: true);
     }
 
     public static PdfSnapshotImportResult ImportArchive(string archivePath)
@@ -740,30 +768,7 @@ public static class PdfSnapshotLibraryService
                         }
                     }
 
-                    int pixelWidth;
-                    int pixelHeight;
-                    using (var imageStream = new FileStream(
-                        stagedImagePath,
-                        FileMode.Open,
-                        FileAccess.Read,
-                        FileShare.Read))
-                    {
-                        var decoder = new PngBitmapDecoder(
-                            imageStream,
-                            BitmapCreateOptions.PreservePixelFormat,
-                            BitmapCacheOption.OnLoad);
-
-                        if (decoder.Frames.Count != 1)
-                            throw new InvalidDataException("A backup image is not a single-frame PNG.");
-
-                        pixelWidth = decoder.Frames[0].PixelWidth;
-                        pixelHeight = decoder.Frames[0].PixelHeight;
-                        if (pixelWidth <= 0 || pixelHeight <= 0 ||
-                            (long)pixelWidth * pixelHeight > MaximumImagePixels)
-                        {
-                            throw new InvalidDataException("A backup image has unsupported dimensions.");
-                        }
-                    }
+                    var (pixelWidth, pixelHeight) = ReadPngDimensions(stagedImagePath);
 
                     var importedItem = new PdfSnapshotLibraryItem
                     {
@@ -888,6 +893,48 @@ public static class PdfSnapshotLibraryService
 
     private static string GetOriginId(PdfSnapshotLibraryItem item) =>
         !string.IsNullOrWhiteSpace(item.OriginId) ? item.OriginId : item.Id;
+
+    private static (int PixelWidth, int PixelHeight) ReadPngDimensions(string imagePath)
+    {
+        try
+        {
+            using var imageStream = new FileStream(
+                imagePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read);
+
+            var decoder = new PngBitmapDecoder(
+                imageStream,
+                BitmapCreateOptions.PreservePixelFormat,
+                BitmapCacheOption.OnLoad);
+
+            if (decoder.Frames.Count != 1)
+                throw new InvalidDataException("A backup image is not a single-frame PNG.");
+
+            var frame = decoder.Frames[0];
+            var pixelWidth = frame.PixelWidth;
+            var pixelHeight = frame.PixelHeight;
+            if (pixelWidth <= 0 || pixelHeight <= 0 ||
+                (long)pixelWidth * pixelHeight > MaximumImagePixels)
+            {
+                throw new InvalidDataException("A backup image has unsupported dimensions.");
+            }
+
+            return (pixelWidth, pixelHeight);
+        }
+        catch (Exception ex) when (
+            ex is FileFormatException or
+                InvalidDataException or
+                EndOfStreamException or
+                NotSupportedException or
+                ArgumentException)
+        {
+            throw new InvalidDataException(
+                "A backup image is not a valid readable PNG or has unsupported dimensions.",
+                ex);
+        }
+    }
 
     private static bool IsUsableLibraryImage(string imagePath)
     {

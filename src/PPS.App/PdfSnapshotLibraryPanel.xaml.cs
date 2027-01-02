@@ -429,6 +429,9 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         var checksumStatus = preview.ChecksumsVerified
             ? "Per-image SHA-256 checksums: Verified"
             : "Legacy schema-1 backup · Per-image SHA-256 checksums are not available";
+        var imageStatus = preview.PngImagesValidated
+            ? "PNG image decoding and dimension checks: Passed"
+            : "PNG image decoding checks: Not completed";
 
         var confirmation =
             "Backup preflight completed\n\n" +
@@ -439,7 +442,8 @@ public partial class PdfSnapshotLibraryPanel : UserControl
             $"Existing captures to skip: {preview.SkippedCount:N0}\n" +
             $"Backup file: {FormatStorageSize(preview.ArchiveBytes)}\n" +
             $"Image data: {FormatStorageSize(preview.ImageBytes)}\n" +
-            $"{checksumStatus}\n\n" +
+            $"{checksumStatus}\n" +
+            $"{imageStatus}\n\n" +
             "The preview does not modify your library. Continue with restore? " +
             "Existing titles, notes, tags and favorite states will be preserved. " +
             "The original PDF files are not included.";
