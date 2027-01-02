@@ -47,6 +47,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // Apply the native monitor work area when maximized so custom WindowChrome
+        // never lets the PPS client area extend behind the Windows taskbar.
+        MaximizeToWorkAreaBehavior.Attach(this);
         MainWindow_StateChanged(this, EventArgs.Empty);
         Loaded += MainWindow_EnsureStartupVisuals;
         Loaded += (_, _) => NotifyMissingRecentFiles();
@@ -93,11 +96,10 @@ public partial class MainWindow : Window
         if (ShellRootGrid is null)
             return;
 
-        // Add a small visual inset in maximized state so the shell stays within
-        // the monitor work area around the Windows 11 taskbar and screen edges.
-        ShellRootGrid.Margin = WindowState == WindowState.Maximized
-            ? new Thickness(7)
-            : new Thickness(0);
+        // The native maximize hook already constrains the window to the monitor
+        // work area. Keep the shell flush to that usable area instead of adding an
+        // artificial inset that reduces the available sidebar/footer height.
+        ShellRootGrid.Margin = new Thickness(0);
 
         if (MaximizeRestoreIconPath is not null)
         {
