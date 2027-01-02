@@ -145,9 +145,12 @@ public static class PdfSnapshotLibraryService
     }
 
     public static void UpdateDetails(string id, string title, string notes) =>
-        UpdateDetails(id, title, notes, string.Empty);
+        UpdateDetailsCore(id, title, notes, tags: null);
 
-    public static void UpdateDetails(string id, string title, string notes, string tags)
+    public static void UpdateDetails(string id, string title, string notes, string tags) =>
+        UpdateDetailsCore(id, title, notes, NormalizeTags(tags));
+
+    private static void UpdateDetailsCore(string id, string title, string notes, string? tags)
     {
         if (string.IsNullOrWhiteSpace(id))
             throw new ArgumentException("A snapshot ID is required.", nameof(id));
@@ -162,8 +165,6 @@ public static class PdfSnapshotLibraryService
         if (normalizedNotes.Length > 4000)
             throw new ArgumentOutOfRangeException(nameof(notes), "Snapshot notes cannot exceed 4,000 characters.");
 
-        var normalizedTags = NormalizeTags(tags);
-
         lock (Sync)
         {
             var items = ReadItems();
@@ -174,7 +175,8 @@ public static class PdfSnapshotLibraryService
 
             item.Title = normalizedTitle;
             item.Notes = normalizedNotes;
-            item.Tags = normalizedTags;
+            if (tags is not null)
+                item.Tags = tags;
             WriteItems(items);
         }
     }
