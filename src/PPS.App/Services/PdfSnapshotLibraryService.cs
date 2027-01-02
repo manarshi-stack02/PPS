@@ -52,7 +52,7 @@ public sealed class PdfSnapshotLibraryItem
     public string DimensionsLabel => $"{PixelWidth:N0} × {PixelHeight:N0} px";
 }
 
-public sealed record PdfSnapshotImportResult(int ImportedCount, int SkippedCount);
+public sealed record PdfSnapshotImportResult(int ImportedCount, int RepairedCount, int SkippedCount);
 
 public sealed record PdfSnapshotStorageInfo(
     int SavedSnapshotCount,
@@ -390,6 +390,7 @@ public static class PdfSnapshotLibraryService
         var stagedItems = new List<(PdfSnapshotLibraryItem Item, string StagedImagePath)>();
         var archiveOriginIds = new HashSet<string>(StringComparer.Ordinal);
         var importedCount = 0;
+        var repairedCount = 0;
         var skippedCount = 0;
 
         try
@@ -590,21 +591,44 @@ public static class PdfSnapshotLibraryService
             lock (Sync)
             {
                 var currentItems = ReadItems();
-                var existingOriginIds = currentItems
-                    .Select(GetOriginId)
-                    .ToHashSet(StringComparer.Ordinal);
-                var itemsToImport = stagedItems
-                    .Where(staged => existingOriginIds.Add(GetOriginId(staged.Item)))
-                    .ToArray();
+                var existingItemsByOriginId = currentItems
+                    .GroupBy(GetOriginId, StringComparer.Ordinal)
+                    .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+                var itemsToImport = new List<(PdfSnapshotLibraryItem Item, string StagedImagePath)>();
+                var itemsToRepair = new List<(PdfSnapshotLibraryItem ExistingItem, string StagedImagePath)>();
 
-                skippedCount = stagedItems.Count - itemsToImport.Length;
+                foreach (var staged in stagedItems)
+                {
+                    var originId = GetOriginId(staged.Item);
+                    if (!existingItemsByOriginId.TryGetValue(originId, out var existingItem))
+                    {
+                        itemsToImport.Add(staged);
+                        continue;
+                    }
+
+                    // Keep the existing library record and its local title, notes,
+                    // tags and favorite state. Restore only the missing PNG.
+                    var existingImagePath = GetImagePath(existingItem);
+                    if (!File.Exists(existingImagePath))
+                        itemsToRepair.Add((existingItem, staged.StagedImagePath));
+                }
+
+                skippedCount = stagedItems.Count - itemsToImport.Count - itemsToRepair.Count;
                 var committedImagePaths = new List<string>();
 
                 try
                 {
-                    if (itemsToImport.Length > 0)
+                    if (itemsToImport.Count > 0 || itemsToRepair.Count > 0)
                     {
                         Directory.CreateDirectory(LibraryDirectory);
+
+                        foreach (var repair in itemsToRepair)
+                        {
+                            var existingImagePath = GetImagePath(repair.ExistingItem);
+                            File.Move(repair.StagedImagePath, existingImagePath);
+                            committedImagePaths.Add(existingImagePath);
+                        }
+
                         foreach (var staged in itemsToImport)
                         {
                             var finalImagePath = GetImagePath(staged.Item);
@@ -613,10 +637,12 @@ public static class PdfSnapshotLibraryService
                             currentItems.Add(staged.Item);
                         }
 
-                        WriteItems(currentItems);
+                        if (itemsToImport.Count > 0)
+                            WriteItems(currentItems);
                     }
 
-                    importedCount = itemsToImport.Length;
+                    importedCount = itemsToImport.Count;
+                    repairedCount = itemsToRepair.Count;
                 }
                 catch
                 {
@@ -630,7 +656,7 @@ public static class PdfSnapshotLibraryService
                 }
             }
 
-            return new PdfSnapshotImportResult(importedCount, skippedCount);
+            return new PdfSnapshotImportResult(importedCount, repairedCount, skippedCount);
         }
         finally
         {

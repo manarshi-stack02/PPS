@@ -417,8 +417,8 @@ public partial class PdfSnapshotLibraryPanel : UserControl
 
         var confirmation =
             "Restore the snapshots in this backup into your current Snapshot Library?\n\n" +
-            "Captures with an origin ID already present in this library will be skipped automatically. " +
-            "Existing snapshots and their local edits will not be overwritten. " +
+            "Captures already present with intact images will be skipped. If a saved capture is missing its PNG, " +
+            "the backup can restore that image while preserving its existing title, notes, tags and favorite state. " +
             "The original PDF files are not included in the backup.";
 
         var answer = owner is null
@@ -432,8 +432,9 @@ public partial class PdfSnapshotLibraryPanel : UserControl
             var importResult = PdfSnapshotLibraryService.ImportArchive(dialog.FileName);
             RefreshSnapshots();
             LibraryStatusText.Text =
-                $"Restore complete · Added {importResult.ImportedCount:N0} new · " +
-                $"Skipped {importResult.SkippedCount:N0} already present.";
+                $"Restore complete · Added {importResult.ImportedCount:N0} · " +
+                $"Repaired {importResult.RepairedCount:N0} missing image(s) · " +
+                $"Skipped {importResult.SkippedCount:N0} already intact.";
         }
         catch (Exception ex)
         {
