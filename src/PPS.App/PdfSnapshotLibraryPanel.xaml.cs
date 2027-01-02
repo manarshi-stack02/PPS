@@ -22,6 +22,8 @@ public partial class PdfSnapshotLibraryPanel : UserControl
     {
         InitializeComponent();
         SnapshotsListBox.ItemsSource = _items;
+        SearchPlaceholderPanel.Visibility = Visibility.Visible;
+        SetSelectionControlsEnabled(false);
         Loaded += (_, _) => RefreshSnapshots();
     }
 
@@ -102,6 +104,9 @@ public partial class PdfSnapshotLibraryPanel : UserControl
 
     private void SearchTextBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
     {
+        SearchPlaceholderPanel.Visibility = string.IsNullOrEmpty(SearchTextBox.Text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         ApplyFilter(SelectedItem?.Id);
     }
 
@@ -126,7 +131,8 @@ public partial class PdfSnapshotLibraryPanel : UserControl
 
             _selectedBitmap = bitmap;
             SelectedSnapshotImage.Source = bitmap;
-            SelectSnapshotHint.Visibility = Visibility.Collapsed;
+            EmptyPreviewPanel.Visibility = Visibility.Collapsed;
+            SetSelectionControlsEnabled(true);
             SnapshotTitleTextBox.Text = string.IsNullOrWhiteSpace(item.Title)
                 ? item.DisplayTitle
                 : item.Title;
@@ -273,9 +279,19 @@ public partial class PdfSnapshotLibraryPanel : UserControl
     {
         _selectedBitmap = null;
         SelectedSnapshotImage.Source = null;
-        SelectSnapshotHint.Visibility = Visibility.Visible;
+        EmptyPreviewPanel.Visibility = Visibility.Visible;
         SnapshotTitleTextBox.Text = string.Empty;
         SnapshotNotesTextBox.Text = string.Empty;
+        SetSelectionControlsEnabled(false);
+    }
+
+    private void SetSelectionControlsEnabled(bool enabled)
+    {
+        SnapshotDetailsPanel.IsEnabled = enabled;
+        CopyButton.IsEnabled = enabled;
+        SavePngButton.IsEnabled = enabled;
+        SaveJpegButton.IsEnabled = enabled;
+        DeleteButton.IsEnabled = enabled;
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) =>
