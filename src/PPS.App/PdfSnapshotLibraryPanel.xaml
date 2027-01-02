@@ -123,6 +123,14 @@
                             Padding="11,6"
                             Margin="0,0,8,0"
                             Style="{StaticResource SnapshotLibrarySecondaryButtonStyle}"
+                            Click="Storage_Click"
+                            ToolTip="Review local Snapshot Library storage and remove unreferenced image files"
+                            Content="Storage"/>
+                    <Button MinWidth="92"
+                            Height="36"
+                            Padding="11,6"
+                            Margin="0,0,8,0"
+                            Style="{StaticResource SnapshotLibrarySecondaryButtonStyle}"
                             Click="ExportBackup_Click"
                             ToolTip="Export all snapshots and their metadata into a portable backup">
                         <StackPanel Orientation="Horizontal">

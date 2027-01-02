@@ -54,6 +54,15 @@ public sealed class PdfSnapshotLibraryItem
 
 public sealed record PdfSnapshotImportResult(int ImportedCount, int SkippedCount);
 
+public sealed record PdfSnapshotStorageInfo(
+    int SavedSnapshotCount,
+    int ImageFileCount,
+    long ImageBytes,
+    int OrphanedImageCount,
+    long OrphanedImageBytes);
+
+public sealed record PdfSnapshotCleanupResult(int DeletedImageCount, long FreedBytes);
+
 public static class PdfSnapshotLibraryService
 {
     private static readonly object Sync = new();
@@ -662,6 +671,109 @@ public static class PdfSnapshotLibraryService
             character is >= '0' and <= '9' or
                 >= 'a' and <= 'f' or
                 >= 'A' and <= 'F');
+
+    public static PdfSnapshotStorageInfo GetStorageInfo()
+    {
+        lock (Sync)
+        {
+            var items = ReadItems();
+            var referencedImages = GetReferencedImageNames(items);
+
+            if (!Directory.Exists(LibraryDirectory))
+                return new PdfSnapshotStorageInfo(0, 0, 0, 0, 0);
+
+            var imageFiles = Directory.EnumerateFiles(
+                LibraryDirectory,
+                "*.png",
+                SearchOption.TopDirectoryOnly);
+
+            var imageCount = 0;
+            var orphanedCount = 0;
+            long imageBytes = 0;
+            long orphanedBytes = 0;
+            var savedSnapshotCount = items.Count(item =>
+                IsValidItem(item) && File.Exists(GetImagePath(item)));
+
+            foreach (var imagePath in imageFiles)
+            {
+                var fileInfo = new FileInfo(imagePath);
+                imageCount++;
+                imageBytes = checked(imageBytes + fileInfo.Length);
+
+                if (!referencedImages.Contains(fileInfo.Name))
+                {
+                    orphanedCount++;
+                    orphanedBytes = checked(orphanedBytes + fileInfo.Length);
+                }
+            }
+
+            return new PdfSnapshotStorageInfo(
+                savedSnapshotCount,
+                imageCount,
+                imageBytes,
+                orphanedCount,
+                orphanedBytes);
+        }
+    }
+
+    public static PdfSnapshotCleanupResult RemoveOrphanedImages()
+    {
+        lock (Sync)
+        {
+            var items = ReadItems();
+            var referencedImages = GetReferencedImageNames(items);
+
+            if (!Directory.Exists(LibraryDirectory))
+                return new PdfSnapshotCleanupResult(0, 0);
+
+            var deletedCount = 0;
+            long freedBytes = 0;
+            var imageFiles = Directory.EnumerateFiles(
+                LibraryDirectory,
+                "*.png",
+                SearchOption.TopDirectoryOnly)
+                .ToArray();
+
+            foreach (var imagePath in imageFiles)
+            {
+                var fileName = Path.GetFileName(imagePath);
+                if (referencedImages.Contains(fileName))
+                    continue;
+
+                var fileInfo = new FileInfo(imagePath);
+                var fileLength = fileInfo.Length;
+                File.Delete(imagePath);
+
+                deletedCount++;
+                freedBytes = checked(freedBytes + fileLength);
+            }
+
+            return new PdfSnapshotCleanupResult(deletedCount, freedBytes);
+        }
+    }
+
+    private static HashSet<string> GetReferencedImageNames(
+        IEnumerable<PdfSnapshotLibraryItem> items)
+    {
+        var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in items)
+        {
+            var fileName = item.ImageFileName;
+            if (string.IsNullOrWhiteSpace(fileName) ||
+                !string.Equals(
+                    Path.GetFileName(fileName),
+                    fileName,
+                    StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            referenced.Add(fileName);
+        }
+
+        return referenced;
+    }
 
     public static void Delete(string id)
     {

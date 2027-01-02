@@ -441,6 +441,75 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         }
     }
 
+    private void Storage_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var storage = PdfSnapshotLibraryService.GetStorageInfo();
+            var summary =
+                $"Saved captures: {storage.SavedSnapshotCount:N0}\n" +
+                $"PNG image files: {storage.ImageFileCount:N0}\n" +
+                $"Image storage: {FormatStorageSize(storage.ImageBytes)}\n" +
+                $"Unreferenced images: {storage.OrphanedImageCount:N0} " +
+                $"({FormatStorageSize(storage.OrphanedImageBytes)})\n\n" +
+                "Unreferenced images are PNG files that are not linked to any Snapshot Library entry. " +
+                "Valid saved captures will not be removed.";
+
+            var owner = Window.GetWindow(this);
+            if (storage.OrphanedImageCount == 0)
+            {
+                if (owner is null)
+                    MessageBox.Show(summary, "Snapshot Library Storage", MessageBoxButton.OK, MessageBoxImage.Information);
+                else
+                    MessageBox.Show(owner, summary, "Snapshot Library Storage", MessageBoxButton.OK, MessageBoxImage.Information);
+
+                LibraryStatusText.Text =
+                    $"Storage · {storage.SavedSnapshotCount:N0} capture(s) · " +
+                    $"{FormatStorageSize(storage.ImageBytes)} · No orphaned images.";
+                return;
+            }
+
+            var confirmation = summary +
+                $"\n\nRemove the {storage.OrphanedImageCount:N0} unreferenced image(s) and free " +
+                $"{FormatStorageSize(storage.OrphanedImageBytes)} of space?";
+
+            var answer = owner is null
+                ? MessageBox.Show(confirmation, "Clean Snapshot Library Storage", MessageBoxButton.YesNo, MessageBoxImage.Warning)
+                : MessageBox.Show(owner, confirmation, "Clean Snapshot Library Storage", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+
+            if (answer != MessageBoxResult.Yes)
+            {
+                LibraryStatusText.Text = "Storage review complete · No files were removed.";
+                return;
+            }
+
+            var cleanup = PdfSnapshotLibraryService.RemoveOrphanedImages();
+            RefreshSnapshots();
+            LibraryStatusText.Text =
+                $"Storage cleanup · Removed {cleanup.DeletedImageCount:N0} orphaned image(s) · " +
+                $"Freed {FormatStorageSize(cleanup.FreedBytes)}.";
+        }
+        catch (Exception ex)
+        {
+            LibraryStatusText.Text = $"Could not review or clean Snapshot Library storage: {ex.Message}";
+        }
+    }
+
+    private static string FormatStorageSize(long bytes)
+    {
+        string[] units = ["B", "KB", "MB", "GB", "TB"];
+        double size = Math.Max(0, bytes);
+        var unitIndex = 0;
+
+        while (size >= 1024 && unitIndex < units.Length - 1)
+        {
+            size /= 1024;
+            unitIndex++;
+        }
+
+        return $"{size:0.##} {units[unitIndex]}";
+    }
+
     private void Refresh_Click(object sender, RoutedEventArgs e) =>
         RefreshSnapshots();
 
