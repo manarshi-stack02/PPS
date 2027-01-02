@@ -34,7 +34,7 @@ public partial class PdfProfessionalToolsWindow
         var root = CreateContentStack();
         var section = CreateSection(
             "PDF document properties",
-            "Read and update standard PDF Info metadata. The source document is never overwritten. Metadata updates may invalidate existing digital signatures.");
+            "Read and update standard PDF Info metadata. Producer is displayed read-only because PDFsharp manages it. The source document is never overwritten.");
         _metadataSource = CreateTextBox(readOnly: true);
         _metadataOutput = CreateTextBox(readOnly: true);
         AddPathField((Panel)section.Tag, "Source PDF", _metadataSource, BrowseMetadataSource_Click);
@@ -45,13 +45,13 @@ public partial class PdfProfessionalToolsWindow
         _metadataSubject = CreateTextBox();
         _metadataKeywords = CreateTextBox();
         _metadataCreator = CreateTextBox();
-        _metadataProducer = CreateTextBox();
+        _metadataProducer = CreateTextBox(readOnly: true);
         AddField((Panel)section.Tag, "Title", _metadataTitle);
         AddField((Panel)section.Tag, "Author", _metadataAuthor);
         AddField((Panel)section.Tag, "Subject", _metadataSubject);
         AddField((Panel)section.Tag, "Keywords", _metadataKeywords);
         AddField((Panel)section.Tag, "Creator", _metadataCreator);
-        AddField((Panel)section.Tag, "Producer", _metadataProducer);
+        AddField((Panel)section.Tag, "Producer · read-only", _metadataProducer);
 
         _metadataSave = CreateButton("Save Metadata to New PDF", SaveMetadata_Click, primary: true);
         AddToSection(section, _metadataSave);

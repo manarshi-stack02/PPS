@@ -36,6 +36,7 @@ public sealed partial class PdfProfessionalToolsService
         using var session = new PdfDocumentSession(source, renderDpi: dpi);
         using var output = new PdfDocument();
         var embeddedImages = new List<XImage>();
+        var embeddedImageStreams = new List<MemoryStream>();
         ApplyMetadata(output.Info, metadata);
 
         try
@@ -46,7 +47,7 @@ public sealed partial class PdfProfessionalToolsService
                 var rendered = session.RenderPage(pageNumber, applyRotation: false);
                 var jpegBytes = EncodeJpeg(
                     rendered.BgraPixels, rendered.PixelWidth, rendered.PixelHeight, rendered.Stride, jpegQuality);
-                embeddedImages.Add(AddRasterPage(output, jpegBytes, rendered.PixelWidth, rendered.PixelHeight, dpi));
+                embeddedImages.Add(AddRasterPage(output, jpegBytes, rendered.PixelWidth, rendered.PixelHeight, dpi, embeddedImageStreams));
                 progress?.Report(new PdfProfessionalToolProgress(
                     pageNumber, session.PageCount, pageNumber,
                     "Compressing page " + pageNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)));
@@ -60,6 +61,8 @@ public sealed partial class PdfProfessionalToolsService
         {
             foreach (var image in embeddedImages)
                 image.Dispose();
+            foreach (var imageStream in embeddedImageStreams)
+                imageStream.Dispose();
         }
     }
 
@@ -134,6 +137,7 @@ public sealed partial class PdfProfessionalToolsService
         using var renderSession = new PdfDocumentSession(source, renderDpi: dpi);
         using var output = new PdfDocument();
         var embeddedImages = new List<XImage>();
+        var embeddedImageStreams = new List<MemoryStream>();
         ApplyMetadata(output.Info, safeMetadata);
 
         try
@@ -173,7 +177,7 @@ public sealed partial class PdfProfessionalToolsService
                 }
 
                 var pngBytes = EncodePng(pixels, rendered.PixelWidth, rendered.PixelHeight, rendered.Stride);
-                embeddedImages.Add(AddRasterPage(output, pngBytes, rendered.PixelWidth, rendered.PixelHeight, dpi));
+                embeddedImages.Add(AddRasterPage(output, pngBytes, rendered.PixelWidth, rendered.PixelHeight, dpi, embeddedImageStreams));
                 progress?.Report(new PdfProfessionalToolProgress(
                     pageNumber, renderSession.PageCount, pageNumber,
                     "Sanitizing page " + pageNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)));
@@ -187,6 +191,8 @@ public sealed partial class PdfProfessionalToolsService
         {
             foreach (var image in embeddedImages)
                 image.Dispose();
+            foreach (var imageStream in embeddedImageStreams)
+                imageStream.Dispose();
         }
     }
 
@@ -212,21 +218,31 @@ public sealed partial class PdfProfessionalToolsService
         return output.ToArray();
     }
 
-    private static XImage AddRasterPage(PdfDocument output, byte[] imageBytes, int pixelWidth, int pixelHeight, int dpi)
+    private static XImage AddRasterPage(
+        PdfDocument output,
+        byte[] imageBytes,
+        int pixelWidth,
+        int pixelHeight,
+        int dpi,
+        ICollection<MemoryStream> imageStreams)
     {
         var page = output.AddPage();
         page.Width = XUnit.FromPoint(pixelWidth * 72.0 / dpi);
         page.Height = XUnit.FromPoint(pixelHeight * 72.0 / dpi);
-        var image = XImage.FromStream(() => new MemoryStream(imageBytes, writable: false));
+
+        var imageStream = new MemoryStream(imageBytes, writable: false);
+        var image = XImage.FromStream(imageStream);
         try
         {
             using var graphics = XGraphics.FromPdfPage(page);
             graphics.DrawImage(image, 0, 0, page.Width.Point, page.Height.Point);
+            imageStreams.Add(imageStream);
             return image;
         }
         catch
         {
             image.Dispose();
+            imageStream.Dispose();
             throw;
         }
     }

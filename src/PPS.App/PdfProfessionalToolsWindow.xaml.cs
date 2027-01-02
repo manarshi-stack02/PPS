@@ -133,7 +133,7 @@ public partial class PdfProfessionalToolsWindow : Window
         return button;
     }
 
-    private void AddField(Panel parent, string label, Control control)
+    private void AddField(Panel parent, string label, UIElement control)
     {
         var group = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
         group.Children.Add(CreateLabel(label));

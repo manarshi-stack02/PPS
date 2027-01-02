@@ -59,7 +59,7 @@ public sealed partial class PdfProfessionalToolsService
         info.Subject = metadata.Subject ?? string.Empty;
         info.Keywords = metadata.Keywords ?? string.Empty;
         info.Creator = metadata.Creator ?? string.Empty;
-        info.Producer = metadata.Producer ?? "PPS - Personal PDF Studio";
+        // PDFsharp exposes Producer as read-only; preserve the source value.
     }
 
     private static void ValidateMetadata(PdfDocumentMetadata metadata)
