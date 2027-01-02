@@ -45,9 +45,9 @@ public sealed partial class PdfProfessionalToolsService
     }
 
     /// <summary>
-    /// Adds sequential Bates numbers and optional case/footer labels to a new copy.
-    /// This preserves searchable page text but modifies page content and therefore
-    /// invalidates prior digital signatures in the output copy.
+    /// Adds sequential Bates and page numbers, plus optional case and exhibit footer
+    /// labels, to a new copy. This preserves searchable page text but invalidates
+    /// prior digital signatures in the output.
     /// </summary>
     public int AddBatesNumbering(
         string sourcePath,
@@ -94,7 +94,7 @@ public sealed partial class PdfProfessionalToolsService
             var pageWidth = page.Width.Point;
             var pageHeight = page.Height.Point;
             var margin = Math.Clamp(pageWidth * 0.045, 24, 48);
-            var footerY = pageHeight - Math.Clamp(pageHeight * 0.055, 28, 42);
+            var footerY = pageHeight - Math.Clamp(pageHeight * 0.055, 32, 46);
             var bates = prefix + number.ToString(
                 "D" + digits.ToString(CultureInfo.InvariantCulture),
                 CultureInfo.InvariantCulture);
@@ -106,21 +106,29 @@ public sealed partial class PdfProfessionalToolsService
             {
                 graphics.DrawString(
                     matterLabel, regularFont, brush,
-                    new XRect(margin, footerY, pageWidth * 0.56, 14),
-                    XStringFormats.CenterLeft);
-            }
-
-            if (!string.IsNullOrWhiteSpace(footerText))
-            {
-                graphics.DrawString(
-                    footerText, regularFont, brush,
-                    new XRect(margin, footerY + 12, pageWidth * 0.72, 12),
+                    new XRect(margin, footerY, pageWidth * 0.58, 14),
                     XStringFormats.CenterLeft);
             }
 
             graphics.DrawString(
                 bates, font, brush,
                 new XRect(margin, footerY, pageWidth - margin * 2, 14),
+                XStringFormats.CenterRight);
+
+            var secondLineY = footerY + 13;
+            if (!string.IsNullOrWhiteSpace(footerText))
+            {
+                graphics.DrawString(
+                    footerText, regularFont, brush,
+                    new XRect(margin, secondLineY, pageWidth * 0.64, 12),
+                    XStringFormats.CenterLeft);
+            }
+
+            var pageLabel = "Page " + (index + 1).ToString(CultureInfo.InvariantCulture) +
+                            " of " + count.ToString(CultureInfo.InvariantCulture);
+            graphics.DrawString(
+                pageLabel, regularFont, brush,
+                new XRect(margin, secondLineY, pageWidth - margin * 2, 12),
                 XStringFormats.CenterRight);
 
             number = checked(number + 1);

@@ -79,6 +79,8 @@ public partial class PdfProfessionalToolsWindow
         _batchQuality.SelectedIndex = 1;
         AddComboField(_batchCompressionOptions, "Compression resolution", _batchDpi);
         AddComboField(_batchCompressionOptions, "JPEG quality", _batchQuality);
+        _batchCompressionOptions.Children.Add(CreateNotice(
+            "Batch compression rasterizes each page and flattens text, vectors, forms, annotations and signatures. Keep the originals."));
         AddToSection(section, _batchCompressionOptions);
 
         _batchBatesOptions = new StackPanel();
@@ -128,7 +130,7 @@ public partial class PdfProfessionalToolsWindow
         AddField((Panel)section.Tag, "Bates prefix", _legalPrefix);
         AddField((Panel)section.Tag, "Starting number", _legalStart);
         AddField((Panel)section.Tag, "Number of digits", _legalDigits);
-        AddField((Panel)section.Tag, "Additional footer text (optional)", _legalFooter);
+        AddField((Panel)section.Tag, "Exhibit / document label (optional)", _legalFooter);
         AddToSection(section, CreateNotice(
             "Example: prefix CASE- with six digits produces CASE-000001, CASE-000002, and so on. Stamping creates a new PDF. Any prior digital signature will be invalidated in the stamped copy; preserve the signed original."));
         _legalRun = CreateButton("Apply Bates Numbering", ApplyLegalBates_Click, primary: true);

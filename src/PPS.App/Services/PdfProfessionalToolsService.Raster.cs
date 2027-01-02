@@ -209,7 +209,7 @@ public sealed partial class PdfProfessionalToolsService
 
     private static void ValidateRasterSettings(int dpi, int quality)
     {
-        if (dpi is < 72 or > 300)
+        if (dpi is < 96 or > 300)
             throw new ArgumentOutOfRangeException(nameof(dpi), "Compression DPI must be between 72 and 300.");
         if (quality is < 40 or > 100)
             throw new ArgumentOutOfRangeException(nameof(quality), "JPEG quality must be between 40 and 100.");
