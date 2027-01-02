@@ -364,31 +364,31 @@ public partial class PdfSnapshotLibraryPanel : UserControl
 
     private void ExportBackup_Click(object sender, RoutedEventArgs e)
     {
-        var availableItems = PdfSnapshotLibraryService.GetAll();
-        if (availableItems.Count == 0)
-        {
-            LibraryStatusText.Text = "There are no saved snapshots to back up.";
-            return;
-        }
-
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            Title = "Back up PPS Snapshot Library",
-            Filter = "PPS Snapshot Backup (*.ppsnapshots)|*.ppsnapshots|ZIP archive (*.zip)|*.zip",
-            DefaultExt = ".ppsnapshots",
-            AddExtension = true,
-            OverwritePrompt = true,
-            FileName = $"PPS-Snapshot-Library-Backup-{DateTime.Now:yyyyMMdd-HHmm}",
-            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
-        };
-
-        var owner = Window.GetWindow(this);
-        var result = owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
-        if (result != true)
-            return;
-
         try
         {
+            var availableItems = PdfSnapshotLibraryService.GetAll();
+            if (availableItems.Count == 0)
+            {
+                LibraryStatusText.Text = "There are no saved snapshots to back up.";
+                return;
+            }
+
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Back up PPS Snapshot Library",
+                Filter = "PPS Snapshot Backup (*.ppsnapshots)|*.ppsnapshots|ZIP archive (*.zip)|*.zip",
+                DefaultExt = ".ppsnapshots",
+                AddExtension = true,
+                OverwritePrompt = true,
+                FileName = $"PPS-Snapshot-Library-Backup-{DateTime.Now:yyyyMMdd-HHmm}",
+                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+            };
+
+            var owner = Window.GetWindow(this);
+            var result = owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
+            if (result != true)
+                return;
+
             var count = PdfSnapshotLibraryService.ExportArchive(dialog.FileName);
             LibraryStatusText.Text =
                 $"Backed up {count:N0} snapshot(s) · Original PDF files are not included.";

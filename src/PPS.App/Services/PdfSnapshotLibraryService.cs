@@ -258,6 +258,18 @@ public static class PdfSnapshotLibraryService
             if (items.Count > MaximumArchiveItems)
                 throw new InvalidOperationException($"The Snapshot Library exceeds the {MaximumArchiveItems:N0}-item backup limit.");
 
+            long expandedBytes = 0;
+            foreach (var item in items)
+            {
+                var imageLength = new FileInfo(GetImagePath(item)).Length;
+                if (imageLength <= 0 || imageLength > MaximumImageBytes)
+                    throw new InvalidDataException("A snapshot image is empty or exceeds the 100 MB per-image backup limit.");
+
+                expandedBytes = checked(expandedBytes + imageLength);
+                if (expandedBytes > MaximumExpandedArchiveBytes)
+                    throw new InvalidDataException("The Snapshot Library exceeds the 2 GB expanded backup limit.");
+            }
+
             Directory.CreateDirectory(archiveDirectory);
             var temporaryPath = fullArchivePath + ".tmp";
 
