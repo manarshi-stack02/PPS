@@ -21,6 +21,14 @@ public sealed class PdfSnapshotLibraryItem
     public string ImageFileName { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
     public string Notes { get; set; } = string.Empty;
+    public string Tags { get; set; } = string.Empty;
+    public bool IsFavorite { get; set; }
+
+    [JsonIgnore]
+    public string FavoriteLabel => IsFavorite ? "★ FAVORITE" : string.Empty;
+
+    [JsonIgnore]
+    public string TagsLabel => string.IsNullOrWhiteSpace(Tags) ? string.Empty : $"Tags · {Tags}";
 
     [JsonIgnore]
     public string DisplayTitle => !string.IsNullOrWhiteSpace(Title)
@@ -57,7 +65,8 @@ public static class PdfSnapshotLibraryService
         {
             return ReadItems()
                 .Where(item => IsValidItem(item) && File.Exists(GetImagePath(item)))
-                .OrderByDescending(item => item.CreatedUtc)
+                .OrderByDescending(item => item.IsFavorite)
+                .ThenByDescending(item => item.CreatedUtc)
                 .ToArray();
         }
     }
@@ -135,7 +144,10 @@ public static class PdfSnapshotLibraryService
         return GetImagePath(item);
     }
 
-    public static void UpdateDetails(string id, string title, string notes)
+    public static void UpdateDetails(string id, string title, string notes) =>
+        UpdateDetails(id, title, notes, string.Empty);
+
+    public static void UpdateDetails(string id, string title, string notes, string tags)
     {
         if (string.IsNullOrWhiteSpace(id))
             throw new ArgumentException("A snapshot ID is required.", nameof(id));
@@ -150,6 +162,8 @@ public static class PdfSnapshotLibraryService
         if (normalizedNotes.Length > 4000)
             throw new ArgumentOutOfRangeException(nameof(notes), "Snapshot notes cannot exceed 4,000 characters.");
 
+        var normalizedTags = NormalizeTags(tags);
+
         lock (Sync)
         {
             var items = ReadItems();
@@ -160,6 +174,45 @@ public static class PdfSnapshotLibraryService
 
             item.Title = normalizedTitle;
             item.Notes = normalizedNotes;
+            item.Tags = normalizedTags;
+            WriteItems(items);
+        }
+    }
+
+    public static string NormalizeTags(string? tags)
+    {
+        var values = (tags ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(tag => !string.IsNullOrWhiteSpace(tag))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (values.Length > 20)
+            throw new ArgumentOutOfRangeException(nameof(tags), "A snapshot can have at most 20 tags.");
+        if (values.Any(tag => tag.Length > 32))
+            throw new ArgumentOutOfRangeException(nameof(tags), "Each tag must be 32 characters or fewer.");
+
+        var normalized = string.Join(", ", values);
+        if (normalized.Length > 500)
+            throw new ArgumentOutOfRangeException(nameof(tags), "Snapshot tags cannot exceed 500 characters.");
+
+        return normalized;
+    }
+
+    public static void SetFavorite(string id, bool isFavorite)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+            throw new ArgumentException("A snapshot ID is required.", nameof(id));
+
+        lock (Sync)
+        {
+            var items = ReadItems();
+            var item = items.FirstOrDefault(entry =>
+                string.Equals(entry.Id, id, StringComparison.Ordinal));
+            if (item is null)
+                throw new InvalidOperationException("The selected snapshot no longer exists in the library.");
+
+            item.IsFavorite = isFavorite;
             WriteItems(items);
         }
     }
