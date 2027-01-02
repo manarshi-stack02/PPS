@@ -118,6 +118,50 @@
                 <StackPanel Grid.Column="1"
                              Orientation="Horizontal"
                              VerticalAlignment="Center">
+                    <Button MinWidth="92"
+                            Height="36"
+                            Padding="11,6"
+                            Margin="0,0,8,0"
+                            Style="{StaticResource SnapshotLibrarySecondaryButtonStyle}"
+                            Click="ExportBackup_Click"
+                            ToolTip="Export all snapshots and their metadata into a portable backup">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{StaticResource IconSaveAs}"
+                                  Width="15"
+                                  Height="15"
+                                  Margin="0,0,7,0"
+                                  Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.6"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Fill="Transparent"/>
+                            <TextBlock Text="Backup" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button MinWidth="92"
+                            Height="36"
+                            Padding="11,6"
+                            Margin="0,0,8,0"
+                            Style="{StaticResource SnapshotLibrarySecondaryButtonStyle}"
+                            Click="RestoreBackup_Click"
+                            ToolTip="Restore snapshots from a PPS backup and merge them into this library">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{StaticResource IconFolderOpen}"
+                                  Width="15"
+                                  Height="15"
+                                  Margin="0,0,7,0"
+                                  Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.6"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Fill="Transparent"/>
+                            <TextBlock Text="Restore" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button Width="38"
                             Height="38"
                             MinWidth="38"

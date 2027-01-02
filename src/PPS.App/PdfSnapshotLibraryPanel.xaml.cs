@@ -362,6 +362,83 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         }
     }
 
+    private void ExportBackup_Click(object sender, RoutedEventArgs e)
+    {
+        var availableItems = PdfSnapshotLibraryService.GetAll();
+        if (availableItems.Count == 0)
+        {
+            LibraryStatusText.Text = "There are no saved snapshots to back up.";
+            return;
+        }
+
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Back up PPS Snapshot Library",
+            Filter = "PPS Snapshot Backup (*.ppsnapshots)|*.ppsnapshots|ZIP archive (*.zip)|*.zip",
+            DefaultExt = ".ppsnapshots",
+            AddExtension = true,
+            OverwritePrompt = true,
+            FileName = $"PPS-Snapshot-Library-Backup-{DateTime.Now:yyyyMMdd-HHmm}",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+        };
+
+        var owner = Window.GetWindow(this);
+        var result = owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
+        if (result != true)
+            return;
+
+        try
+        {
+            var count = PdfSnapshotLibraryService.ExportArchive(dialog.FileName);
+            LibraryStatusText.Text =
+                $"Backed up {count:N0} snapshot(s) · Original PDF files are not included.";
+        }
+        catch (Exception ex)
+        {
+            LibraryStatusText.Text = $"Could not back up Snapshot Library: {ex.Message}";
+        }
+    }
+
+    private void RestoreBackup_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Restore PPS Snapshot Library",
+            Filter = "PPS Snapshot Backup (*.ppsnapshots;*.zip)|*.ppsnapshots;*.zip|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false,
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+        };
+
+        var owner = Window.GetWindow(this);
+        var result = owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
+        if (result != true)
+            return;
+
+        var confirmation =
+            "Restore the snapshots in this backup into your current Snapshot Library?\n\n" +
+            "The backup will be merged with your existing captures. Existing snapshots will not be overwritten. " +
+            "The original PDF files are not included in the backup.";
+
+        var answer = owner is null
+            ? MessageBox.Show(confirmation, "Restore Snapshot Library", MessageBoxButton.YesNo, MessageBoxImage.Question)
+            : MessageBox.Show(owner, confirmation, "Restore Snapshot Library", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            var count = PdfSnapshotLibraryService.ImportArchive(dialog.FileName);
+            RefreshSnapshots();
+            LibraryStatusText.Text =
+                $"Restored {count:N0} snapshot(s) · Existing captures were preserved.";
+        }
+        catch (Exception ex)
+        {
+            LibraryStatusText.Text = $"Could not restore Snapshot Library backup: {ex.Message}";
+        }
+    }
+
     private void Refresh_Click(object sender, RoutedEventArgs e) =>
         RefreshSnapshots();
 
