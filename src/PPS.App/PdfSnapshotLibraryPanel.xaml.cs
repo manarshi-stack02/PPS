@@ -17,6 +17,7 @@ public partial class PdfSnapshotLibraryPanel : UserControl
     private BitmapSource? _selectedBitmap;
 
     public event EventHandler? CloseRequested;
+    public event Action<string, int>? OpenSourceRequested;
 
     public PdfSnapshotLibraryPanel()
     {
@@ -176,6 +177,24 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         }
     }
 
+    private void OpenSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedItem is not { } item)
+            return;
+
+        if (string.IsNullOrWhiteSpace(item.DocumentPath) || !File.Exists(item.DocumentPath))
+        {
+            LibraryStatusText.Text =
+                $"The original PDF is no longer available at its saved location: {item.DocumentPath}";
+            OpenSourceButton.IsEnabled = false;
+            return;
+        }
+
+        LibraryStatusText.Text =
+            $"Opening {item.DocumentName} at page {item.PageNumber}...";
+        OpenSourceRequested?.Invoke(item.DocumentPath, item.PageNumber);
+    }
+
     private void Copy_Click(object sender, RoutedEventArgs e)
     {
         if (_selectedBitmap is null)
@@ -288,6 +307,10 @@ public partial class PdfSnapshotLibraryPanel : UserControl
     private void SetSelectionControlsEnabled(bool enabled)
     {
         SnapshotDetailsPanel.IsEnabled = enabled;
+        OpenSourceButton.IsEnabled = enabled &&
+            SelectedItem is { } item &&
+            !string.IsNullOrWhiteSpace(item.DocumentPath) &&
+            File.Exists(item.DocumentPath);
         CopyButton.IsEnabled = enabled;
         SavePngButton.IsEnabled = enabled;
         SaveJpegButton.IsEnabled = enabled;

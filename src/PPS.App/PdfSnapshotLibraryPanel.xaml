@@ -467,6 +467,29 @@
                 <StackPanel Grid.Column="1"
                             Orientation="Horizontal"
                             VerticalAlignment="Center">
+                    <Button x:Name="OpenSourceButton"
+                            MinWidth="118"
+                            Height="38"
+                            Margin="0,0,8,0"
+                            Style="{StaticResource SnapshotLibrarySecondaryButtonStyle}"
+                            Click="OpenSource_Click"
+                            ToolTip="Open the original PDF at the page where this capture was taken"
+                            IsEnabled="False">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{StaticResource IconOpen}"
+                                  Width="15"
+                                  Height="15"
+                                  Margin="0,0,7,0"
+                                  Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                  StrokeThickness="1.6"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Fill="Transparent"/>
+                            <TextBlock Text="Open Source" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="CopyButton"
                             Content="Copy"
                             MinWidth="76"

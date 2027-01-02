@@ -68,6 +68,23 @@ public partial class PdfDocumentView
         await NavigateToPageAsync(_currentPage + 1);
 
 
+    public Task GoToPageAsync(int pageNumber)
+    {
+        var session = _session;
+        if (session is null)
+            return Task.CompletedTask;
+
+        if (pageNumber < 1 || pageNumber > session.PageCount)
+        {
+            ReaderStatusText.Text =
+                $"The saved snapshot refers to page {pageNumber}, but this PDF contains {session.PageCount} page(s).";
+            return Task.CompletedTask;
+        }
+
+        return NavigateToPageAsync(pageNumber);
+    }
+
+
     private async Task NavigateToPageAsync(int pageNumber, bool smooth = true)
     {
         var session = _session;

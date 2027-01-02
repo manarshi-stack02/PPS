@@ -38,7 +38,7 @@ public partial class MainWindow
     }
 
 
-    private void OpenPdfInTab(string filePath)
+    private void OpenPdfInTab(string filePath, int targetPageNumber = 1)
     {
         if (string.IsNullOrWhiteSpace(filePath))
             return;
@@ -58,6 +58,8 @@ public partial class MainWindow
         if (existingTab != null)
         {
             DocumentTabs.SelectedItem = existingTab;
+            if (existingTab.Content is PdfDocumentView existingView)
+                NavigateToSnapshotPageWhenReady(existingView, targetPageNumber);
             return;
         }
 
@@ -70,10 +72,15 @@ public partial class MainWindow
 
         UpdateDocumentTabHeader(tab, Path.GetFileName(fullPath), false);
 
+        view.SnapshotSourceRequested += (sourcePath, sourcePageNumber) =>
+            OpenPdfInTab(sourcePath, sourcePageNumber);
+
         view.DocumentReady += (_, _) =>
         {
             UpdateRecentDocumentMetadata(view.FilePath, view.PageCount);
             if (DocumentTabs.SelectedItem == tab) UpdateSidebarContext(view);
+            if (targetPageNumber > 1)
+                _ = view.GoToPageAsync(targetPageNumber);
         };
         view.DocumentSaved += (_, _) => UpdateRecentDocumentMetadata(view.FilePath, view.PageCount);
         view.DirtyChanged += (_, _) =>
@@ -96,6 +103,27 @@ public partial class MainWindow
         AddRecentDocument(fullPath);
 
         DocumentStatusText.Text = $"Opening {Path.GetFileName(fullPath)} · Offline";
+    }
+
+
+    private void NavigateToSnapshotPageWhenReady(PdfDocumentView view, int pageNumber)
+    {
+        if (pageNumber < 1)
+            return;
+
+        if (view.PageCount > 0)
+        {
+            _ = view.GoToPageAsync(pageNumber);
+            return;
+        }
+
+        EventHandler? navigateWhenReady = null;
+        navigateWhenReady = (_, _) =>
+        {
+            view.DocumentReady -= navigateWhenReady;
+            _ = view.GoToPageAsync(pageNumber);
+        };
+        view.DocumentReady += navigateWhenReady;
     }
 
 

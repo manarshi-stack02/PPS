@@ -305,6 +305,12 @@ public partial class PdfDocumentView
     private void SnapshotLibraryPanel_CloseRequested(object? sender, EventArgs e) =>
         SetSnapshotLibraryPanelVisible(false);
 
+    private void SnapshotLibraryPanel_OpenSourceRequested(string documentPath, int pageNumber)
+    {
+        SetSnapshotLibraryPanelVisible(false);
+        SnapshotSourceRequested?.Invoke(documentPath, pageNumber);
+    }
+
     private void ShowSnapshotPreview(BitmapSource snapshot, int pageNumber, string selectionKind)
     {
         var preview = new PdfSnapshotPreviewWindow(snapshot, pageNumber, selectionKind, FilePath);

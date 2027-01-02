@@ -244,10 +244,12 @@ public partial class PdfDocumentView : UserControl, IDisposable
     public event EventHandler? FilePathChanged;
     public event EventHandler? DocumentReady;
     public event EventHandler? DocumentSaved;
+    public event Action<string, int>? SnapshotSourceRequested;
 
     public PdfDocumentView(string filePath)
     {
         InitializeComponent();
+        SnapshotLibraryPanel.OpenSourceRequested += SnapshotLibraryPanel_OpenSourceRequested;
         InitializeSelectedMarkupColorPopup();
         InitializeSelectionActionPopup();
 
