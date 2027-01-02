@@ -609,12 +609,13 @@ public static class PdfSnapshotLibraryService
                     // Keep the existing library record and its local title, notes,
                     // tags and favorite state. Restore only the missing PNG.
                     var existingImagePath = GetImagePath(existingItem);
-                    if (!File.Exists(existingImagePath))
+                    if (!IsUsableLibraryImage(existingImagePath))
                         itemsToRepair.Add((existingItem, staged.StagedImagePath));
                 }
 
                 skippedCount = stagedItems.Count - itemsToImport.Count - itemsToRepair.Count;
                 var committedImagePaths = new List<string>();
+                var replacedImages = new List<(string OriginalPath, string BackupPath)>();
 
                 try
                 {
@@ -625,6 +626,15 @@ public static class PdfSnapshotLibraryService
                         foreach (var repair in itemsToRepair)
                         {
                             var existingImagePath = GetImagePath(repair.ExistingItem);
+                            var previousImagePath = Path.Combine(
+                                stagingDirectory,
+                                "previous-" + Guid.NewGuid().ToString("N") + ".png");
+
+                            // Move the old file into the restore staging folder first.
+                            // This preserves it for rollback until the replacement is committed.
+                            File.Move(existingImagePath, previousImagePath);
+                            replacedImages.Add((existingImagePath, previousImagePath));
+
                             File.Move(repair.StagedImagePath, existingImagePath);
                             committedImagePaths.Add(existingImagePath);
                         }
@@ -652,6 +662,15 @@ public static class PdfSnapshotLibraryService
                             File.Delete(imagePath);
                     }
 
+                    foreach (var replacement in replacedImages.AsEnumerable().Reverse())
+                    {
+                        if (File.Exists(replacement.OriginalPath))
+                            File.Delete(replacement.OriginalPath);
+
+                        if (File.Exists(replacement.BackupPath))
+                            File.Move(replacement.BackupPath, replacement.OriginalPath);
+                    }
+
                     throw;
                 }
             }
@@ -667,6 +686,49 @@ public static class PdfSnapshotLibraryService
 
     private static string GetOriginId(PdfSnapshotLibraryItem item) =>
         !string.IsNullOrWhiteSpace(item.OriginId) ? item.OriginId : item.Id;
+
+    private static bool IsUsableLibraryImage(string imagePath)
+    {
+        if (!File.Exists(imagePath))
+            return false;
+
+        var fileLength = new FileInfo(imagePath).Length;
+        if (fileLength <= 0 || fileLength > MaximumImageBytes)
+            return false;
+
+        try
+        {
+            using var imageStream = new FileStream(
+                imagePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read);
+
+            var decoder = new PngBitmapDecoder(
+                imageStream,
+                BitmapCreateOptions.PreservePixelFormat,
+                BitmapCacheOption.OnLoad);
+
+            if (decoder.Frames.Count != 1)
+                return false;
+
+            var frame = decoder.Frames[0];
+            return frame.PixelWidth > 0 &&
+                   frame.PixelHeight > 0 &&
+                   (long)frame.PixelWidth * frame.PixelHeight <= MaximumImagePixels;
+        }
+        catch (Exception ex) when (
+            ex is FileFormatException or
+                InvalidDataException or
+                EndOfStreamException or
+                NotSupportedException or
+                ArgumentException)
+        {
+            // A damaged or unsupported PNG can be safely replaced from a
+            // checksum-verified backup. Access and sharing failures still surface.
+            return false;
+        }
+    }
 
     private static string CopyWithLimitAndHash(
         Stream source,

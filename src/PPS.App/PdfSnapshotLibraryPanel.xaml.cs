@@ -417,8 +417,8 @@ public partial class PdfSnapshotLibraryPanel : UserControl
 
         var confirmation =
             "Restore the snapshots in this backup into your current Snapshot Library?\n\n" +
-            "Captures already present with intact images will be skipped. If a saved capture is missing its PNG, " +
-            "the backup can restore that image while preserving its existing title, notes, tags and favorite state. " +
+            "Captures already present with intact images will be skipped. Missing or damaged PNG files can be repaired " +
+            "from this backup while preserving their existing titles, notes, tags and favorite state. " +
             "The original PDF files are not included in the backup.";
 
         var answer = owner is null
@@ -433,7 +433,7 @@ public partial class PdfSnapshotLibraryPanel : UserControl
             RefreshSnapshots();
             LibraryStatusText.Text =
                 $"Restore complete · Added {importResult.ImportedCount:N0} · " +
-                $"Repaired {importResult.RepairedCount:N0} missing image(s) · " +
+                $"Repaired {importResult.RepairedCount:N0} missing/damaged image(s) · " +
                 $"Skipped {importResult.SkippedCount:N0} already intact.";
         }
         catch (Exception ex)
