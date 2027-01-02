@@ -158,6 +158,15 @@ public partial class PdfDocumentView
                 "Recognize text in selected area (Offline OCR)",
                 RunSelectedBoxOcr);
         }
+        else if (hasText)
+        {
+            AddSelectionActionPopupItem(
+                "Copy selected text as cropped image",
+                CopySelectedTextAsImage);
+            AddSelectionActionPopupItem(
+                "Save selected text as PNG…",
+                SaveSelectedTextAsPng);
+        }
 
         AddSelectionActionPopupItem(
             "Find selected text in PDF",
@@ -221,6 +230,105 @@ public partial class PdfDocumentView
     }
 
 
+    private void CopySelectedTextAsImage() =>
+        _ = CopySelectedTextAsImageAsync();
+
+    private async Task CopySelectedTextAsImageAsync()
+    {
+        if (_selectedPdfCharacters.Count == 0 || _selectedPdfTextPageNumber < 1 ||
+            _selectedPdfTextCanvas == null)
+            return;
+
+        var pageNumber = _selectedPdfTextPageNumber;
+        var region = AddSnapshotPadding(GetSelectedPdfTextBounds(), _selectedPdfTextCanvas);
+        CloseSelectionActionPopup();
+
+        try
+        {
+            var snapshot = await CreateSelectedRegionSnapshotAsync(pageNumber, region);
+            Clipboard.SetImage(snapshot);
+            ReaderStatusText.Text =
+                $"Copied selected PDF text as a cropped image · {snapshot.PixelWidth:N0} × {snapshot.PixelHeight:N0} px · 300 DPI";
+        }
+        catch (Exception ex)
+        {
+            ReaderStatusText.Text = $"Could not copy selected PDF text as an image: {ex.Message}";
+        }
+    }
+
+    private void SaveSelectedTextAsPng() =>
+        _ = SaveSelectedTextAsPngAsync();
+
+    private async Task SaveSelectedTextAsPngAsync()
+    {
+        if (_selectedPdfCharacters.Count == 0 || _selectedPdfTextPageNumber < 1 ||
+            _selectedPdfTextCanvas == null)
+            return;
+
+        var pageNumber = _selectedPdfTextPageNumber;
+        var region = AddSnapshotPadding(GetSelectedPdfTextBounds(), _selectedPdfTextCanvas);
+        var dialog = CreateSelectionSnapshotSaveDialog(pageNumber, "Text");
+        if (!ShowSelectionSnapshotSaveDialog(dialog))
+            return;
+
+        CloseSelectionActionPopup();
+
+        try
+        {
+            await SaveSelectionSnapshotAsync(pageNumber, region, dialog.FileName);
+        }
+        catch (Exception ex)
+        {
+            ReaderStatusText.Text = $"Could not save selected PDF text as an image: {ex.Message}";
+        }
+    }
+
+    private static Rect AddSnapshotPadding(Rect bounds, Canvas canvas)
+    {
+        if (bounds.IsEmpty)
+            return bounds;
+
+        const double padding = 3.0;
+        var left = Math.Max(0, bounds.Left - padding);
+        var top = Math.Max(0, bounds.Top - padding);
+        var right = Math.Min(canvas.ActualWidth, bounds.Right + padding);
+        var bottom = Math.Min(canvas.ActualHeight, bounds.Bottom + padding);
+        return new Rect(left, top, Math.Max(1, right - left), Math.Max(1, bottom - top));
+    }
+
+    private Microsoft.Win32.SaveFileDialog CreateSelectionSnapshotSaveDialog(
+        int pageNumber,
+        string selectionKind) =>
+        new()
+        {
+            Title = $"Save selected PDF {selectionKind.ToLowerInvariant()} as an image",
+            Filter = "PNG image (*.png)|*.png",
+            DefaultExt = ".png",
+            AddExtension = true,
+            OverwritePrompt = true,
+            FileName = $"PPS-Page-{pageNumber}-{selectionKind}-Snapshot.png",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)
+        };
+
+    private bool ShowSelectionSnapshotSaveDialog(Microsoft.Win32.SaveFileDialog dialog)
+    {
+        var owner = Window.GetWindow(this);
+        return (owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner)) == true;
+    }
+
+    private async Task SaveSelectionSnapshotAsync(int pageNumber, Rect region, string filePath)
+    {
+        var snapshot = await CreateSelectedRegionSnapshotAsync(pageNumber, region);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(snapshot));
+
+        using var stream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
+        encoder.Save(stream);
+
+        ReaderStatusText.Text =
+            $"Saved selected PDF region · {Path.GetFileName(filePath)} · {snapshot.PixelWidth:N0} × {snapshot.PixelHeight:N0} px";
+    }
+
     private void CopySelectedBoxAsImage() =>
         _ = CopySelectedBoxAsImageAsync();
 
@@ -235,7 +343,7 @@ public partial class PdfDocumentView
 
         try
         {
-            var snapshot = await CreateSelectedBoxSnapshotAsync(pageNumber, region);
+            var snapshot = await CreateSelectedRegionSnapshotAsync(pageNumber, region);
             Clipboard.SetImage(snapshot);
             ReaderStatusText.Text =
                 $"Copied selected PDF area as an image · {snapshot.PixelWidth:N0} × {snapshot.PixelHeight:N0} px · 300 DPI";
@@ -256,39 +364,15 @@ public partial class PdfDocumentView
 
         var pageNumber = _selectedPdfTextPageNumber;
         var region = _selectedBoxRegion.Value;
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            Title = "Save selected PDF area as an image",
-            Filter = "PNG image (*.png)|*.png",
-            DefaultExt = ".png",
-            AddExtension = true,
-            OverwritePrompt = true,
-            FileName = $"PPS-Page-{pageNumber}-Snapshot.png",
-            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)
-        };
-
-        var owner = Window.GetWindow(this);
-        var accepted = owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
-        if (accepted != true)
+        var dialog = CreateSelectionSnapshotSaveDialog(pageNumber, "Area");
+        if (!ShowSelectionSnapshotSaveDialog(dialog))
             return;
 
         CloseSelectionActionPopup();
 
         try
         {
-            var snapshot = await CreateSelectedBoxSnapshotAsync(pageNumber, region);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(snapshot));
-
-            using var stream = new FileStream(
-                dialog.FileName,
-                FileMode.Create,
-                FileAccess.Write,
-                FileShare.None);
-            encoder.Save(stream);
-
-            ReaderStatusText.Text =
-                $"Saved selected PDF area · {Path.GetFileName(dialog.FileName)} · {snapshot.PixelWidth:N0} × {snapshot.PixelHeight:N0} px";
+            await SaveSelectionSnapshotAsync(pageNumber, region, dialog.FileName);
         }
         catch (Exception ex)
         {
@@ -300,7 +384,7 @@ public partial class PdfDocumentView
     /// Renders a selected page rectangle at 300 DPI and returns an image containing
     /// only that rectangle. The source PDF is never modified.
     /// </summary>
-    private async Task<BitmapSource> CreateSelectedBoxSnapshotAsync(int pageNumber, Rect selectedRegion)
+    private async Task<BitmapSource> CreateSelectedRegionSnapshotAsync(int pageNumber, Rect selectedRegion)
     {
         var session = _session ?? throw new InvalidOperationException("No PDF document is open.");
         if (pageNumber < 1 || pageNumber > session.PageCount)
