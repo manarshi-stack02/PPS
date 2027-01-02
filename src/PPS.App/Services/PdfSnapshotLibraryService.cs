@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -54,10 +55,24 @@ public static class PdfSnapshotLibraryService
         "PPS",
         "Snapshots");
     private static readonly string IndexPath = Path.Combine(LibraryDirectory, "library.json");
+    private const string ArchiveManifestName = "manifest.json";
+    private const long MaximumArchiveBytes = 2L * 1024 * 1024 * 1024;
+    private const long MaximumExpandedArchiveBytes = 2L * 1024 * 1024 * 1024;
+    private const long MaximumImageBytes = 100L * 1024 * 1024;
+    private const long MaximumManifestBytes = 64L * 1024 * 1024;
+    private const int MaximumArchiveItems = 10000;
+    private const long MaximumImagePixels = 100_000_000;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true
     };
+
+    private sealed class SnapshotArchiveManifest
+    {
+        public SnapshotArchiveManifest() { }
+        public int SchemaVersion { get; set; } = 1;
+        public List<PdfSnapshotLibraryItem> Items { get; set; } = [];
+    }
 
     public static IReadOnlyList<PdfSnapshotLibraryItem> GetAll()
     {
@@ -216,6 +231,319 @@ public static class PdfSnapshotLibraryService
 
             item.IsFavorite = isFavorite;
             WriteItems(items);
+        }
+    }
+
+    public static int ExportArchive(string archivePath)
+    {
+        if (string.IsNullOrWhiteSpace(archivePath))
+            throw new ArgumentException("A backup file path is required.", nameof(archivePath));
+
+        var fullArchivePath = Path.GetFullPath(archivePath);
+        var archiveDirectory = Path.GetDirectoryName(fullArchivePath);
+        if (string.IsNullOrWhiteSpace(archiveDirectory))
+            throw new InvalidOperationException("The backup destination is not valid.");
+
+        lock (Sync)
+        {
+            var items = ReadItems()
+                .Where(item => IsValidItem(item) && File.Exists(GetImagePath(item)))
+                .OrderByDescending(item => item.IsFavorite)
+                .ThenByDescending(item => item.CreatedUtc)
+                .ToList();
+
+            if (items.Count == 0)
+                throw new InvalidOperationException("There are no saved snapshots to back up.");
+
+            if (items.Count > MaximumArchiveItems)
+                throw new InvalidOperationException($"The Snapshot Library exceeds the {MaximumArchiveItems:N0}-item backup limit.");
+
+            Directory.CreateDirectory(archiveDirectory);
+            var temporaryPath = fullArchivePath + ".tmp";
+
+            try
+            {
+                if (File.Exists(temporaryPath))
+                    File.Delete(temporaryPath);
+
+                using (var output = new FileStream(
+                    temporaryPath,
+                    FileMode.CreateNew,
+                    FileAccess.ReadWrite,
+                    FileShare.None))
+                using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: false))
+                {
+                    var manifestEntry = archive.CreateEntry(ArchiveManifestName, CompressionLevel.Optimal);
+                    using (var manifestStream = manifestEntry.Open())
+                    {
+                        JsonSerializer.Serialize(
+                            manifestStream,
+                            new SnapshotArchiveManifest { Items = items },
+                            JsonOptions);
+                    }
+
+                    foreach (var item in items)
+                    {
+                        var imagePath = GetImagePath(item);
+                        var imageEntry = archive.CreateEntry(
+                            $"images/{item.ImageFileName}",
+                            CompressionLevel.Optimal);
+
+                        using var source = new FileStream(
+                            imagePath,
+                            FileMode.Open,
+                            FileAccess.Read,
+                            FileShare.Read);
+                        using var destination = imageEntry.Open();
+                        source.CopyTo(destination);
+                    }
+                }
+
+                var archiveInfo = new FileInfo(temporaryPath);
+                if (archiveInfo.Length > MaximumArchiveBytes)
+                    throw new InvalidDataException("The backup archive exceeds the 2 GB size limit.");
+
+                File.Move(temporaryPath, fullArchivePath, overwrite: true);
+                return items.Count;
+            }
+            catch
+            {
+                if (File.Exists(temporaryPath))
+                    File.Delete(temporaryPath);
+                throw;
+            }
+        }
+    }
+
+    public static int ImportArchive(string archivePath)
+    {
+        if (string.IsNullOrWhiteSpace(archivePath))
+            throw new ArgumentException("A backup file path is required.", nameof(archivePath));
+
+        var fullArchivePath = Path.GetFullPath(archivePath);
+        if (!File.Exists(fullArchivePath))
+            throw new FileNotFoundException("The selected Snapshot Library backup was not found.", fullArchivePath);
+
+        var archiveInfo = new FileInfo(fullArchivePath);
+        if (archiveInfo.Length <= 0 || archiveInfo.Length > MaximumArchiveBytes)
+            throw new InvalidDataException("The selected backup is empty or exceeds the 2 GB size limit.");
+
+        var stagingDirectory = Path.Combine(
+            LibraryDirectory,
+            ".restore-" + Guid.NewGuid().ToString("N"));
+        var stagedItems = new List<(PdfSnapshotLibraryItem Item, string StagedImagePath)>();
+
+        try
+        {
+            using (var input = new FileStream(
+                fullArchivePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read))
+            using (var archive = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: false))
+            {
+                if (archive.Entries.Count < 2 ||
+                    archive.Entries.Count > MaximumArchiveItems + 1)
+                {
+                    throw new InvalidDataException("The backup contains an invalid number of entries.");
+                }
+
+                var manifestEntries = archive.Entries
+                    .Where(entry => string.Equals(entry.FullName, ArchiveManifestName, StringComparison.Ordinal))
+                    .ToArray();
+                if (manifestEntries.Length != 1)
+                    throw new InvalidDataException("The backup does not contain exactly one valid manifest.");
+
+                var manifestEntry = manifestEntries[0];
+                if (manifestEntry.Length <= 0 || manifestEntry.Length > MaximumManifestBytes)
+                    throw new InvalidDataException("The backup manifest is empty or too large.");
+
+                SnapshotArchiveManifest? manifest;
+                using (var manifestStream = manifestEntry.Open())
+                {
+                    manifest = JsonSerializer.Deserialize<SnapshotArchiveManifest>(
+                        manifestStream,
+                        JsonOptions);
+                }
+
+                if (manifest is null || manifest.SchemaVersion != 1 || manifest.Items is null)
+                    throw new InvalidDataException("The backup manifest version is not supported.");
+
+                if (manifest.Items.Count == 0 || manifest.Items.Count > MaximumArchiveItems)
+                    throw new InvalidDataException("The backup does not contain a supported number of snapshots.");
+
+                var imageEntries = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
+                foreach (var entry in archive.Entries)
+                {
+                    if (ReferenceEquals(entry, manifestEntry))
+                        continue;
+
+                    if (!entry.FullName.StartsWith("images/", StringComparison.Ordinal))
+                        throw new InvalidDataException("The backup contains an unsupported archive entry.");
+
+                    var imageFileName = entry.FullName["images/".Length..];
+                    if (string.IsNullOrWhiteSpace(imageFileName) ||
+                        imageFileName.Contains('/') ||
+                        imageFileName.Contains('\\') ||
+                        !string.Equals(Path.GetFileName(imageFileName), imageFileName, StringComparison.Ordinal) ||
+                        !imageFileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidDataException("The backup contains an unsafe image entry path.");
+                    }
+
+                    if (!imageEntries.TryAdd(imageFileName, entry))
+                        throw new InvalidDataException("The backup contains duplicate image entries.");
+                }
+
+                if (imageEntries.Count != manifest.Items.Count)
+                    throw new InvalidDataException("The backup manifest and image entries do not match.");
+
+                long expandedBytes = manifestEntry.Length;
+                var referencedImages = new HashSet<string>(StringComparer.Ordinal);
+                Directory.CreateDirectory(stagingDirectory);
+
+                foreach (var sourceItem in manifest.Items)
+                {
+                    if (sourceItem is null || !IsValidItem(sourceItem))
+                        throw new InvalidDataException("The backup contains invalid snapshot metadata.");
+
+                    if (sourceItem.Title?.Length > 120 ||
+                        sourceItem.Notes?.Length > 4000 ||
+                        string.IsNullOrWhiteSpace(sourceItem.DocumentName) ||
+                        string.IsNullOrWhiteSpace(sourceItem.SelectionKind))
+                    {
+                        throw new InvalidDataException("The backup contains snapshot metadata outside supported limits.");
+                    }
+
+                    var originalImageName = sourceItem.ImageFileName;
+                    if (!referencedImages.Add(originalImageName) ||
+                        !imageEntries.TryGetValue(originalImageName, out var imageEntry))
+                    {
+                        throw new InvalidDataException("The backup is missing a referenced snapshot image.");
+                    }
+
+                    if (imageEntry.Length <= 0 || imageEntry.Length > MaximumImageBytes)
+                        throw new InvalidDataException("A snapshot image is empty or exceeds the 100 MB per-image limit.");
+
+                    expandedBytes = checked(expandedBytes + imageEntry.Length);
+                    if (expandedBytes > MaximumExpandedArchiveBytes)
+                        throw new InvalidDataException("The backup expands beyond the 2 GB safety limit.");
+
+                    var stagedImagePath = Path.Combine(
+                        stagingDirectory,
+                        Guid.NewGuid().ToString("N") + ".png");
+
+                    using (var imageInput = imageEntry.Open())
+                    using (var imageOutput = new FileStream(
+                        stagedImagePath,
+                        FileMode.CreateNew,
+                        FileAccess.Write,
+                        FileShare.None))
+                    {
+                        CopyWithLimit(imageInput, imageOutput, MaximumImageBytes);
+                    }
+
+                    int pixelWidth;
+                    int pixelHeight;
+                    using (var imageStream = new FileStream(
+                        stagedImagePath,
+                        FileMode.Open,
+                        FileAccess.Read,
+                        FileShare.Read))
+                    {
+                        var decoder = new PngBitmapDecoder(
+                            imageStream,
+                            BitmapCreateOptions.PreservePixelFormat,
+                            BitmapCacheOption.OnLoad);
+
+                        if (decoder.Frames.Count != 1)
+                            throw new InvalidDataException("A backup image is not a single-frame PNG.");
+
+                        pixelWidth = decoder.Frames[0].PixelWidth;
+                        pixelHeight = decoder.Frames[0].PixelHeight;
+                        if (pixelWidth <= 0 || pixelHeight <= 0 ||
+                            (long)pixelWidth * pixelHeight > MaximumImagePixels)
+                        {
+                            throw new InvalidDataException("A backup image has unsupported dimensions.");
+                        }
+                    }
+
+                    var importedItem = new PdfSnapshotLibraryItem
+                    {
+                        Id = Guid.NewGuid().ToString("N"),
+                        DocumentPath = sourceItem.DocumentPath ?? string.Empty,
+                        DocumentName = sourceItem.DocumentName,
+                        PageNumber = sourceItem.PageNumber,
+                        SelectionKind = sourceItem.SelectionKind,
+                        CreatedUtc = sourceItem.CreatedUtc,
+                        PixelWidth = pixelWidth,
+                        PixelHeight = pixelHeight,
+                        ImageFileName = Guid.NewGuid().ToString("N") + ".png",
+                        Title = sourceItem.Title ?? string.Empty,
+                        Notes = sourceItem.Notes ?? string.Empty,
+                        Tags = NormalizeTags(sourceItem.Tags),
+                        IsFavorite = sourceItem.IsFavorite
+                    };
+
+                    stagedItems.Add((importedItem, stagedImagePath));
+                }
+
+                if (referencedImages.Count != imageEntries.Count)
+                    throw new InvalidDataException("The backup contains unreferenced image entries.");
+            }
+
+            lock (Sync)
+            {
+                var currentItems = ReadItems();
+                var committedImagePaths = new List<string>();
+
+                try
+                {
+                    Directory.CreateDirectory(LibraryDirectory);
+                    foreach (var staged in stagedItems)
+                    {
+                        var finalImagePath = GetImagePath(staged.Item);
+                        File.Move(staged.StagedImagePath, finalImagePath);
+                        committedImagePaths.Add(finalImagePath);
+                        currentItems.Add(staged.Item);
+                    }
+
+                    WriteItems(currentItems);
+                }
+                catch
+                {
+                    foreach (var imagePath in committedImagePaths)
+                    {
+                        if (File.Exists(imagePath))
+                            File.Delete(imagePath);
+                    }
+
+                    throw;
+                }
+            }
+
+            return stagedItems.Count;
+        }
+        finally
+        {
+            if (Directory.Exists(stagingDirectory))
+                Directory.Delete(stagingDirectory, recursive: true);
+        }
+    }
+
+    private static void CopyWithLimit(Stream source, Stream destination, long maximumBytes)
+    {
+        var buffer = new byte[81920];
+        long copied = 0;
+        int bytesRead;
+
+        while ((bytesRead = source.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            copied += bytesRead;
+            if (copied > maximumBytes)
+                throw new InvalidDataException("A backup entry exceeds its permitted size.");
+
+            destination.Write(buffer, 0, bytesRead);
         }
     }
 
