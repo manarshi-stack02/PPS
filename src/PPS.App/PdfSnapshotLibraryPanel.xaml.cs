@@ -15,6 +15,7 @@ public partial class PdfSnapshotLibraryPanel : UserControl
     private readonly ObservableCollection<PdfSnapshotLibraryItem> _items = [];
     private readonly List<PdfSnapshotLibraryItem> _allItems = [];
     private BitmapSource? _selectedBitmap;
+    private bool _favoritesOnly;
 
     public event EventHandler? CloseRequested;
     public event Action<string, int>? OpenSourceRequested;
@@ -64,8 +65,13 @@ public partial class PdfSnapshotLibraryPanel : UserControl
     {
         var query = SearchTextBox.Text?.Trim() ?? string.Empty;
         var filtered = _allItems
-            .Where(item => MatchesSearch(item, query))
+            .Where(item => (!_favoritesOnly || item.IsFavorite) && MatchesSearch(item, query))
             .ToArray();
+
+        FavoritesFilterButton.Style = (Style)FindResource(
+            _favoritesOnly
+                ? "SnapshotLibraryPrimaryButtonStyle"
+                : "SnapshotLibrarySecondaryButtonStyle");
 
         _items.Clear();
         foreach (var entry in filtered)
@@ -77,7 +83,11 @@ public partial class PdfSnapshotLibraryPanel : UserControl
 
         EmptyLibraryText.Text = _allItems.Count == 0
             ? "No saved snapshots yet. Use Add to Library in Snapshot Preview."
-            : "No snapshots match your search.";
+            : _favoritesOnly && !string.IsNullOrWhiteSpace(query)
+                ? "No favorite snapshots match your search."
+                : _favoritesOnly
+                    ? "No favorites yet. Select a capture and mark it as a favorite."
+                    : "No snapshots match your search.";
         EmptyLibraryText.Visibility = filtered.Length == 0
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -100,6 +110,7 @@ public partial class PdfSnapshotLibraryPanel : UserControl
                item.DocumentName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                (item.Notes ?? string.Empty).Contains(query, StringComparison.OrdinalIgnoreCase) ||
                item.SelectionKind.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+               (item.Tags ?? string.Empty).Contains(query, StringComparison.OrdinalIgnoreCase) ||
                item.PageNumber.ToString().Contains(query, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -138,6 +149,8 @@ public partial class PdfSnapshotLibraryPanel : UserControl
                 ? item.DisplayTitle
                 : item.Title;
             SnapshotNotesTextBox.Text = item.Notes ?? string.Empty;
+            SnapshotTagsTextBox.Text = item.Tags ?? string.Empty;
+            UpdateFavoriteToggle(item);
             LibraryStatusText.Text =
                 $"{item.DocumentName} · Page {item.PageNumber} · {item.DimensionsLabel} · " +
                 $"{item.CreatedLabel}";
@@ -156,6 +169,17 @@ public partial class PdfSnapshotLibraryPanel : UserControl
 
         var title = SnapshotTitleTextBox.Text?.Trim() ?? string.Empty;
         var notes = SnapshotNotesTextBox.Text ?? string.Empty;
+        string tags;
+        try
+        {
+            tags = PdfSnapshotLibraryService.NormalizeTags(SnapshotTagsTextBox.Text);
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            LibraryStatusText.Text = ex.Message;
+            SnapshotTagsTextBox.Focus();
+            return;
+        }
         if (string.IsNullOrWhiteSpace(title))
         {
             LibraryStatusText.Text = "Enter a title before saving snapshot details.";
@@ -165,11 +189,13 @@ public partial class PdfSnapshotLibraryPanel : UserControl
 
         try
         {
-            PdfSnapshotLibraryService.UpdateDetails(item.Id, title, notes);
+            PdfSnapshotLibraryService.UpdateDetails(item.Id, title, notes, tags);
             item.Title = title;
             item.Notes = notes;
+            item.Tags = tags;
+            SnapshotTagsTextBox.Text = tags;
             ApplyFilter(item.Id);
-            LibraryStatusText.Text = "Snapshot title and notes saved locally.";
+            LibraryStatusText.Text = "Snapshot title, notes and tags saved locally.";
         }
         catch (Exception ex)
         {
@@ -193,6 +219,49 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         LibraryStatusText.Text =
             $"Opening {item.DocumentName} at page {item.PageNumber}...";
         OpenSourceRequested?.Invoke(item.DocumentPath, item.PageNumber);
+    }
+
+    private void FavoritesFilter_Click(object sender, RoutedEventArgs e)
+    {
+        _favoritesOnly = !_favoritesOnly;
+        ApplyFilter(SelectedItem?.Id);
+        LibraryStatusText.Text = _favoritesOnly
+            ? "Showing favorite snapshots only."
+            : "Showing all saved snapshots.";
+    }
+
+    private void FavoriteToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedItem is not { } item)
+            return;
+
+        try
+        {
+            var isFavorite = !item.IsFavorite;
+            PdfSnapshotLibraryService.SetFavorite(item.Id, isFavorite);
+            item.IsFavorite = isFavorite;
+            UpdateFavoriteToggle(item);
+            ApplyFilter(item.Id);
+            LibraryStatusText.Text = isFavorite
+                ? "Snapshot added to Favorites."
+                : "Snapshot removed from Favorites.";
+        }
+        catch (Exception ex)
+        {
+            LibraryStatusText.Text = $"Could not update favorite status: {ex.Message}";
+        }
+    }
+
+    private void UpdateFavoriteToggle(PdfSnapshotLibraryItem item)
+    {
+        FavoriteToggleLabel.Text = item.IsFavorite ? "Favorited" : "Add Favorite";
+        FavoriteToggleButton.Style = (Style)FindResource(
+            item.IsFavorite
+                ? "SnapshotLibraryPrimaryButtonStyle"
+                : "SnapshotLibrarySecondaryButtonStyle");
+        FavoriteToggleButton.ToolTip = item.IsFavorite
+            ? "Remove this capture from Favorites"
+            : "Mark this capture as a favorite";
     }
 
     private void Copy_Click(object sender, RoutedEventArgs e)
@@ -301,12 +370,15 @@ public partial class PdfSnapshotLibraryPanel : UserControl
         EmptyPreviewPanel.Visibility = Visibility.Visible;
         SnapshotTitleTextBox.Text = string.Empty;
         SnapshotNotesTextBox.Text = string.Empty;
+        SnapshotTagsTextBox.Text = string.Empty;
+        FavoriteToggleLabel.Text = "Add Favorite";
         SetSelectionControlsEnabled(false);
     }
 
     private void SetSelectionControlsEnabled(bool enabled)
     {
         SnapshotDetailsPanel.IsEnabled = enabled;
+        FavoriteToggleButton.IsEnabled = enabled;
         OpenSourceButton.IsEnabled = enabled &&
             SelectedItem is { } item &&
             !string.IsNullOrWhiteSpace(item.DocumentPath) &&
